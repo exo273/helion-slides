@@ -140,3 +140,238 @@ fn snapping(
     }
     if best.1.is_some() { best } else { (0., None) }
 }
+pub fn wire(u: &Rc<Ui>) {
+    let weak = Rc::downgrade(u);
+    u.canvas.set_draw_func(move |_, c, w, h| {
+        if let Some(u) = weak.upgrade() {
+            draw(&u, c, w, h)
+        }
+    });
+    let drag = gtk::GestureDrag::new();
+    let state = Rc::new(RefCell::new(None::<(Snapshot, f64, f64, f64, bool, bool)>));
+    let weak = Rc::downgrade(u);
+    let st = state.clone();
+    drag.connect_drag_begin(move |g, x, y| {
+        let Some(u) = weak.upgrade() else { return };
+        u.canvas.grab_focus();
+        let (x, y, z) = coords(&u, x, y);
+        let d = u.deck.borrow();
+        let objs = &d.slides[u.index.get()].objects;
+        let mut ids = u.sel.borrow_mut();
+        let shift = g
+            .current_event_state()
+            .contains(gdk::ModifierType::SHIFT_MASK);
+        let resize = ids.len() == 1
+            && objs.get(ids[0]).is_some_and(|o| {
+                (o.x + o.w - x).abs() < 10. / z && (o.y + o.h - y).abs() < 10. / z
+            });
+        let hit = objs.iter().rposition(|o| o.hit(x, y));
+        if !resize {
+            if let Some(j) = hit {
+                if !shift && !ids.contains(&j) {
+                    ids.clear()
+                }
+                let group = objs[j].group;
+                let remove = shift && ids.contains(&j);
+                for (k, o) in objs.iter().enumerate() {
+                    if k == j || group > 0 && o.group == group {
+                        if remove {
+                            ids.retain(|&n| n != k)
+                        } else if !ids.contains(&k) {
+                            ids.push(k)
+                        }
+                    }
+                }
+            } else if !shift {
+                ids.clear()
+            }
+        }
+        drop(ids);
+        drop(d);
+        st.replace(Some((
+            u.snapshot(),
+            x,
+            y,
+            z,
+            resize,
+            hit.is_none() && !resize,
+        )));
+        u.canvas.queue_draw()
+    });
+    let weak = Rc::downgrade(u);
+    let st = state.clone();
+    drag.connect_drag_update(move |_, dx, dy| {
+        let Some(u) = weak.upgrade() else { return };
+        let st = st.borrow();
+        let Some(((d, i, ids), x, y, z, resize, boxsel)) = st.as_ref() else {
+            return;
+        };
+        let s = &d.slides[*i];
+        let (mut a, mut b) = (dx / z, dy / z);
+        if *boxsel {
+            u.lasso.set(Some([*x, *y, a, b]));
+            let mut selected = ids.clone();
+            for (j, o) in s.objects.iter().enumerate() {
+                if o.x < x.max(*x + a)
+                    && o.y < y.max(*y + b)
+                    && o.x + o.w > x.min(*x + a)
+                    && o.y + o.h > y.min(*y + b)
+                    && !selected.contains(&j)
+                {
+                    selected.push(j)
+                }
+            }
+            u.sel.replace(selected);
+        } else {
+            if u.snap.get()
+                && !resize
+                && let Some(&j) = ids.first()
+            {
+                let o = &s.objects[j];
+                let (ax, gx) = snapping(d, s, ids, true, o.x + a, o.w, 6. / z);
+                let (by, gy) = snapping(d, s, ids, false, o.y + b, o.h, 6. / z);
+                u.guides.set((gx, gy));
+                a += ax;
+                b += by
+            }
+            let mut deck = u.deck.borrow_mut();
+            for &j in ids {
+                let o = &s.objects[j];
+                if o.locked {
+                    continue;
+                }
+                let t = &mut deck.slides[*i].objects[j];
+                if *resize {
+                    t.w = (o.w + a).max(12.);
+                    t.h = (o.h + b).max(12.)
+                } else {
+                    t.x = o.x + a;
+                    t.y = o.y + b
+                }
+            }
+        }
+        u.canvas.queue_draw()
+    });
+    let weak = Rc::downgrade(u);
+    drag.connect_drag_end(move |_, _, _| {
+        if let Some(u) = weak.upgrade() {
+            u.guides.set((None, None));
+            u.lasso.set(None);
+            if let Some((old, ..)) = state.take()
+                && u.deck.borrow().ne(&old.0)
+            {
+                u.remember(old);
+                u.refresh()
+            }
+            u.canvas.queue_draw()
+        }
+    });
+    u.canvas.add_controller(drag);
+    let click = gtk::GestureClick::new();
+    click.set_button(0);
+    let weak = Rc::downgrade(u);
+    click.connect_pressed(move |g, n, x, y| {
+        if let Some(u) = weak.upgrade()
+            && (n == 2 || g.current_button() == 3)
+        {
+            let (a, b, _) = coords(&u, x, y);
+            let hit = u.deck.borrow().slides[u.index.get()]
+                .objects
+                .iter()
+                .rposition(|o| o.hit(a, b));
+            if let Some(j) = hit
+                && !u.sel.borrow().contains(&j)
+            {
+                u.sel.replace(vec![j]);
+            }
+            if g.current_button() == 3 {
+                tools::context(&u, x, y)
+            } else if hit.is_some() {
+                tools::edit(&u)
+            }
+            u.canvas.queue_draw()
+        }
+    });
+    u.canvas.add_controller(click);
+    let key = gtk::EventControllerKey::new();
+    let weak = Rc::downgrade(u);
+    key.connect_key_pressed(move |_, k, _, mods| {
+        let Some(u) = weak.upgrade() else {
+            return glib::Propagation::Proceed;
+        };
+        use gdk::Key as K;
+        let ctrl = mods.contains(gdk::ModifierType::CONTROL_MASK);
+        let shift = mods.contains(gdk::ModifierType::SHIFT_MASK);
+        if ctrl {
+            match k {
+                K::s => files::save(&u, shift),
+                K::o => files::open(&u),
+                K::n => files::new(&u),
+                K::m => u.add(Some(1)),
+                K::z => u.history(false),
+                K::y => u.history(true),
+                K::p => files::export(&u),
+                _ => return glib::Propagation::Proceed,
+            }
+        } else if k == K::F5 {
+            show::start(&u, if shift { u.index.get() } else { 0 }, false)
+        } else {
+            return glib::Propagation::Proceed;
+        }
+        glib::Propagation::Stop
+    });
+    u.win.add_controller(key);
+    let key = gtk::EventControllerKey::new();
+    let weak = Rc::downgrade(u);
+    key.connect_key_pressed(move |_, k, _, mods| {
+        let Some(u) = weak.upgrade() else {
+            return glib::Propagation::Proceed;
+        };
+        use gdk::Key as K;
+        if mods.contains(gdk::ModifierType::CONTROL_MASK) {
+            match k {
+                K::c => tools::command(&u, "Copiar"),
+                K::x => tools::command(&u, "Cortar"),
+                K::v => tools::command(&u, "Pegar"),
+                K::d => tools::command(&u, "Duplicar"),
+                K::a => {
+                    let n = u.deck.borrow().slides[u.index.get()].objects.len();
+                    u.sel.replace((0..n).collect());
+                    u.canvas.queue_draw()
+                }
+                _ => return glib::Propagation::Proceed,
+            }
+        } else {
+            match k {
+                K::Delete | K::BackSpace => tools::command(&u, "Eliminar"),
+                K::Return => tools::edit(&u),
+                K::Escape => {
+                    u.sel.take();
+                    u.canvas.queue_draw()
+                }
+                K::Page_Down => u.go(u.index.get() + 1),
+                K::Page_Up => u.go(u.index.get().saturating_sub(1)),
+                K::Left | K::Right | K::Up | K::Down => {
+                    let n = if mods.contains(gdk::ModifierType::SHIFT_MASK) {
+                        10.
+                    } else {
+                        1.
+                    };
+                    u.objects(|o| {
+                        if !o.locked {
+                            match k {
+                                K::Left => o.x -= n,
+                                K::Right => o.x += n,
+                                K::Up => o.y -= n,
+                                _ => o.y += n,
+                            }
+                        }
+                    })
+                }
+                _ => return glib::Propagation::Proceed,
+            }
+        }
+        glib::Propagation::Stop
+    });
+    u.canvas.add_controller(key)
+}
