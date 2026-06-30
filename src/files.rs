@@ -146,3 +146,145 @@ pub fn requested(u: &Rc<Ui>, path: PathBuf) {
         Err(e) => u.error(&e),
     })
 }
+pub fn watch(u: &Rc<Ui>) {
+    let weak = Rc::downgrade(u);
+    glib::timeout_add_local(Duration::from_secs(5), move || {
+        let Some(u) = weak.upgrade() else {
+            return glib::ControlFlow::Break;
+        };
+        if u.autosave.get() {
+            match native(&u.deck.borrow()).and_then(|b| model::atomic(&recovery(), &b).map_err(msg))
+            {
+                Ok(()) => u.autosave.set(false),
+                Err(e) => u.status.set_text(&e),
+            }
+        }
+        glib::ControlFlow::Continue
+    });
+    let weak = Rc::downgrade(u);
+    u.win.connect_close_request(move |_| {
+        if let Some(u) = weak.upgrade()
+            && u.dirty.get()
+        {
+            ask(&u, |u| {
+                u.dirty.set(false);
+                let _ = fs::remove_file(recovery());
+                u.win.close()
+            });
+            return glib::Propagation::Stop;
+        }
+        glib::Propagation::Proceed
+    });
+    if recovery().exists() {
+        let u = u.clone();
+        glib::spawn_future_local(async move {
+            let alert = gtk::AlertDialog::builder()
+                .message(tr("¿Recuperar la presentación?"))
+                .buttons([tr("Descartar"), tr("Recuperar")])
+                .default_button(1)
+                .build();
+            match alert.choose_future(Some(&u.win)).await {
+                Ok(0) => {
+                    let _ = fs::rename(recovery(), data().join("previous.mslide"));
+                }
+                _ => match office::read(&recovery()) {
+                    Ok(d) => load(&u, d, None, true),
+                    Err(e) => u.error(&e),
+                },
+            }
+        });
+    }
+}
+pub fn save_template(u: &Rc<Ui>) {
+    tools::prompt(u, "Plantilla", "", |u, name| {
+        let name = name.trim();
+        if name.is_empty() || name.contains('/') {
+            return;
+        }
+        let path = data().join("templates").join(format!("{name}.mslide"));
+        if path.exists() {
+            u.error(tr("Ese nombre ya está en uso."));
+            return;
+        }
+        if let Err(e) = native(&u.deck.borrow()).and_then(|b| model::atomic(&path, &b).map_err(msg))
+        {
+            u.error(&e)
+        } else {
+            u.status.set_text(tr("Guardado"))
+        }
+    })
+}
+pub fn templates(u: &Rc<Ui>) {
+    ask(u, |u| {
+        let list: Vec<_> = fs::read_dir(data().join("templates"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .collect();
+        if list.is_empty() {
+            u.error(tr("Sin resultados"));
+            return;
+        }
+        let names: Vec<_> = list
+            .iter()
+            .map(|p| {
+                p.file_stem()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .to_string()
+            })
+            .collect();
+        tools::choice(
+            u,
+            "Plantilla",
+            &names.iter().map(String::as_str).collect::<Vec<_>>(),
+            move |u, i| match office::read(&list[i]) {
+                Ok(d) => load(u, d, None, true),
+                Err(e) => u.error(&e),
+            },
+        )
+    })
+}
+pub fn media(u: &Rc<Ui>, key: &str) {
+    let key = key.to_owned();
+    let u = u.clone();
+    glib::spawn_future_local(async move {
+        if let Ok(f) = gtk::FileDialog::new().open_future(Some(&u.win)).await
+            && let Some(path) = f.path()
+        {
+            if key == "Audio y vídeo" {
+                let mut o = Obj::new("media", 140., 160., 670., 360.);
+                o.text = path.to_string_lossy().into();
+                o.fill = "accent".into();
+                o.ink = "paper".into();
+                u.insert(o);
+                return;
+            }
+            let Ok(bytes) = fs::read(path) else {
+                u.error(tr("No se pudo abrir"));
+                return;
+            };
+            let data = Rc::new(glib::base64_encode(&bytes).to_string());
+            let Some(p) = render::pix(&data) else {
+                u.error(tr("Imagen no válida"));
+                return;
+            };
+            if key == "Logo" {
+                u.change(|d, _| d.logo = data);
+                return;
+            }
+            let scale = (760. / p.width() as f64).min(450. / p.height() as f64);
+            u.insert(Obj {
+                data,
+                ..Obj::new(
+                    "image",
+                    140.,
+                    130.,
+                    p.width() as f64 * scale,
+                    p.height() as f64 * scale,
+                )
+            })
+        }
+    });
+}
