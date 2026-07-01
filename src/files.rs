@@ -288,3 +288,150 @@ pub fn media(u: &Rc<Ui>, key: &str) {
         }
     });
 }
+pub fn pdf(d: &Deck, path: &Path, n: usize) -> Res<()> {
+    let (w, h) = if n == 0 {
+        (d.w * 0.75, d.h * 0.75)
+    } else {
+        (595., 842.)
+    };
+    let surface = cairo::PdfSurface::new(w, h, path).map_err(msg)?;
+    let c = cairo::Context::new(&surface).map_err(msg)?;
+    let count = n.max(1);
+    for first in (0..d.slides.len()).step_by(count) {
+        for i in first..(first + count).min(d.slides.len()) {
+            let cell = h / count as f64;
+            let y = (i - first) as f64 * cell;
+            let (sw, sh) = match n {
+                0 => (w, h),
+                1 => (w - 56., h * 0.55),
+                _ => (w * 0.55, cell - 24.),
+            };
+            let z = (sw / d.w).min(sh / d.h);
+            c.save().map_err(msg)?;
+            c.translate(
+                if n == 0 { 0. } else { 28. },
+                y + if n == 1 { 28. } else { (cell - z * d.h) / 2. },
+            );
+            c.scale(z, z);
+            render::scene(&c, d, i, None);
+            c.restore().map_err(msg)?;
+            if n == 1 {
+                let mut t = Obj::text(
+                    &d.slides[i].notes,
+                    28.,
+                    56. + z * d.h,
+                    w - 56.,
+                    h - 90. - z * d.h,
+                    14.,
+                    false,
+                );
+                t.ink = "#161620".into();
+                t.bold = d.slides[i].note_style == 1;
+                t.italic = d.slides[i].note_style == 2;
+                render::draw(&c, d, &t, i)
+            }
+            if n >= 2 {
+                c.set_source_rgb(0.7, 0.7, 0.7);
+                c.set_line_width(0.6);
+                for j in 1..=5 {
+                    let line = y + cell * j as f64 / 6.;
+                    c.move_to(w * 0.63, line);
+                    c.line_to(w - 25., line);
+                    c.stroke().map_err(msg)?;
+                }
+            }
+        }
+        c.show_page().map_err(msg)?
+    }
+    surface.finish();
+    surface.status().map_err(msg)
+}
+fn image(d: &Deck, i: usize, path: &Path, ext: &str) -> Res<()> {
+    if ext == "svg" {
+        let s = cairo::SvgSurface::new(d.w, d.h, Some(path)).map_err(msg)?;
+        let c = cairo::Context::new(&s).map_err(msg)?;
+        render::scene(&c, d, i, None);
+        s.finish();
+        return s.status().map_err(msg);
+    }
+    let bytes = render::bitmap(d, i)
+        .save_to_bufferv(if ext == "jpg" { "jpeg" } else { "png" }, &[])
+        .map_err(msg)?;
+    model::atomic(path, &bytes).map_err(msg)
+}
+pub fn export(u: &Rc<Ui>) {
+    tools::choice(
+        u,
+        "Exportar",
+        &[
+            "PowerPoint · PPTX",
+            "Impress · ODP",
+            "PDF",
+            "PDF · Notas",
+            "PDF · 2",
+            "PDF · 4",
+            "PDF · 6",
+            "PNG",
+            "JPG",
+            "SVG",
+        ],
+        |u, n| {
+            let ext = [
+                "pptx", "odp", "pdf", "pdf", "pdf", "pdf", "pdf", "png", "jpg", "svg",
+            ][n];
+            let u = u.clone();
+            glib::spawn_future_local(async move {
+                let all = n >= 7
+                    && matches!(
+                        gtk::AlertDialog::builder()
+                            .message(tr("Diapositivas"))
+                            .buttons([tr("Actual"), tr("Todas")])
+                            .build()
+                            .choose_future(Some(&u.win))
+                            .await,
+                        Ok(1)
+                    );
+                let Some(path) = destination(&u, tr("Presentación"), ext).await else {
+                    return;
+                };
+                let d = u.deck.borrow();
+                let res = match n {
+                    0 | 1 => office::write(&d, &path, n == 1),
+                    2..=6 => pdf(&d, &path, [0, 1, 2, 4, 6][n - 2]),
+                    _ if all => {
+                        let dir = path.with_extension("");
+                        fs::create_dir(&dir).map_err(msg).and_then(|_| {
+                            (0..d.slides.len()).try_for_each(|i| {
+                                image(&d, i, &dir.join(format!("{:03}.{ext}", i + 1)), ext)
+                            })
+                        })
+                    }
+                    _ => image(&d, u.index.get(), &path, ext),
+                };
+                match res {
+                    Ok(()) => u.status.set_text(tr("Exportado")),
+                    Err(e) => u.error(&e),
+                }
+            });
+        },
+    )
+}
+
+#[test]
+fn sample_exports() {
+    let dir = std::env::temp_dir().join(glib::uuid_string_random().as_str());
+    fs::create_dir_all(&dir).unwrap();
+    let d = office::read(Path::new("assets/Bienvenida.mslide")).unwrap();
+    assert_eq!(d.slides.len(), 4);
+    for mode in [0, 1, 2, 4, 6] {
+        let p = dir.join(format!("test{mode}.pdf"));
+        pdf(&d, &p, mode).unwrap();
+        assert!(fs::read(p).unwrap().starts_with(b"%PDF"));
+    }
+    for ext in ["png", "jpg", "svg"] {
+        let p = dir.join(format!("image.{ext}"));
+        image(&d, 2, &p, ext).unwrap();
+        assert!(p.metadata().unwrap().len() > 500);
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
