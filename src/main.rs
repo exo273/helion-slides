@@ -338,3 +338,224 @@ impl Ui {
     }
 }
 thread_local! {static ACTIVE:RefCell<std::rc::Weak<Ui>>=RefCell::new(std::rc::Weak::new());}
+fn build(app: &adw::Application) {
+    if let Some(w) = app.active_window() {
+        w.present();
+        return;
+    }
+    let win = ApplicationWindow::builder()
+        .application(app)
+        .default_width(1320)
+        .default_height(850)
+        .build();
+    let root = Row::new(Vertical, 0);
+    win.set_child(Some(&root));
+    let bar = gtk::HeaderBar::new();
+    win.set_titlebar(Some(&bar));
+    let canvas = DrawingArea::builder()
+        .hexpand(true)
+        .vexpand(true)
+        .focusable(true)
+        .build();
+    let viewbox = gtk::ScrolledWindow::builder()
+        .child(&canvas)
+        .hexpand(true)
+        .vexpand(true)
+        .build();
+    let u = Rc::new(Ui {
+        win: win.clone(),
+        deck: RefCell::new(Deck::default()),
+        index: Cell::new(0),
+        sel: Default::default(),
+        undo: Default::default(),
+        redo: Default::default(),
+        clip: Default::default(),
+        rail: Row::new(Vertical, 6),
+        canvas,
+        view: TextView::builder()
+            .wrap_mode(gtk::WrapMode::WordChar)
+            .left_margin(16)
+            .top_margin(6)
+            .build(),
+        title: label("", "heading"),
+        status: label("", "dim-label"),
+        position: label("", "dim-label"),
+        zoom: Cell::new(1.),
+        grid: Cell::new(false),
+        rulers: Cell::new(false),
+        snap: Cell::new(true),
+        guides: Cell::new((None, None)),
+        lasso: Cell::new(None),
+        path: Default::default(),
+        dirty: Cell::new(false),
+        updating: Cell::new(false),
+        typing: Cell::new(0),
+        autosave: Cell::new(false),
+        collapsed: Default::default(),
+        viewbox,
+    });
+    let logo = gtk::Image::from_paintable(Some(
+        &gdk::Texture::from_bytes(&glib::Bytes::from_static(include_bytes!(
+            "../meridian-slides.svg"
+        )))
+        .unwrap(),
+    ));
+    logo.set_pixel_size(30);
+    bar.pack_start(&logo);
+    bar.set_title_widget(Some(&u.title));
+    u.title.set_max_width_chars(40);
+    u.title.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+    bar.pack_start(&icon(
+        &u,
+        "document-new-symbolic",
+        "Nueva presentación",
+        files::new,
+    ));
+    bar.pack_start(&icon(&u, "document-open-symbolic", "Abrir", files::open));
+    bar.pack_start(&icon(&u, "document-save-symbolic", "Guardar", |u| {
+        files::save(u, false)
+    }));
+    bar.pack_start(&icon(&u, "edit-undo-symbolic", "Deshacer", |u| {
+        u.history(false)
+    }));
+    bar.pack_start(&icon(&u, "edit-redo-symbolic", "Rehacer", |u| {
+        u.history(true)
+    }));
+    let present = btn(&u, "▶  Presentar", |u| {
+        show::start(u, u.index.get(), false)
+    });
+    present.set_css_classes(&["suggested-action"]);
+    bar.pack_end(&present);
+    bar.pack_end(&icon(
+        &u,
+        "document-send-symbolic",
+        "Exportar",
+        files::export,
+    ));
+    spell::attach(&u.view, &bar, &u.status);
+    tools::ribbon(&u, &root);
+    let body = Row::new(Horizontal, 0);
+    root.append(&body);
+    let left = Row::new(Vertical, 4);
+    left.set_hexpand(false);
+    left.add_css_class("rail");
+    let actions = Row::new(Horizontal, 1);
+    for b in [
+        icon(&u, "list-add-symbolic", "Nueva diapositiva", |u| {
+            u.add(Some(1))
+        }),
+        icon(&u, "edit-copy-symbolic", "Duplicar", |u| u.add(None)),
+        icon(&u, "view-conceal-symbolic", "Ocultar", |u| {
+            u.change(|d, i| d.slides[i].hidden ^= true)
+        }),
+        icon(&u, "user-trash-symbolic", "Eliminar", Ui::remove),
+    ] {
+        b.set_hexpand(true);
+        actions.append(&b)
+    }
+    left.append(&actions);
+    left.append(&scroll(&u.rail));
+    body.append(&left);
+    let center = Row::new(Vertical, 0);
+    body.append(&center);
+    center.append(&u.viewbox);
+    let note = Row::new(Horizontal, 4);
+    note.append(&label(tr("Notas del orador"), "heading"));
+    for (i, s) in ["Aa", "𝐁", "𝘐", "</>"].iter().enumerate() {
+        note.append(&btn(&u, s, move |u| {
+            u.change(|d, n| d.slides[n].note_style = i)
+        }))
+    }
+    center.append(&note);
+    let pane = scroll(&u.view);
+    pane.set_vexpand(false);
+    pane.set_height_request(78);
+    center.append(&pane);
+    let foot = Row::new(Horizontal, 12);
+    foot.add_css_class("foot");
+    foot.append(&u.position);
+    u.status.set_hexpand(true);
+    u.status.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    foot.append(&u.status);
+    let z = gtk::Scale::with_range(Horizontal, 50., 300., 5.);
+    z.set_value(100.);
+    z.set_width_request(178);
+    let weak = Rc::downgrade(&u);
+    z.connect_value_changed(move |z| {
+        if let Some(u) = weak.upgrade() {
+            canvas::zoom(&u, z.value() / 100.)
+        }
+    });
+    foot.append(&btn(&u, "100 %", {
+        let z = z.clone();
+        move |_| z.set_value(100.)
+    }));
+    let wheel = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
+    let scale = z.clone();
+    wheel.connect_scroll(move |g, _, dy| {
+        if g.current_event_state()
+            .contains(gdk::ModifierType::CONTROL_MASK)
+        {
+            scale.set_value(scale.value() - dy * 8.);
+            glib::Propagation::Stop
+        } else {
+            glib::Propagation::Proceed
+        }
+    });
+    wheel.set_propagation_phase(gtk::PropagationPhase::Capture);
+    u.viewbox.add_controller(wheel);
+    foot.append(&z);
+    root.append(&foot);
+    let weak = Rc::downgrade(&u);
+    u.view.buffer().connect_changed(move |b| {
+        if let Some(u) = weak.upgrade()
+            && !u.updating.get()
+        {
+            let now = glib::monotonic_time();
+            if now - u.typing.get() > 900000 {
+                u.remember(u.snapshot())
+            }
+            u.typing.set(now);
+            u.deck.borrow_mut().slides[u.index.get()].notes =
+                b.text(&b.start_iter(), &b.end_iter(), true).to_string();
+            u.changed()
+        }
+    });
+    canvas::wire(&u);
+    files::watch(&u);
+    u.refresh();
+    win.present();
+    u.canvas.grab_focus();
+    ACTIVE.with(|a| a.replace(Rc::downgrade(&u)));
+    win.connect_destroy(move |_| drop(u.clone()));
+}
+fn main() {
+    i18n::init();
+    unsafe { std::env::set_var("LANGUAGE", i18n::language()) }
+    let app = adw::Application::builder()
+        .application_id("io.github.exo273.MeridianSlides")
+        .build();
+    app.connect_startup(|_| {
+        if let Ok(s) = fs::read_to_string(data().join("theme")) {
+            tools::scheme(&s)
+        }
+        let css = gtk::CssProvider::new();
+        css.load_from_string(include_str!("style.css"));
+        gtk::style_context_add_provider_for_display(
+            &gdk::Display::default().unwrap(),
+            &css,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+    });
+    app.set_flags(gio::ApplicationFlags::HANDLES_OPEN);
+    app.connect_open(|app, files, _| {
+        build(app);
+        if let Some(path) = files.first().and_then(|f| f.path())
+            && let Some(u) = ACTIVE.with_borrow(std::rc::Weak::upgrade)
+        {
+            files::requested(&u, path)
+        }
+    });
+    app.connect_activate(build);
+    app.run();
+}
