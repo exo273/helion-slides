@@ -216,4 +216,125 @@ impl Ui {
             }
         })
     }
+    fn refresh(self: &Rc<Self>) {
+        self.typing.set(0);
+        self.updating.set(true);
+        let d = self.deck.borrow();
+        let i = self.index.get();
+        let s = &d.slides[i];
+        self.sel.borrow_mut().retain(|&j| j < s.objects.len());
+        let b = self.view.buffer();
+        if b.text(&b.start_iter(), &b.end_iter(), true).as_str() != s.notes {
+            b.set_text(&s.notes)
+        }
+        self.view.set_css_classes(&[
+            "notes",
+            ["plain", "strong", "em", "mono"][s.note_style.min(3)],
+        ]);
+        self.position.set_text(&format!(
+            "{} {} / {}   ·   {} × {}",
+            tr("Diapositiva"),
+            i + 1,
+            d.slides.len(),
+            d.w as i32,
+            d.h as i32
+        ));
+        self.status.set_text(if !s.comment.is_empty() {
+            &s.comment
+        } else if s.hidden {
+            tr("Oculta")
+        } else {
+            tr("Doble clic para editar")
+        });
+        self.caption();
+        self.canvas.queue_draw();
+        while let Some(w) = self.rail.first_child() {
+            self.rail.remove(&w)
+        }
+        let mut hide = false;
+        for (n, slide) in d.slides.iter().enumerate() {
+            if !slide.section.is_empty() {
+                hide = self.collapsed.borrow().contains(&n);
+                let sec = btn(
+                    self,
+                    &format!("{}  {}", if hide { "▸" } else { "▾" }, slide.section),
+                    move |u| {
+                        let mut list = u.collapsed.borrow_mut();
+                        if list.contains(&n) {
+                            list.retain(|&v| v != n)
+                        } else {
+                            list.push(n)
+                        }
+                        drop(list);
+                        u.refresh()
+                    },
+                );
+                self.rail.append(&sec)
+            }
+            if hide {
+                continue;
+            }
+            let row = Row::new(Horizontal, 6);
+            row.add_css_class("thumb");
+            if n == i {
+                row.add_css_class("active")
+            }
+            let no = label(
+                &format!("{}{}", n + 1, if slide.hidden { " ×" } else { "" }),
+                "dim-label",
+            );
+            no.set_width_chars(3);
+            row.append(&no);
+            let pic = DrawingArea::builder()
+                .content_width(152)
+                .content_height((152. * d.h / d.w).clamp(45., 210.) as i32)
+                .build();
+            let weak = Rc::downgrade(self);
+            pic.set_draw_func(move |_, c, w, h| {
+                if let Some(u) = weak.upgrade() {
+                    let d = u.deck.borrow();
+                    if n < d.slides.len() {
+                        canvas::fit(c, &d, w, h, 0.);
+                        render::scene(c, &d, n, None)
+                    }
+                }
+            });
+            row.append(&pic);
+            let click = gtk::GestureClick::new();
+            let weak = Rc::downgrade(self);
+            click.connect_released(move |_, _, _, _| {
+                if let Some(u) = weak.upgrade() {
+                    u.go(n)
+                }
+            });
+            row.add_controller(click);
+            let src = gtk::DragSource::builder()
+                .actions(gdk::DragAction::MOVE)
+                .build();
+            src.connect_prepare(move |_, _, _| {
+                Some(gdk::ContentProvider::for_value(&(n as u32).to_value()))
+            });
+            row.add_controller(src);
+            let dst = gtk::DropTarget::new(u32::static_type(), gdk::DragAction::MOVE);
+            let weak = Rc::downgrade(self);
+            dst.connect_drop(move |_, value, _, _| {
+                if let (Ok(from), Some(u)) = (value.get::<u32>(), weak.upgrade()) {
+                    u.change(|d, _| {
+                        let s = d.slides.remove(from as usize);
+                        d.slides.insert(n, s);
+                        u.index.set(n);
+                        u.sel.take();
+                        u.collapsed.take();
+                    });
+                    true
+                } else {
+                    false
+                }
+            });
+            row.add_controller(dst);
+            self.rail.append(&row)
+        }
+        self.updating.set(false)
+    }
 }
+thread_local! {static ACTIVE:RefCell<std::rc::Weak<Ui>>=RefCell::new(std::rc::Weak::new());}
