@@ -154,3 +154,208 @@ pub struct Slide {
     pub duration: f64,
     pub note_style: usize,
 }
+impl Slide {
+    pub fn layout(layout: usize) -> Self {
+        let mut objects = vec![];
+        let mut t = |s: &str, x, y, w, h, size, bold| {
+            objects.push(Obj::text(tr(s), x, y, w, h, size, bold))
+        };
+        match layout {
+            0 => {
+                t(
+                    "Título de la presentación",
+                    76.,
+                    234.,
+                    730.,
+                    198.,
+                    80.,
+                    true,
+                );
+                t("Nombre · Fecha", 80., 467., 666., 76., 29., false);
+                let mut tag = Obj::text("MERIDIAN    /    01", 80., 90., 430., 60., 20., true);
+                tag.ink = "accent".into();
+                objects.push(tag);
+                for (x, y, d, color) in [
+                    (837., 102., 357., "accent"),
+                    (918., 339., 277., "gold"),
+                    (810., 404., 138., "ink"),
+                ] {
+                    objects.push(Obj {
+                        fill: color.into(),
+                        ..Obj::new("ellipse", x, y, d, d)
+                    })
+                }
+            }
+            5 => {}
+            6 => {
+                t(
+                    "«Una idea para recordar»",
+                    120.,
+                    190.,
+                    1040.,
+                    290.,
+                    68.,
+                    true,
+                );
+                t("Autor", 124., 505., 940., 70., 28., false)
+            }
+            _ => {
+                t("Título de la diapositiva", 74., 59., 1132., 112., 55., true);
+                if layout == 1 {
+                    t("Escribe aquí", 77., 208., 1120., 410., 34., false)
+                }
+                if layout == 2 || layout == 3 {
+                    for x in [78., 665.] {
+                        if layout == 3 {
+                            t("Subtítulo", x, 190., 515., 68., 36., true)
+                        }
+                        t(
+                            "Escribe aquí",
+                            x,
+                            if layout == 2 { 200. } else { 282. },
+                            515.,
+                            330.,
+                            30.,
+                            false,
+                        )
+                    }
+                }
+            }
+        }
+        Self {
+            objects,
+            duration: 0.45,
+            ..Default::default()
+        }
+    }
+    pub fn remap(&mut self, indices: &[usize]) {
+        let old = std::mem::take(&mut self.objects);
+        let map = |id| indices.iter().position(|&n| n == id);
+        self.objects = indices
+            .iter()
+            .map(|&i| {
+                let mut o = old[i].clone();
+                o.connector = o.connector.and_then(|(a, b)| Some((map(a)?, map(b)?)));
+                o
+            })
+            .collect();
+    }
+}
+#[derive(Clone, Serialize, Deserialize, PartialEq, Debug)]
+#[serde(default)]
+pub struct Deck {
+    pub slides: Vec<Slide>,
+    pub w: f64,
+    pub h: f64,
+    pub palette: [String; 4],
+    pub font: String,
+    pub footer: String,
+    pub logo: Rc<String>,
+    pub numbers: bool,
+}
+impl Default for Deck {
+    fn default() -> Self {
+        Self {
+            slides: vec![Slide::layout(0)],
+            w: 1280.,
+            h: 720.,
+            palette: THEMES[0].1.map(String::from),
+            font: "Sans".into(),
+            footer: String::new(),
+            logo: Rc::default(),
+            numbers: false,
+        }
+    }
+}
+impl Deck {
+    pub fn color<'a>(&'a self, c: &'a str) -> &'a str {
+        match c {
+            "paper" => &self.palette[0],
+            "ink" => &self.palette[1],
+            "accent" => &self.palette[2],
+            "gold" => &self.palette[3],
+            _ => c,
+        }
+    }
+    pub fn size(&mut self, w: f64, h: f64) {
+        for o in self.slides.iter_mut().flat_map(|s| &mut s.objects) {
+            o.x *= w / self.w;
+            o.w *= w / self.w;
+            o.y *= h / self.h;
+            o.h *= h / self.h;
+            o.size *= (w / self.w).min(h / self.h)
+        }
+        self.w = w;
+        self.h = h
+    }
+    pub fn layout(&self, n: usize) -> Slide {
+        let mut tmp = Deck {
+            slides: vec![Slide::layout(n)],
+            ..Deck::default()
+        };
+        tmp.size(self.w, self.h);
+        tmp.slides.remove(0)
+    }
+    pub fn validate(self) -> Result<Self, String> {
+        if self.slides.is_empty()
+            || self.slides.len() > 3000
+            || ![self.w, self.h].iter().all(|v| (10.0..=8192.).contains(v))
+            || self.slides.iter().any(|s| {
+                s.duration > 60.
+                    || s.objects.iter().any(|o| {
+                        o.w <= 0.
+                            || o.h <= 0.
+                            || o.columns > 10
+                            || o.columns == 0
+                            || o.size <= 0.
+                            || o.size > 4096.
+                            || o.order > 10000
+                            || o.cells
+                                .iter()
+                                .any(|&(r, c, n, _)| r > 80 || c > 32 || n > 32)
+                    })
+            })
+        {
+            return Err(tr("Archivo no válido").into());
+        }
+        Ok(self)
+    }
+}
+pub fn atomic(path: &Path, b: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    let parent = path.parent().unwrap_or(Path::new("."));
+    std::fs::create_dir_all(parent)?;
+    let tmp = path.with_extension(format!("{}.tmp", glib::uuid_string_random()));
+    let mut f = std::fs::OpenOptions::new()
+        .create_new(true)
+        .mode(0o600)
+        .write(true)
+        .open(&tmp)?;
+    let result = (|| {
+        f.write_all(b)?;
+        f.sync_all()?;
+        std::fs::rename(&tmp, path)
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(tmp);
+    }
+    result
+}
+
+#[test]
+fn layer_changes_preserve_connections() {
+    let mut s = Slide::default();
+    s.objects = vec![
+        Obj::default(),
+        Obj::default(),
+        Obj {
+            connector: Some((0, 1)),
+            ..Default::default()
+        },
+    ];
+    s.remap(&[2, 1, 0]);
+    assert_eq!(s.objects[0].connector, Some((2, 1)));
+    s.remap(&[0, 1]);
+    assert_eq!(s.objects[0].connector, None);
+}
