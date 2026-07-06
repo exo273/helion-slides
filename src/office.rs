@@ -500,3 +500,117 @@ fn read_ppt(z: &mut Z) -> Res<Deck> {
     }
     d.validate()
 }
+const NS: &str = r#"xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:presentation="urn:oasis:names:tc:opendocument:xmlns:presentation:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" office:version="1.3""#;
+fn odtext(v: &str) -> String {
+    v.split('\n')
+        .map(|s| format!("<text:p>{}</text:p>", esc(s)))
+        .collect()
+}
+fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
+    let mime = "application/vnd.oasis.opendocument.presentation";
+    z.start_file(
+        "mimetype",
+        SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored),
+    )
+    .map_err(msg)?;
+    z.write_all(mime.as_bytes()).map_err(msg)?;
+    let mut manifest = format!(
+        r#"<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3"><manifest:file-entry manifest:full-path="/" manifest:media-type="{mime}"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/>"#
+    );
+    put(
+        z,
+        "styles.xml",
+        format!(
+            r#"<office:document-styles {NS}><office:styles/><office:automatic-styles><style:page-layout style:name="size"><style:page-layout-properties fo:margin-top="0cm" fo:margin-bottom="0cm" fo:margin-left="0cm" fo:margin-right="0cm" fo:page-width="{:.4}cm" fo:page-height="{:.4}cm" style:print-orientation="landscape"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Meridian" style:page-layout-name="size"/></office:master-styles></office:document-styles>"#,
+            d.w * 2.54 / 96.,
+            d.h * 2.54 / 96.
+        ),
+    )?;
+    let (mut styles, mut slides) = (String::new(), String::new());
+    for (i, s) in d.slides.iter().enumerate() {
+        styles += &format!(
+            r##"<style:style style:name="bg{i}" style:family="drawing-page"><style:drawing-page-properties draw:fill="solid" draw:fill-color="#{}"/></style:style>"##,
+            hex(d, if s.bg.is_empty() { "paper" } else { &s.bg })
+        );
+        slides += &format!(
+            r#"<draw:page draw:name="Slide {}" draw:master-page-name="Meridian" draw:style-name="bg{i}">"#,
+            i + 1
+        );
+        for (j, o) in objects(d, i).iter().enumerate() {
+            let id = format!("s{i}_{j}");
+            let pos = format!(
+                r#"svg:x="{}pt" svg:y="{}pt" svg:width="{}pt" svg:height="{}pt" draw:style-name="{id}""#,
+                o.x * 0.75,
+                o.y * 0.75,
+                o.w * 0.75,
+                o.h * 0.75
+            );
+            styles += &format!(
+                r##"<style:style style:family="graphic" style:name="{id}"><style:graphic-properties draw:fill="{}" draw:fill-color="#{}" draw:stroke="none"/><style:text-properties fo:font-size="{}pt" fo:font-weight="{}" fo:color="#{}"/></style:style>"##,
+                if o.fill.is_empty() { "none" } else { "solid" },
+                hex(d, &o.fill),
+                o.size * 0.75,
+                if o.bold { "bold" } else { "normal" },
+                hex(d, &o.ink)
+            );
+            styles += &format!(
+                r##"<style:style style:name="t{id}" style:family="text"><style:text-properties fo:font-size="{}pt" fo:font-weight="{}" fo:color="#{}" fo:font-style="{}"/></style:style>"##,
+                o.size * 0.75,
+                if o.bold { "bold" } else { "normal" },
+                hex(d, &o.ink),
+                if o.italic { "italic" } else { "normal" }
+            );
+            if is_image(o) || o.kind == "table" {
+                let k = format!("Pictures/{id}.png");
+                put(z, &k, raster(d, o, i)?)?;
+                manifest += &format!(
+                    r#"<manifest:file-entry manifest:full-path="{k}" manifest:media-type="image/png"/>"#
+                );
+                slides += &format!(
+                    r#"<draw:frame {pos}><draw:image xlink:href="{k}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>"#
+                )
+            } else if o.kind == "text" {
+                slides += &format!(
+                    "<draw:frame {pos}><draw:text-box>{}</draw:text-box></draw:frame>",
+                    odtext(&o.text)
+                        .replace(
+                            "<text:p>",
+                            &format!(r#"<text:p><text:span text:style-name="t{id}">"#)
+                        )
+                        .replace("</text:p>", "</text:span></text:p>")
+                )
+            } else {
+                let tag = if o.kind == "ellipse" {
+                    "ellipse"
+                } else {
+                    "rect"
+                };
+                slides += &format!(
+                    "<draw:{tag} {pos}>{}</draw:{tag}>",
+                    odtext(&o.text)
+                        .replace(
+                            "<text:p>",
+                            &format!(r#"<text:p><text:span text:style-name="t{id}">"#)
+                        )
+                        .replace("</text:p>", "</text:span></text:p>")
+                )
+            }
+        }
+        slides += &format!(
+            r#"<presentation:notes><draw:frame presentation:class="notes" svg:width="15cm" svg:height="10cm" svg:x="1cm" svg:y="12cm"><draw:text-box>{}</draw:text-box></draw:frame></presentation:notes></draw:page>"#,
+            odtext(&s.notes)
+        );
+    }
+    put(
+        z,
+        "META-INF/manifest.xml",
+        manifest + "</manifest:manifest>",
+    )?;
+    put(
+        z,
+        "content.xml",
+        format!(
+            "<office:document-content {NS}><office:automatic-styles>{styles}</office:automatic-styles><office:body><office:presentation>{slides}</office:presentation></office:body></office:document-content>"
+        ),
+    )
+}
