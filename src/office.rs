@@ -278,3 +278,225 @@ fn ppt(d: &Deck, z: &mut Archive) -> Res<()> {
     )
 }
 type N<'a> = Node<'a, 'a>;
+fn find<'a>(n: N<'a>, k: &str) -> Option<N<'a>> {
+    n.descendants().find(|t| t.has_tag_name(k))
+}
+fn attr<'a>(n: N<'a>, k: &str) -> &'a str {
+    n.attributes()
+        .find(|v| v.name() == k)
+        .map_or("", |a| a.value())
+}
+fn num(n: N, k: &str) -> f64 {
+    attr(n, k).parse::<f64>().unwrap_or_default()
+}
+fn content(n: N) -> String {
+    n.descendants()
+        .filter(|p| p.has_tag_name("p"))
+        .map(|p| {
+            p.descendants()
+                .filter(|n| n.is_text())
+                .filter_map(|n| n.text())
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+fn parse(s: &str) -> Res<Document<'_>> {
+    Document::parse(s).map_err(msg)
+}
+type Z = ZipArchive<fs::File>;
+fn links(z: &mut Z, path: &str) -> HashMap<String, String> {
+    let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
+    let mut out = HashMap::new();
+    if let Ok(src) = xml(z, &format!("{dir}/_rels/{name}.rels"))
+        && let Ok(doc) = parse(&src)
+    {
+        for r in doc.root_element().children().filter(Node::is_element) {
+            if attr(r, "TargetMode") == "External" {
+                continue;
+            }
+            let mut p = PathBuf::from(dir);
+            p.push(attr(r, "Target"));
+            let mut norm = PathBuf::new();
+            for c in p.components() {
+                match c {
+                    std::path::Component::ParentDir => {
+                        norm.pop();
+                    }
+                    std::path::Component::Normal(v) => norm.push(v),
+                    _ => {}
+                }
+            }
+            let v = norm.to_string_lossy().to_string();
+            out.insert(attr(r, "Id").into(), v.clone());
+            out.insert(attr(r, "Type").rsplit('/').next().unwrap_or("").into(), v);
+        }
+    }
+    out
+}
+fn pptcolor(n: N, k: &str) -> String {
+    let Some(parent) = find(n, k) else {
+        return String::new();
+    };
+    let Some(fill) = find(parent, "solidFill") else {
+        return String::new();
+    };
+    if let Some(color) = find(fill, "srgbClr") {
+        return format!("#{}", attr(color, "val"));
+    }
+    if let Some(c) = find(fill, "schemeClr") {
+        return match attr(c, "val") {
+            "lt1" | "bg1" => "#ffffff",
+            "accent1" => "accent",
+            "accent2" => "gold",
+            _ => "ink",
+        }
+        .into();
+    }
+    String::new()
+}
+fn read_ppt(z: &mut Z) -> Res<Deck> {
+    let mut d = Deck::default();
+    d.slides.clear();
+    let p = xml(z, "ppt/presentation.xml")?;
+    let doc = parse(&p)?;
+    let r = links(z, "ppt/presentation.xml");
+    if let Some(sz) = find(doc.root(), "sldSz") {
+        d.w = num(sz, "cx") / 9525.;
+        d.h = num(sz, "cy") / 9525.
+    }
+    for id in doc.descendants().filter(|t| t.has_tag_name("sldId")) {
+        let Some(path) = id.attribute((REL, "id")).and_then(|k| r.get(k)) else {
+            continue;
+        };
+        let v = xml(z, path)?;
+        let page = parse(&v)?;
+        let rel = links(z, path);
+        let mut s = Slide {
+            hidden: matches!(attr(page.root_element(), "show"), "0" | "false"),
+            bg: pptcolor(page.root(), "bg"),
+            ..Default::default()
+        };
+        if let Some(notes) = rel.get("notesSlide")
+            && let Ok(b) = xml(z, notes)
+            && let Ok(nd) = parse(&b)
+        {
+            for p in nd.descendants().filter(|n| n.has_tag_name("sp")) {
+                if find(p, "ph").is_some_and(|h| attr(h, "type") == "body") {
+                    s.notes = content(p)
+                }
+            }
+        }
+        let layout = rel
+            .get("slideLayout")
+            .and_then(|k| xml(z, k).ok())
+            .unwrap_or_default();
+        let layout = parse(&layout).ok();
+        for n in page
+            .descendants()
+            .filter(|n| matches!(n.tag_name().name(), "sp" | "pic" | "graphicFrame" | "cxnSp"))
+        {
+            let ph = find(n, "ph");
+            let title = ph.is_some_and(|p| matches!(attr(p, "type"), "title" | "ctrTitle"));
+            let mut o = Obj::text(
+                &content(n),
+                65.,
+                if title { 48. } else { 190. },
+                d.w - 130.,
+                if title { 120. } else { d.h * 0.56 },
+                if title { 56. } else { 31. },
+                title,
+            );
+            let transform = find(n, "xfrm").or_else(|| {
+                let p = ph?;
+                let node = layout
+                    .as_ref()?
+                    .descendants()
+                    .find(|v| v.has_tag_name("ph") && attr(*v, "idx") == attr(p, "idx"))?;
+                find(node.ancestors().find(|v| v.has_tag_name("sp"))?, "xfrm")
+            });
+            if let Some(x) = transform {
+                if let Some(off) = find(x, "off") {
+                    o.x = num(off, "x") / 9525.;
+                    o.y = num(off, "y") / 9525.
+                }
+                if let Some(ext) = find(x, "ext") {
+                    o.w = (num(ext, "cx") / 9525.).max(1.);
+                    o.h = (num(ext, "cy") / 9525.).max(1.)
+                }
+                o.angle = num(x, "rot") / 60000.
+            }
+            if let Some(img) = find(n, "blip") {
+                let Some(k) = rel.get(attr(img, "embed")) else {
+                    continue;
+                };
+                o.kind = "image".into();
+                o.data = Rc::new(glib::base64_encode(&bytes(z, k)?).to_string());
+            } else if let Some(tbl) = find(n, "tbl") {
+                o.kind = "table".into();
+                o.text = tbl
+                    .children()
+                    .filter(|v| v.has_tag_name("tr"))
+                    .map(|r| {
+                        r.children()
+                            .filter(|c| c.has_tag_name("tc"))
+                            .map(|v| content(v).replace('\n', " "))
+                            .collect::<Vec<_>>()
+                            .join("\t")
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                o.size = 21.;
+            } else {
+                if let Some(props) = find(n, "spPr") {
+                    if props.children().any(|v| v.has_tag_name("solidFill")) {
+                        o.fill = pptcolor(n, "spPr")
+                    }
+                    o.border = pptcolor(props, "ln");
+                    if let Some(l) = find(props, "ln") {
+                        o.stroke = (num(l, "w") / 9525.).max(1.)
+                    }
+                    if let Some(geom) = find(props, "prstGeom") {
+                        o.kind = match attr(geom, "prst") {
+                            "ellipse" => "ellipse",
+                            "line" | "straightConnector1" => "line",
+                            "rightArrow" => "arrow",
+                            "hexagon" => "polygon",
+                            "wedgeRectCallout" => "bubble",
+                            _ if o.text.is_empty() => "rect",
+                            _ => "text",
+                        }
+                        .into()
+                    }
+                }
+                if let Some(r) = find(n, "rPr").or_else(|| find(n, "defRPr")) {
+                    let sz = num(r, "sz");
+                    if sz > 0. {
+                        o.size = sz / 75.
+                    }
+                    o.bold = matches!(attr(r, "b"), "1" | "true");
+                    o.italic = matches!(attr(r, "i"), "1" | "true");
+                    o.underline = attr(r, "u") == "sng";
+                    o.strike = attr(r, "strike") == "sngStrike";
+                    if let Some(f) = find(r, "latin") {
+                        o.font = attr(f, "typeface").into()
+                    }
+                    let ink = pptcolor(r, r.tag_name().name());
+                    if !ink.is_empty() {
+                        o.ink = ink
+                    }
+                }
+                if let Some(a) = find(n, "pPr") {
+                    o.align = match attr(a, "algn") {
+                        "ctr" => 1,
+                        "r" => 2,
+                        _ => 0,
+                    }
+                }
+            }
+            s.objects.push(o)
+        }
+        d.slides.push(s)
+    }
+    d.validate()
+}
