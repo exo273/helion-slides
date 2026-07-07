@@ -614,3 +614,156 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
         ),
     )
 }
+fn unit(s: &str) -> f64 {
+    for (suffix, f) in [
+        ("cm", 96. / 2.54),
+        ("mm", 96. / 25.4),
+        ("pt", 96. / 72.),
+        ("in", 96.),
+        ("px", 1.),
+    ] {
+        if let Some(n) = s.strip_suffix(suffix) {
+            return n.parse::<f64>().unwrap_or_default() * f;
+        }
+    }
+    0.
+}
+fn read_odp(z: &mut Z) -> Res<Deck> {
+    let mut d = Deck::default();
+    d.slides.clear();
+    if let Ok(s) = xml(z, "styles.xml")
+        && let Ok(doc) = parse(&s)
+        && let Some(p) = doc
+            .descendants()
+            .find(|n| {
+                n.has_tag_name("page-layout-properties")
+                    && attr(*n, "print-orientation") == "landscape"
+            })
+            .or_else(|| find(doc.root(), "page-layout-properties"))
+    {
+        let (w, h) = (unit(attr(p, "page-width")), unit(attr(p, "page-height")));
+        if w > 0. && h > 0. {
+            d.w = w;
+            d.h = h
+        }
+    }
+    let s = xml(z, "content.xml")?;
+    let doc = parse(&s)?;
+    let styles: HashMap<_, _> = doc
+        .descendants()
+        .filter(|v| v.has_tag_name("style"))
+        .map(|n| (attr(n, "name"), n))
+        .collect();
+    for p in doc.descendants().filter(|v| v.has_tag_name("page")) {
+        let mut slide = Slide::default();
+        if let Some(style) = styles.get(attr(p, "style-name"))
+            && let Some(bg) = find(*style, "drawing-page-properties")
+        {
+            slide.bg = attr(bg, "fill-color").into()
+        }
+        for n in p.children().filter(Node::is_element) {
+            let k = match n.tag_name().name() {
+                "notes" => {
+                    slide.notes = content(n);
+                    continue;
+                }
+                "ellipse" => "ellipse",
+                "rect" | "custom-shape" => "rect",
+                "frame" => "text",
+                _ => continue,
+            };
+            let mut o = Obj::new(
+                k,
+                unit(attr(n, "x")),
+                unit(attr(n, "y")),
+                unit(attr(n, "width")).max(1.),
+                unit(attr(n, "height")).max(1.),
+            );
+            o.text = content(n);
+            if let Some(style) = styles.get(attr(n, "style-name")) {
+                if let Some(t) = find(*style, "text-properties") {
+                    o.size = unit(attr(t, "font-size")).max(12.);
+                    o.bold = attr(t, "font-weight") == "bold";
+                    o.ink = attr(t, "color").into()
+                }
+                if let Some(g) = find(*style, "graphic-properties")
+                    && attr(g, "fill") == "solid"
+                {
+                    o.fill = attr(g, "fill-color").into()
+                }
+            }
+            if let Some(img) = find(n, "image")
+                && let Ok(b) = bytes(z, attr(img, "href").trim_start_matches("./"))
+            {
+                o.kind = "image".into();
+                o.data = Rc::new(glib::base64_encode(&b).into())
+            }
+            slide.objects.push(o)
+        }
+        d.slides.push(slide)
+    }
+    d.validate()
+}
+pub fn read(p: &Path) -> Res<Deck> {
+    let mut z = ZipArchive::new(fs::File::open(p).map_err(msg)?).map_err(msg)?;
+    if z.index_for_name("ppt/presentation.xml").is_some() {
+        read_ppt(&mut z)
+    } else if z.index_for_name("content.xml").is_some() {
+        read_odp(&mut z)
+    } else {
+        serde_json::from_slice::<Deck>(&bytes(&mut z, "presentation.json")?)
+            .map_err(msg)?
+            .validate()
+    }
+}
+pub fn write(d: &Deck, p: &Path, od: bool) -> Res<()> {
+    let mut z = ZipWriter::new(Cursor::new(vec![]));
+    if od {
+        odp(d, &mut z)?
+    } else {
+        ppt(d, &mut z)?
+    }
+    atomic(p, &z.finish().map_err(msg)?.into_inner()).map_err(msg)
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn roundtrip() {
+        let dir = std::env::var_os("SLIDES_TEST")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| std::env::temp_dir().join(glib::uuid_string_random().as_str()));
+        fs::create_dir_all(&dir).unwrap();
+        let mut d = Deck::default();
+        d.slides[0].notes = "Anotación & ejemplo".into();
+        let mut s = d.layout(4);
+        s.objects.push(Obj {
+            text: "Item\tAño\nA\t2026".into(),
+            size: 24.,
+            ..Obj::new("table", 80., 200., 480., 210.)
+        });
+        s.objects.push(Obj {
+            text: "A\t2\nB\t5".into(),
+            size: 22.,
+            ..Obj::new("column", 630., 200., 420., 300.)
+        });
+        d.slides.push(s);
+        d.numbers = true;
+        let p = dir.join("Meridian.mslide");
+        fs::write(&p, files::native(&d).unwrap()).unwrap();
+        assert_eq!(read(&p).unwrap(), d);
+        files::pdf(&d, &dir.join("native.pdf"), 0).unwrap();
+        for od in [false, true] {
+            let path = dir.join(if od { "Basic.odp" } else { "Slides.pptx" });
+            write(&d, &path, od).unwrap();
+            let a = read(&path).unwrap();
+            assert_eq!(a.slides.len(), 2);
+            assert_eq!(a.slides[0].notes, d.slides[0].notes);
+            assert_eq!(a.slides[0].objects[0].text, d.slides[0].objects[0].text);
+            assert_eq!(a.slides[1].objects[2].kind, "image");
+            if !od {
+                assert_eq!(a.slides[1].objects[1].text, d.slides[1].objects[1].text)
+            }
+        }
+    }
+}
