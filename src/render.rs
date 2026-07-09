@@ -289,3 +289,203 @@ fn chart(c: &C, d: &Deck, o: &Obj) {
         c.restore().unwrap();
     }
 }
+pub fn draw(c: &C, d: &Deck, o: &Obj, index: usize) {
+    let (w, h) = (o.w, o.h);
+    c.save().unwrap();
+    c.translate(o.x + w / 2., o.y + h / 2.);
+    c.rotate(o.angle.to_radians());
+    c.translate(-w / 2., -h / 2.);
+    if o.opacity < 1. {
+        c.push_group()
+    }
+    let kind = if o.oval { "ellipse" } else { &o.kind };
+    if o.shadow {
+        for i in 0..10 {
+            c.save().unwrap();
+            let f = i as f64;
+            c.translate(4. - f, 8. - f);
+            path(c, kind, w + 2. * f, h + 2. * f);
+            c.set_source_rgba(0., 0., 0., 0.023);
+            c.fill().unwrap();
+            c.restore().unwrap()
+        }
+    }
+    if !o.fill.is_empty() || !o.border.is_empty() {
+        path(c, kind, w, h);
+        if !o.fill.is_empty() {
+            color(c, d.color(&o.fill));
+            if !o.gradient.is_empty() {
+                let g = cairo::LinearGradient::new(0., 0., w, h);
+                for (i, s) in [(0., &o.fill), (1., &o.gradient)] {
+                    let (r, b, a) = rgb(d.color(s));
+                    g.add_color_stop_rgb(i, r, b, a)
+                }
+                let _ = c.set_source(g);
+            }
+            c.fill_preserve().unwrap()
+        }
+        if !o.border.is_empty() {
+            color(c, d.color(&o.border));
+            c.set_line_width(o.stroke);
+            if o.dashed {
+                c.set_dash(&[9., 6.], 0.)
+            }
+            c.stroke().unwrap()
+        }
+        c.new_path()
+    }
+    path(c, if kind == "line" { "rect" } else { kind }, w, h);
+    c.clip();
+    match o.kind.as_str() {
+        "image" | "Pizarrón" | "Mermaid" | "TeX" => {
+            if let Some(p) = pix(&o.data) {
+                let sw = w / p.width() as f64;
+                let sh = h / p.height() as f64;
+                let z = if o.crop > 1. || o.oval {
+                    sw.max(sh)
+                } else {
+                    sw.min(sh)
+                } * o.crop;
+                c.translate(
+                    (w - p.width() as f64 * z) / 2.,
+                    (h - p.height() as f64 * z) / 2.,
+                );
+                c.scale(z, z);
+                c.set_source_pixbuf(&p, 0., 0.);
+                c.paint().unwrap()
+            }
+        }
+        "table" => table(c, d, o),
+        "bar" | "column" | "pie" | "plot" => chart(c, d, o),
+        "media" => text(
+            c,
+            d,
+            o,
+            &format!(
+                "▶   {}",
+                Path::new(&o.text)
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+            ),
+        ),
+        "number" => text(c, d, o, &(index + 1).to_string()),
+        _ => {
+            if !o.text.is_empty() {
+                text(c, d, o, &o.text)
+            }
+        }
+    }
+    if o.opacity < 1. {
+        c.reset_clip();
+        let _ = c.pop_group_to_source();
+        let _ = c.paint_with_alpha(o.opacity);
+    }
+    c.restore().unwrap()
+}
+pub fn scene(c: &C, d: &Deck, i: usize, stage: Option<(usize, f64)>) {
+    let s = &d.slides[i];
+    c.save().unwrap();
+    c.rectangle(0., 0., d.w, d.h);
+    c.clip();
+    color(c, d.color(if s.bg.is_empty() { "paper" } else { &s.bg }));
+    c.paint().unwrap();
+    for o in &s.objects {
+        if let Some((a, b)) = o.connector {
+            if let (Some(p), Some(q)) = (s.objects.get(a), s.objects.get(b)) {
+                let (x, y) = p.center();
+                let (u, v) = q.center();
+                color(c, d.color(&o.ink));
+                c.set_line_width(o.stroke);
+                c.move_to(x, y);
+                c.line_to(u, v);
+                let _ = c.stroke();
+            }
+            continue;
+        }
+        if let Some((step, t)) = stage
+            && o.effect > 0
+        {
+            if (o.order > step && o.effect <= 3) || (o.order < step && o.effect == 4) {
+                continue;
+            }
+            if o.order == step {
+                let mut tmp = o.clone();
+                match o.effect {
+                    2 => tmp.opacity *= t,
+                    3 => tmp.x -= (1. - t) * d.w,
+                    4 => tmp.opacity *= 1. - t,
+                    5 => {
+                        let delta = (PI * t).sin() * 0.06;
+                        tmp.x -= tmp.w * delta / 2.;
+                        tmp.y -= tmp.h * delta / 2.;
+                        tmp.w *= 1. + delta;
+                        tmp.h *= 1. + delta
+                    }
+                    _ => {}
+                }
+                draw(c, d, &tmp, i);
+                continue;
+            }
+        }
+        draw(c, d, o, i)
+    }
+    if !d.footer.is_empty() {
+        draw(
+            c,
+            d,
+            &Obj::text(&d.footer, 50., d.h - 45., d.w - 175., 34., 16., false),
+            i,
+        )
+    }
+    if d.numbers {
+        draw(
+            c,
+            d,
+            &Obj::text(
+                &(i + 1).to_string(),
+                d.w - 72.,
+                d.h - 45.,
+                60.,
+                32.,
+                17.,
+                true,
+            ),
+            i,
+        )
+    }
+    if !d.logo.is_empty() {
+        draw(
+            c,
+            d,
+            &Obj {
+                data: d.logo.clone(),
+                ..Obj::new("image", d.w - 128., 22., 94., 64.)
+            },
+            i,
+        )
+    }
+    c.restore().unwrap()
+}
+pub fn bitmap(d: &Deck, i: usize) -> Pixbuf {
+    let mut s = ImageSurface::create(Format::ARgb32, d.w.ceil() as i32, d.h.ceil() as i32).unwrap();
+    {
+        let c = C::new(&s).unwrap();
+        scene(&c, d, i, None)
+    }
+    let (w, h) = (s.width(), s.height());
+    let stride = s.stride();
+    let mut pixels = s.data().unwrap().to_vec();
+    for px in pixels.chunks_exact_mut(4) {
+        px.swap(0, 2)
+    }
+    Pixbuf::from_mut_slice(
+        pixels,
+        gtk::gdk_pixbuf::Colorspace::Rgb,
+        true,
+        8,
+        w,
+        h,
+        stride,
+    )
+}
