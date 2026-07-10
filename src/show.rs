@@ -155,4 +155,56 @@ impl Run {
             }
         }
     }
+    fn keys(self: &Rc<Self>, win: &gtk::Window) {
+        let key = gtk::EventControllerKey::new();
+        let weak = Rc::downgrade(self);
+        key.connect_key_pressed(move |_, k, _, _| {
+            let Some(r) = weak.upgrade() else {
+                return glib::Propagation::Proceed;
+            };
+            use gdk::Key as K;
+            match k {
+                K::Escape => r.screen.close(),
+                K::b | K::w => {
+                    let v = if k == K::b { 1 } else { 2 };
+                    r.mask.set(if v == r.mask.get() { 0 } else { v })
+                }
+                K::p | K::h | K::l | K::a => r.tool.set(match k {
+                    K::p => 1,
+                    K::h => 2,
+                    K::l => 3,
+                    _ => 0,
+                }),
+                K::e => {
+                    r.ink.take();
+                }
+                K::Home => r.go(0),
+                K::End => r.go(r.deck.slides.len() - 1),
+                K::Return if !r.digits.borrow().is_empty() => {
+                    let num = r.digits.take();
+                    if let Ok(n) = num.parse::<usize>() {
+                        r.go(n.saturating_sub(1))
+                    }
+                }
+                K::space | K::Right | K::Down | K::Page_Down | K::Return => r.advance(),
+                K::Left | K::Up | K::Page_Up | K::BackSpace => {
+                    if let Some(i) = r.adjacent(-1) {
+                        r.go(i)
+                    }
+                }
+                _ => {
+                    if let Some(ch) = k.to_unicode()
+                        && ch.is_ascii_digit()
+                    {
+                        r.digits.borrow_mut().push(ch)
+                    } else {
+                        return glib::Propagation::Proceed;
+                    }
+                }
+            }
+            r.area.queue_draw();
+            glib::Propagation::Stop
+        });
+        win.add_controller(key)
+    }
 }
