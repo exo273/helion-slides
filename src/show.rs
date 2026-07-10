@@ -208,3 +208,206 @@ impl Run {
         win.add_controller(key)
     }
 }
+pub fn start(u: &Rc<Ui>, index: usize, console: bool) {
+    let deck = u.deck.borrow().clone();
+    let Some(first) = (index..deck.slides.len()).find(|&i| !deck.slides[i].hidden) else {
+        u.error(tr("No hay diapositivas visibles"));
+        return;
+    };
+    let screen = gtk::Window::builder()
+        .application(&u.win.application().unwrap())
+        .title("Meridian Slides")
+        .build();
+    let area = DrawingArea::new();
+    screen.set_child(Some(&area));
+    let presenter = gtk::Window::builder()
+        .title(tr("Vista del presentador"))
+        .default_width(880)
+        .default_height(610)
+        .build();
+    let r = Rc::new(Run {
+        deck,
+        screen: screen.clone(),
+        area: area.clone(),
+        index: Cell::new(first),
+        step: Cell::new(0),
+        last: Cell::new(first),
+        since: Cell::new(Instant::now()),
+        mask: Cell::new(0),
+        tool: Cell::new(0),
+        laser: Cell::new(None),
+        ink: Default::default(),
+        digits: Default::default(),
+        preview: DrawingArea::new(),
+        next: DrawingArea::new(),
+        notes: label("", "notes"),
+        clock: label("", "title-2"),
+        started: Instant::now(),
+        console: presenter.clone(),
+    });
+    let weak = Rc::downgrade(&r);
+    area.set_draw_func(move |_, c, w, h| {
+        if let Some(r) = weak.upgrade() {
+            r.render(c, w, h)
+        }
+    });
+    let weak = Rc::downgrade(&r);
+    let click = gtk::GestureClick::new();
+    click.set_button(0);
+    click.connect_pressed(move |g, _, x, y| {
+        if let Some(r) = weak.upgrade() {
+            if r.tool.get() == 1 || r.tool.get() == 2 {
+                return;
+            }
+            if g.current_button() == 3 {
+                if let Some(i) = r.adjacent(-1) {
+                    r.go(i)
+                }
+                return;
+            }
+            let z = (r.area.width() as f64 / r.deck.w).min(r.area.height() as f64 / r.deck.h);
+            let x = (x - r.area.width() as f64 / 2.) / z + r.deck.w / 2.;
+            let y = (y - r.area.height() as f64 / 2.) / z + r.deck.h / 2.;
+            if let Some(o) = r.deck.slides[r.index.get()]
+                .objects
+                .iter()
+                .find(|o| o.kind == "media" && o.hit(x, y))
+            {
+                play(&r.screen, &o.text)
+            } else {
+                r.advance()
+            }
+        }
+    });
+    area.add_controller(click);
+    let drag = gtk::GestureDrag::new();
+    let weak = Rc::downgrade(&r);
+    drag.connect_drag_begin(move |_, x, y| {
+        if let Some(r) = weak.upgrade()
+            && matches!(r.tool.get(), 1 | 2)
+        {
+            r.ink.borrow_mut().push((r.tool.get(), vec![(x, y)]))
+        }
+    });
+    let weak = Rc::downgrade(&r);
+    drag.connect_drag_update(move |g, dx, dy| {
+        if let Some(r) = weak.upgrade()
+            && matches!(r.tool.get(), 1 | 2)
+            && let Some((x, y)) = g.start_point()
+            && let Some((_, p)) = r.ink.borrow_mut().last_mut()
+        {
+            p.push((x + dx, y + dy));
+            r.area.queue_draw()
+        }
+    });
+    area.add_controller(drag);
+    let motion = gtk::EventControllerMotion::new();
+    let weak = Rc::downgrade(&r);
+    motion.connect_motion(move |_, x, y| {
+        if let Some(r) = weak.upgrade()
+            && r.tool.get() == 3
+        {
+            r.laser.set(Some((x, y)));
+            r.area.queue_draw()
+        }
+    });
+    area.add_controller(motion);
+    r.keys(&screen);
+    let display = gtk::prelude::WidgetExt::display(&screen);
+    let monitors = display.monitors();
+    let current = u.win.surface().and_then(|s| display.monitor_at_surface(&s));
+    let other = monitors
+        .iter::<gdk::Monitor>()
+        .flatten()
+        .find(|m| Some(m) != current.as_ref());
+    if let Some(m) = other.as_ref() {
+        screen.fullscreen_on_monitor(m)
+    } else {
+        screen.fullscreen()
+    }
+    screen.present();
+    if console {
+        let col = Row::new(Vertical, 16);
+        col.add_css_class("connections");
+        presenter.set_child(Some(&col));
+        col.append(&r.clock);
+        let row = Row::new(Horizontal, 12);
+        col.append(&row);
+        for (next, pic) in [(false, &r.preview), (true, &r.next)] {
+            pic.set_size_request(370, 240);
+            pic.set_hexpand(true);
+            let weak = Rc::downgrade(&r);
+            pic.set_draw_func(move |_, c, w, h| {
+                if let Some(r) = weak.upgrade()
+                    && let Some(i) = if next {
+                        r.adjacent(1)
+                    } else {
+                        Some(r.index.get())
+                    }
+                {
+                    canvas::fit(c, &r.deck, w, h, 0.);
+                    render::scene(c, &r.deck, i, None)
+                }
+            });
+            row.append(pic)
+        }
+        r.notes.set_wrap(true);
+        r.notes.set_valign(gtk::Align::Start);
+        col.append(&scroll(&r.notes));
+        let size = gtk::Scale::with_range(Horizontal, 12., 42., 1.);
+        let notes = r.notes.clone();
+        size.connect_value_changed(move |s| {
+            let l = gtk::pango::AttrList::new();
+            l.insert(gtk::pango::AttrSize::new((s.value() * 1024.) as i32));
+            notes.set_attributes(Some(&l))
+        });
+        size.set_value(20.);
+        col.append(&size);
+        r.keys(&presenter);
+        if other.is_some()
+            && let Some(m) = current
+        {
+            presenter.fullscreen_on_monitor(&m)
+        }
+        presenter.present();
+    }
+    r.update();
+    let weak = Rc::downgrade(&r);
+    area.add_tick_callback(move |_, _| {
+        let Some(r) = weak.upgrade() else {
+            return glib::ControlFlow::Break;
+        };
+        let dt = r.since.get().elapsed().as_secs_f64();
+        let duration = r.deck.slides[r.index.get()].duration.max(0.05);
+        if dt < duration + 0.12 {
+            r.area.queue_draw()
+        }
+        if let Some(e) = r.next_effect()
+            && (e.trigger == 1 || e.trigger == 2 && dt > duration + 0.15)
+        {
+            r.advance()
+        }
+        if console {
+            let seconds = r.started.elapsed().as_secs();
+            let clock = glib::DateTime::now_local()
+                .unwrap()
+                .format("%H:%M")
+                .unwrap();
+            r.clock.set_text(&format!(
+                "{} / {}                  {:02}:{:02}              {clock}",
+                r.index.get() + 1,
+                r.deck.slides.len(),
+                seconds / 60,
+                seconds % 60
+            ))
+        }
+        glib::ControlFlow::Continue
+    });
+    let keep = RefCell::new(Some(r));
+    screen.connect_close_request(move |_| {
+        if let Some(r) = keep.take() {
+            r.console.close()
+        }
+        glib::Propagation::Proceed
+    });
+}
