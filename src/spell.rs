@@ -160,4 +160,163 @@ impl Checker {
         }
         Ok(())
     }
+    fn mistakes(&self, s: &str) -> Vec<(i32, i32)> {
+        let mut errors = vec![];
+        let mut pos = 0;
+        let mut cache = std::collections::HashMap::new();
+        for token in s.split_inclusive(|c: char| c.is_whitespace() || c == '\u{fffc}') {
+            if !token.contains("://")
+                && !token.contains('@')
+                && !token.contains("www.")
+                && !token.contains('_')
+            {
+                let mut start = 0;
+                let mut offset = pos;
+                for (i, (byte, c)) in token
+                    .char_indices()
+                    .chain(std::iter::once((token.len(), ' ')))
+                    .enumerate()
+                {
+                    if c.is_alphabetic() || matches!(c, '\'' | '’' | '\u{300}'..='\u{36f}') {
+                        continue;
+                    }
+                    let word = &token[start..byte];
+                    let end = pos + i as i32;
+                    if (2..=60).contains(&(end - offset))
+                        && !*cache.entry(word).or_insert_with(|| {
+                            let key = word.to_lowercase();
+                            self.known.contains(&key)
+                                || self.ignored.contains(&key)
+                                || self.dict.correct(word)
+                        })
+                    {
+                        errors.push((offset, end))
+                    }
+                    start = byte + c.len_utf8();
+                    offset = end + 1;
+                }
+            }
+            pos += token.chars().count() as i32;
+        }
+        errors
+    }
+}
+type State = Rc<RefCell<Option<Checker>>>;
+fn scan(b: &gtk::TextBuffer, tag: &gtk::TextTag, state: &State) {
+    let (start, end) = b.bounds();
+    b.remove_tag(tag, &start, &end);
+    if let Some(c) = state.borrow().as_ref() {
+        let code = b.tag_table().lookup("code");
+        for (a, z) in c.mistakes(&b.slice(&start, &end, true)) {
+            let it = b.iter_at_offset(a);
+            if !code.as_ref().is_some_and(|t| it.has_tag(t)) {
+                b.apply_tag(tag, &it, &b.iter_at_offset(z))
+            }
+        }
+    }
+}
+fn settings(
+    bar: &gtk::HeaderBar,
+    u: &Rc<Ui>,
+    tag: &gtk::TextTag,
+    state: &State,
+    paths: BTreeMap<String, PathBuf>,
+    prefs: Preferences,
+) {
+    let menu = gtk::MenuButton::builder()
+        .icon_name("tools-check-spelling-symbolic")
+        .tooltip_text(tr("Idioma y ortografía"))
+        .css_classes(["flat"])
+        .build();
+    bar.pack_end(&menu);
+    let pop = gtk::Popover::new();
+    menu.set_popover(Some(&pop));
+    let col = Row::new(Vertical, 9);
+    col.add_css_class("connections");
+    col.set_width_request(300);
+    pop.set_child(Some(&col));
+    col.append(&label(tr("Idioma de la interfaz"), "section"));
+    let ui = gtk::DropDown::from_strings(&LANGUAGES.map(|(_, name)| name));
+    ui.set_selected(
+        LANGUAGES
+            .iter()
+            .position(|(code, _)| *code == i18n::language())
+            .unwrap_or(0) as u32,
+    );
+    col.append(&ui);
+    let toggle = gtk::CheckButton::with_label(tr("Revisar ortografía"));
+    toggle.set_active(prefs.enabled);
+    toggle.set_sensitive(!paths.is_empty());
+    col.append(&toggle);
+    col.append(&label(tr("Idioma de escritura"), "section"));
+    let codes: Vec<_> = paths.keys().cloned().collect();
+    let titles: Vec<_> = codes
+        .iter()
+        .map(|code| {
+            let name = LANGUAGES
+                .iter()
+                .find(|(k, _)| Some(*k) == code.split('_').next())
+                .map(|(_, name)| *name);
+            name.map_or_else(|| code.clone(), |n| format!("{n} · {code}"))
+        })
+        .collect();
+    let dict = gtk::DropDown::from_strings(&titles.iter().map(String::as_str).collect::<Vec<_>>());
+    dict.set_selected(
+        codes
+            .iter()
+            .position(|s| s == &prefs.dictionary)
+            .map_or(gtk::INVALID_LIST_POSITION, |n| n as u32),
+    );
+    dict.set_sensitive(!codes.is_empty());
+    col.append(&dict);
+    let status = label(
+        if codes.is_empty() {
+            tr("No hay diccionarios instalados.")
+        } else if state.borrow().is_none() && prefs.enabled {
+            tr("Elige un diccionario local.")
+        } else {
+            tr("Reinicia la aplicación para aplicar el idioma.")
+        },
+        "subdued",
+    );
+    status.set_wrap(true);
+    status.set_max_width_chars(32);
+    col.append(&status);
+    let save = Button::with_label(tr("Aplicar"));
+    save.add_css_class("suggested-action");
+    col.append(&save);
+    let state = state.clone();
+    let tag = tag.clone();
+    bind(&save, u, move |u| {
+        let language = LANGUAGES[ui.selected() as usize].0.to_owned();
+        let enabled = toggle.is_active() && !codes.is_empty();
+        let code = codes
+            .get(dict.selected() as usize)
+            .unwrap_or(&prefs.dictionary);
+        let next = if enabled {
+            let Some(c) = paths.get(code).and_then(|p| Checker::load(code, p)) else {
+                status.set_text(tr("Elige un diccionario local."));
+                return;
+            };
+            Some(c)
+        } else {
+            None
+        };
+        let p = Preferences {
+            language,
+            enabled,
+            dictionary: code.clone(),
+        };
+        if p.save().is_err() {
+            status.set_text(tr("No se pudo guardar."));
+            return;
+        }
+        state.replace(next);
+        scan(&u.view.buffer(), &tag, &state);
+        status.set_text(if p.language != i18n::language() {
+            tr("Reinicia la aplicación para aplicar el idioma.")
+        } else {
+            tr("Guardado")
+        });
+    });
 }
