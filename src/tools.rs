@@ -940,3 +940,73 @@ const TABS: &[(&str, &[&str])] = &[
         &["Guardar como", "Exportar", "Plantilla", "Abrir plantilla"],
     ),
 ];
+fn action(u: &Rc<Ui>, key: &'static str) -> Button {
+    let sym = match key {
+        "Negrita" => "format-text-bold-symbolic",
+        "Cursiva" => "format-text-italic-symbolic",
+        "Subrayado" => "format-text-underline-symbolic",
+        "Copiar" => "edit-copy-symbolic",
+        "Cortar" => "edit-cut-symbolic",
+        "Pegar" => "edit-paste-symbolic",
+        "Izquierda" => "format-justify-left-symbolic",
+        "Centro" => "format-justify-center-symbolic",
+        "Derecha" => "format-justify-right-symbolic",
+        "Viñetas" => "view-list-bullet-symbolic",
+        "Lista numerada" => "view-list-ordered-symbolic",
+        _ => "",
+    };
+    let f = move |u: &Rc<Ui>| command(u, key);
+    if !sym.is_empty() {
+        return icon(u, sym, key, f);
+    }
+    let b = btn(u, key, f);
+    if key == "Nueva diapositiva" {
+        b.set_label(&format!("＋  {}  ▾", tr(key)));
+        b.add_css_class("heading")
+    }
+    b
+}
+pub fn ribbon(u: &Rc<Ui>, root: &Row) {
+    let tabs = Row::new(Horizontal, 3);
+    tabs.add_css_class("tabs");
+    let tools = Row::new(Horizontal, 2);
+    tools.add_css_class("ribbon");
+    for row in [&tabs, &tools] {
+        root.append(
+            &gtk::ScrolledWindow::builder()
+                .vscrollbar_policy(gtk::PolicyType::Never)
+                .propagate_natural_height(true)
+                .child(row)
+                .build(),
+        )
+    }
+    let mut group = None;
+    for &(name, items) in TABS {
+        let t = gtk::ToggleButton::with_label(tr(name));
+        t.add_css_class("flat");
+        t.set_group(group.as_ref());
+        group.get_or_insert_with(|| t.clone());
+        tabs.append(&t);
+        let row = tools.clone();
+        let weak = Rc::downgrade(u);
+        t.connect_toggled(move |b| {
+            if b.is_active()
+                && let Some(u) = weak.upgrade()
+            {
+                while let Some(c) = row.first_child() {
+                    row.remove(&c)
+                }
+                for &key in items {
+                    if key == "|" {
+                        row.append(&gtk::Separator::new(Vertical))
+                    } else {
+                        row.append(&action(&u, key))
+                    }
+                }
+            }
+        });
+        if name == "Inicio" {
+            t.set_active(true)
+        }
+    }
+}
