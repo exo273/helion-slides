@@ -1,0 +1,6 @@
+/target/
+/meridian-slides
+*.tmp
+*.mslide
+*.log
+node_modules/
