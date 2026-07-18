@@ -1,6 +1,6 @@
 # Meridian Slides
 
-Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 0.1.0 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
+Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 0.2.0 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
 
 ![Editor con la presentación de bienvenida](assets/editor.png)
 
@@ -43,12 +43,14 @@ Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La v
 
 El formato nativo es un ZIP con `presentation.json`. Guarda objetos, notas, imágenes y fuentes de bloques. Cada cinco segundos se comprueba si hay cambios para guardar una copia de recuperación en `~/.local/share/meridian-slides/recovery.mslide`. Tras un cierre inesperado, abre la aplicación y elige **Recuperar**. Guarda la copia con Ctrl+S. Las plantillas se almacenan en `templates` dentro del mismo directorio. Se respeta XDG_DATA_HOME.
 
-| Formato | Alcance en 0.1 |
+| Formato | Alcance en 0.2 |
 | --- | --- |
-| PPTX | Importación y exportación básica de texto, formas, imágenes, notas y tablas. Los gráficos se exportan como imágenes. |
+| PPTX | Importación y exportación básica de texto, formas, imágenes, notas y tablas. Los gráficos de una serie con datos válidos se exportan como gráficos nativos con un libro XLSX incrustado. |
 | ODP | Intercambio básico con Impress. Tablas y gráficos se exportan como imágenes. |
 | PDF | Diapositivas, páginas con notas o folletos de 2, 4 o 6 por hoja con líneas para apuntes. |
 | PNG, JPG, SVG | Diapositiva actual o todas. |
+
+El intercambio PPTX incluye listas numeradas y con viñetas, superíndices y subíndices, espaciado, columnas, celdas con color y combinaciones horizontales. Se conservan las transiciones de desvanecer, deslizar y empujar hacia la izquierda con su duración. La importación de gráficos lee los datos almacenados en el XML del gráfico. Admite una serie de hasta 80 puntos. Un gráfico incompatible se señala mediante un aviso en la diapositiva. Las animaciones por objeto siguen siendo propias de .mslide.
 
 Los archivos de Office se abren como copias sin ruta de guardado nativa. Revisa las fuentes, los diseños, los objetos complejos y los efectos al intercambiar archivos. Las pruebas en LibreOffice cubren ejemplos sencillos. Quedan por comprobar PowerPoint de escritorio, un proyector físico y pasadores USB.
 
