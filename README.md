@@ -1,5 +1,7 @@
 # Meridian Slides
 
+[Plan de mejoras y pruebas por versión](ROADMAP.md)
+
 Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 0.2.0 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
 
 ![Editor con la presentación de bienvenida](assets/editor.png)
