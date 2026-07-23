@@ -301,3 +301,175 @@ fn changed(u: &Ui) {
     u.editor.layer.queue_allocate();
     u.editor.marks.queue_draw();
 }
+pub fn undo(u: &Ui, redo: bool) {
+    let e = &u.editor;
+    let b = e.view.buffer();
+    let mut ss = e.session.borrow_mut();
+    let Some(s) = ss.as_mut() else { return };
+    let (a, z) = if redo {
+        (&mut s.redo, &mut s.undo)
+    } else {
+        (&mut s.undo, &mut s.redo)
+    };
+    let Some((o, pos)) = a.pop() else { return };
+    z.push((s.draft.clone(), b.cursor_position()));
+    s.draft = o;
+    s.pending = None;
+    let text = s.draft.text.clone();
+    drop(ss);
+    e.busy.set(true);
+    b.set_text(&text);
+    b.place_cursor(&b.iter_at_offset(pos));
+    e.busy.set(false);
+    changed(u)
+}
+pub fn format(u: &Rc<Ui>, key: &'static str, value: &str) {
+    let e = &u.editor;
+    let b = e.view.buffer();
+    let mut ss = e.session.borrow_mut();
+    let Some(s) = ss.as_mut() else { return };
+    let (a, end) = selection(&b);
+    let mut last = b.iter_at_offset(end as i32);
+    if a != end {
+        last.backward_char();
+    }
+    let first = b.iter_at_offset(a as i32).line() as usize;
+    let last = last.line() as usize;
+    if a != end
+        || matches!(
+            key,
+            "Viñetas" | "Lista numerada" | "Tab" | "BackTab" | "Izquierda" | "Centro" | "Derecha"
+        )
+    {
+        s.remember(b.cursor_position());
+    }
+    let o = &mut s.draft;
+    let st = if a == end {
+        s.pending
+            .as_ref()
+            .filter(|(at, _)| *at == a)
+            .map(|(_, style)| style.clone())
+            .unwrap_or_else(|| o.style_at(a.saturating_sub(1)))
+    } else {
+        o.style_at(a)
+    };
+    let bold = st.bold.unwrap_or(o.bold);
+    let italic = st.italic.unwrap_or(o.italic);
+    let underline = st.underline.unwrap_or(o.underline);
+    match key {
+        "Izquierda" | "Centro" | "Derecha" => {
+            o.align = match key {
+                "Centro" => 1,
+                "Derecha" => 2,
+                _ => 0,
+            }
+        }
+        "Viñetas" | "Lista numerada" | "Tab" | "BackTab" => {
+            o.paras.resize(
+                b.line_count() as usize,
+                Para {
+                    list: o.list,
+                    level: 0,
+                },
+            );
+            let list = if key == "Viñetas" { 1 } else { 2 };
+            let desired = if o.para(first).list == list { 0 } else { list };
+            for p in &mut o.paras[first..=last] {
+                match key {
+                    "Tab" => p.level = (p.level + 1).min(8),
+                    "BackTab" => p.level = p.level.saturating_sub(1),
+                    _ => p.list = desired,
+                }
+            }
+        }
+        _ => {
+            let apply = |v: &mut Style| match key {
+                "Negrita" => v.bold = Some(!bold),
+                "Cursiva" => v.italic = Some(!italic),
+                "Subrayado" => v.underline = Some(!underline),
+                "Color" => v.ink = Some(value.into()),
+                "Tamaño" => v.size = value.parse().ok(),
+                "Fuente" => v.font = Some(value.into()),
+                "Resaltado" => v.highlight = value.into(),
+                "Enlace" => v.link = value.into(),
+                _ => {}
+            };
+            if a == end {
+                let mut next = st;
+                apply(&mut next);
+                s.pending = Some((a, next));
+
+                drop(ss);
+                sync(u);
+                e.view.grab_focus();
+                return;
+            }
+            s.pending = None;
+            o.format_range(a, end, apply);
+        }
+    }
+    drop(ss);
+    changed(u);
+    e.view.grab_focus();
+}
+pub fn command(u: &Rc<Ui>, key: &'static str) -> bool {
+    if !active(u) {
+        return false;
+    }
+    let b = u.editor.view.buffer();
+    match key {
+        "Negrita" | "Cursiva" | "Subrayado" | "Viñetas" | "Lista numerada" | "Izquierda"
+        | "Centro" | "Derecha" => format(u, key, ""),
+        "Enlace" => {
+            let (a, end) = selection(&b);
+            if a == end {
+                u.status.set_text(tr("Selecciona texto"));
+                return true;
+            }
+            let link = u
+                .editor
+                .session
+                .borrow()
+                .as_ref()
+                .unwrap()
+                .draft
+                .style_at(a)
+                .link;
+            tools::prompt(u, key, &link, |u, v| {
+                let v = v.trim();
+                if v.is_empty() || rich::url(v) {
+                    format(u, "Enlace", v)
+                } else {
+                    u.error("https://…  ·  http://…")
+                }
+            })
+        }
+        "Tamaño" => {
+            let s = u.editor.session.borrow();
+            let o = &s.as_ref().unwrap().draft;
+            let size = o.style_at(selection(&b).0).size.unwrap_or(o.size);
+            tools::fields(u, key, &[(key, size, 6., 400.)], |u, v| {
+                format(u, "Tamaño", &v[0].to_string())
+            })
+        }
+        "Color" | "Resaltado" => tools::paint(u, key),
+        "Quitar resaltado" => format(u, "Resaltado", ""),
+        "Fuente" => tools::font(u, false),
+        "Copiar" | "Cortar" | "Pegar" => {
+            let cb = gtk::prelude::WidgetExt::clipboard(&u.win);
+            match key {
+                "Copiar" => b.copy_clipboard(&cb),
+                "Cortar" => b.cut_clipboard(&cb, true),
+                _ => b.paste_clipboard(&cb, None, true),
+            }
+        }
+        "Editar" => {
+            u.editor.view.grab_focus();
+        }
+        _ => {
+            finish(u, false);
+            return false;
+        }
+    }
+    true
+}
