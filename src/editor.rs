@@ -133,3 +133,171 @@ pub fn start(u: &Rc<Ui>, id: Option<usize>, point: Option<(f64, f64)>, typed: Op
 fn scale(u: &Ui) -> f64 {
     canvas::transform(&u.deck.borrow(), u.canvas.width(), u.canvas.height(), 30.).2
 }
+fn style(u: &Ui) {
+    let e = &u.editor;
+    let session = e.session.borrow();
+    let Some(s) = session.as_ref() else { return };
+    let o = &s.draft;
+    let d = u.deck.borrow();
+    let b = e.view.buffer();
+    let table = b.tag_table();
+    for t in e.tags.take() {
+        table.remove(&t)
+    }
+    let z = scale(u);
+    e.zoom.set(z);
+    let add = |tag: gtk::TextTag, a: i32, end: i32| {
+        table.add(&tag);
+        b.apply_tag(&tag, &b.iter_at_offset(a), &b.iter_at_offset(end));
+        e.tags.borrow_mut().push(tag)
+    };
+    let family = if o.font.is_empty() { &d.font } else { &o.font };
+    let size = (render::fitted_size(&d, o) * z).max(1.);
+    e.view.set_left_margin((4. * z) as i32);
+    e.view.set_right_margin((4. * z) as i32);
+    e.view.set_justification(match o.align {
+        1 => gtk::Justification::Center,
+        2 => gtk::Justification::Right,
+        _ => gtk::Justification::Left,
+    });
+    for (a, end, st) in o.segments(0, b.char_count() as usize) {
+        let link = rich::url(&st.link);
+        let color = d.color(
+            st.ink
+                .as_deref()
+                .unwrap_or(if link { "#2877d3" } else { &o.ink }),
+        );
+        let mut font = pango::FontDescription::new();
+        font.set_family(render::font(st.font.as_deref().unwrap_or(family)));
+        font.set_absolute_size(st.size.unwrap_or(o.size) / o.size * size * 1024.);
+        font.set_weight(if st.bold.unwrap_or(o.bold) {
+            pango::Weight::Bold
+        } else {
+            pango::Weight::Normal
+        });
+        font.set_style(if st.italic.unwrap_or(o.italic) {
+            pango::Style::Italic
+        } else {
+            pango::Style::Normal
+        });
+        let mut tag = gtk::TextTag::builder()
+            .font_desc(&font)
+            .foreground(color)
+            .strikethrough(o.strike)
+            .line_height(o.spacing as f32)
+            .pixels_below_lines((o.gap * z) as i32);
+        if st.underline.unwrap_or(o.underline) || link {
+            tag = tag.underline(pango::Underline::Single)
+        }
+        if !st.highlight.is_empty() {
+            tag = tag.background(d.color(&st.highlight))
+        }
+        add(tag.build(), a as i32, end as i32)
+    }
+    for i in 0..b.line_count() {
+        let p = o.para(i as usize);
+        if p.list == 0 && p.level == 0 {
+            continue;
+        }
+        if let Some(a) = b.iter_at_line(i) {
+            let end = b.iter_at_line(i + 1).unwrap_or_else(|| b.end_iter());
+            add(
+                gtk::TextTag::builder()
+                    .left_margin(
+                        (4. * z + size * (p.level as f64 * 1.3 + if p.list > 0 { 1.6 } else { 0. }))
+                            as i32,
+                    )
+                    .build(),
+                a.offset(),
+                end.offset(),
+            );
+        }
+    }
+    e.marks.queue_draw();
+}
+fn selection(b: &gtk::TextBuffer) -> (usize, usize) {
+    if let Some((a, z)) = b.selection_bounds() {
+        (a.offset() as usize, z.offset() as usize)
+    } else {
+        let pos = b.cursor_position() as usize;
+        (pos, pos)
+    }
+}
+pub fn sync(u: &Ui) {
+    let e = &u.editor;
+    let ss = e.session.borrow();
+    let d = u.deck.borrow();
+    let current = ss.as_ref().map(|s| &s.draft).or_else(|| {
+        u.sel
+            .borrow()
+            .last()
+            .and_then(|j| d.slides[u.index.get()].objects.get(*j))
+    });
+    let b = e.view.buffer();
+    let (a, end) = selection(&b);
+    for (key, btn) in e.buttons.borrow().iter() {
+        let on = current.is_some_and(|o| {
+            let st = if ss.is_some() {
+                ss.as_ref()
+                    .and_then(|s| s.pending.as_ref())
+                    .filter(|(at, _)| *at == a && a == end)
+                    .map(|(_, style)| style.clone())
+                    .unwrap_or_else(|| o.style_at(if a == end { a.saturating_sub(1) } else { a }))
+            } else {
+                Style::default()
+            };
+            let p = if ss.is_some() {
+                o.para(b.iter_at_offset(a as i32).line() as usize)
+            } else {
+                o.para(0)
+            };
+            match *key {
+                "Fuente" => {
+                    let name = st.font.as_deref().unwrap_or(if o.font.is_empty() {
+                        &d.font
+                    } else {
+                        &o.font
+                    });
+                    btn.set_tooltip_text(Some(name))
+                }
+                "Tamaño" => btn.set_label(&format!("{:.0}", st.size.unwrap_or(o.size))),
+                "Color" => btn.set_tooltip_text(Some(d.color(st.ink.as_deref().unwrap_or(&o.ink)))),
+                _ => {}
+            }
+            match *key {
+                "Negrita" => st.bold.unwrap_or(o.bold),
+                "Subrayado" => st.underline.unwrap_or(o.underline),
+                "Cursiva" => st.italic.unwrap_or(o.italic),
+                "Resaltado" => !st.highlight.is_empty(),
+                "Enlace" => !st.link.is_empty(),
+                "Viñetas" => p.list == 1,
+                "Lista numerada" => p.list == 2,
+                "Izquierda" => o.align == 0,
+                "Centro" => o.align == 1,
+                "Derecha" => o.align == 2,
+                _ => false,
+            }
+        });
+        if current.is_none() && matches!(*key, "Tamaño" | "Fuente" | "Color") {
+            btn.set_tooltip_text(Some(tr(key)));
+            if *key == "Tamaño" {
+                btn.set_label(tr(key))
+            }
+        }
+        if on {
+            btn.add_css_class("chosen")
+        } else {
+            btn.remove_css_class("chosen")
+        }
+    }
+}
+fn changed(u: &Ui) {
+    u.changed();
+    style(u);
+    sync(u);
+    if let Some(t) = u.editor.thumb.borrow().as_ref().and_then(|w| w.upgrade()) {
+        t.queue_draw()
+    }
+    u.editor.layer.queue_allocate();
+    u.editor.marks.queue_draw();
+}
