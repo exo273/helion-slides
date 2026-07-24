@@ -14,6 +14,9 @@ pub fn native(d: &Deck) -> Res<Vec<u8>> {
 pub fn msg(e: impl ToString) -> String {
     e.to_string()
 }
+pub fn clear_recovery() {
+    let _ = fs::remove_file(recovery());
+}
 fn recovery() -> PathBuf {
     data().join("recovery.mslide")
 }
@@ -33,6 +36,7 @@ fn load(u: &Rc<Ui>, d: Deck, path: Option<PathBuf>, dirty: bool) {
     }
 }
 fn ask(u: &Rc<Ui>, ok: impl FnOnce(&Rc<Ui>) + 'static) {
+    editor::finish(u, false);
     if !u.dirty.get() {
         ok(u);
         return;
@@ -105,6 +109,7 @@ async fn destination(u: &Ui, name: &str, ext: &str) -> Option<PathBuf> {
     Some(p)
 }
 async fn save_as(u: &Rc<Ui>, force: bool) -> bool {
+    editor::finish(u, false);
     let path = u.path.borrow().clone().filter(|_| !force);
     let path = match path {
         Some(p) => p,
@@ -135,7 +140,8 @@ pub fn save(u: &Rc<Ui>, force: bool) {
     });
 }
 pub fn requested(u: &Rc<Ui>, path: PathBuf) {
-    if recovery().exists() && !u.dirty.get() {
+    if u.recovering.get() {
+        u.pending.replace(Some(path));
         return;
     }
     ask(u, move |u| match office::read(&path) {
@@ -153,7 +159,8 @@ pub fn watch(u: &Rc<Ui>) {
             return glib::ControlFlow::Break;
         };
         if u.autosave.get() {
-            match native(&u.deck.borrow()).and_then(|b| model::atomic(&recovery(), &b).map_err(msg))
+            match native(&editor::autosave(&u))
+                .and_then(|b| model::atomic(&recovery(), &b).map_err(msg))
             {
                 Ok(()) => u.autosave.set(false),
                 Err(e) => u.status.set_text(&e),
@@ -176,6 +183,7 @@ pub fn watch(u: &Rc<Ui>) {
         glib::Propagation::Proceed
     });
     if recovery().exists() {
+        u.recovering.set(true);
         let u = u.clone();
         glib::spawn_future_local(async move {
             let alert = gtk::AlertDialog::builder()
@@ -191,6 +199,10 @@ pub fn watch(u: &Rc<Ui>) {
                     Ok(d) => load(&u, d, None, true),
                     Err(e) => u.error(&e),
                 },
+            }
+            u.recovering.set(false);
+            if let Some(path) = u.pending.take() {
+                requested(&u, path)
             }
         });
     }
@@ -360,6 +372,7 @@ fn image(d: &Deck, i: usize, path: &Path, ext: &str) -> Res<()> {
     model::atomic(path, &bytes).map_err(msg)
 }
 pub fn export(u: &Rc<Ui>) {
+    editor::finish(u, false);
     tools::choice(
         u,
         "Exportar",
@@ -391,10 +404,35 @@ pub fn export(u: &Rc<Ui>) {
                             .await,
                         Ok(1)
                     );
+                let count = u.deck.borrow().slides.iter().filter(|s| s.hidden).count();
+                let exclude = if count > 0 && (all || (2..=6).contains(&n)) {
+                    match gtk::AlertDialog::builder()
+                        .message(format!("{} ({count})", tr("Diapositivas ocultas")))
+                        .buttons([tr("Cancelar"), tr("Excluir"), tr("Incluir")])
+                        .cancel_button(0)
+                        .default_button(1)
+                        .build()
+                        .choose_future(Some(&u.win))
+                        .await
+                    {
+                        Ok(1) => true,
+                        Ok(2) => false,
+                        _ => return,
+                    }
+                } else {
+                    false
+                };
+                let d = match export_deck(&u.deck.borrow(), exclude) {
+                    Ok(d) => d,
+                    Err(err) => {
+                        u.error(&err);
+                        return;
+                    }
+                };
                 let Some(path) = destination(&u, tr("Presentación"), ext).await else {
                     return;
                 };
-                let d = u.deck.borrow();
+
                 let res = match n {
                     0 | 1 => office::write(&d, &path, n == 1),
                     2..=6 => pdf(&d, &path, [0, 1, 2, 4, 6][n - 2]),
@@ -434,4 +472,31 @@ fn sample_exports() {
         assert!(p.metadata().unwrap().len() > 500);
     }
     fs::remove_dir_all(dir).unwrap();
+}
+
+fn export_deck(deck: &Deck, exclude: bool) -> Res<Deck> {
+    let mut d = deck.clone();
+    if exclude {
+        d.slides.retain(|s| !s.hidden)
+    }
+    if d.slides.is_empty() {
+        return Err(tr("No hay diapositivas visibles").into());
+    }
+    Ok(d)
+}
+#[test]
+fn hidden_export_preserves_original() {
+    let mut deck = office::read(Path::new("assets/Bienvenida.mslide")).unwrap();
+    deck.slides[0].hidden = true;
+    deck.slides[2].hidden = true;
+    let filtered = export_deck(&deck, true).unwrap();
+    assert_eq!(
+        filtered.slides,
+        vec![deck.slides[1].clone(), deck.slides[3].clone()]
+    );
+    assert_eq!(export_deck(&deck, false).unwrap(), deck);
+    for s in &mut deck.slides {
+        s.hidden = true
+    }
+    assert!(export_deck(&deck, true).is_err())
 }
