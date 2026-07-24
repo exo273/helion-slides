@@ -473,3 +473,176 @@ pub fn command(u: &Rc<Ui>, key: &'static str) -> bool {
     }
     true
 }
+pub fn wire(u: &Rc<Ui>) {
+    let e = &u.editor;
+    e.view.set_wrap_mode(gtk::WrapMode::WordChar);
+    e.view.add_css_class("inline");
+    e.view.set_accepts_tab(false);
+    e.panel.set_child(Some(&e.view));
+    e.panel.add_css_class("editbox");
+    e.panel
+        .set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
+    e.panel.set_visible(false);
+    e.layer.add_overlay(&e.panel);
+    e.marks.set_can_target(false);
+    e.layer.add_overlay(&e.marks);
+    let weak = Rc::downgrade(u);
+    e.layer.connect_get_child_position(move |layer, child| {
+        let u = weak.upgrade()?;
+        let e = &u.editor;
+        if child != &e.panel {
+            return None;
+        }
+        let ss = e.session.borrow();
+        let o = &ss.as_ref()?.draft;
+        let (x, y, z) = canvas::transform(&u.deck.borrow(), layer.width(), layer.height(), 30.);
+        if (e.zoom.get() - z).abs() > 0.0001 {
+            let weak = Rc::downgrade(&u);
+            glib::idle_add_local_once(move || {
+                if let Some(u) = weak.upgrade() {
+                    style(&u)
+                }
+            });
+        }
+        Some(gdk::Rectangle::new(
+            (x + o.x * z).round() as i32,
+            (y + o.y * z).round() as i32,
+            (o.w * z).round().max(28.) as i32,
+            (o.h * z).max(o.size * z * 1.35).round().max(32.) as i32,
+        ))
+    });
+    let weak = Rc::downgrade(u);
+    e.marks.set_draw_func(move |_, c, _, _| {
+        let Some(u) = weak.upgrade() else { return };
+        let e = &u.editor;
+        let session = e.session.borrow();
+        let Some(s) = session.as_ref() else { return };
+        let b = e.view.buffer();
+        let o = &s.draft;
+        let z = e.zoom.get();
+        let Some(bounds) = e.panel.compute_bounds(&e.layer) else {
+            return;
+        };
+        c.rectangle(
+            bounds.x() as f64,
+            bounds.y() as f64,
+            bounds.width() as f64,
+            bounds.height() as f64,
+        );
+        c.clip();
+        c.translate(
+            bounds.x() as f64,
+            bounds.y() as f64 - e.panel.vadjustment().value(),
+        );
+        render::color(c, u.deck.borrow().color(&o.ink));
+        let size = render::fitted_size(&u.deck.borrow(), o);
+        c.set_font_size(size * z * 0.85);
+        for (i, prefix) in o.prefixes().iter().enumerate() {
+            if prefix.is_empty() {
+                continue;
+            }
+            if let Some(it) = b.iter_at_line(i as i32) {
+                let y = e.view.iter_location(&it).y();
+                c.move_to(
+                    (4. + o.para(i).level as f64 * size * 1.3) * z,
+                    y as f64 + size * z,
+                );
+                let _ = c.show_text(prefix);
+            }
+        }
+    });
+    let marks = e.marks.downgrade();
+    e.panel.vadjustment().connect_value_changed(move |_| {
+        if let Some(m) = marks.upgrade() {
+            m.queue_draw()
+        }
+    });
+    let b = e.view.buffer();
+    b.set_enable_undo(false);
+    let weak = Rc::downgrade(u);
+    b.connect_insert_text(move |_, it, text| {
+        if let Some(u) = weak.upgrade()
+            && !u.editor.busy.get()
+            && let Some(s) = u.editor.session.borrow_mut().as_mut()
+        {
+            let at = it.offset();
+            s.remember(at);
+            let at = at as usize;
+            s.draft.splice(at, at, text);
+            if let Some((p, style)) = s.pending.take()
+                && p == at
+            {
+                s.draft
+                    .format_range(at, at + text.chars().count(), |v| *v = style.clone());
+            }
+        }
+    });
+    let weak = Rc::downgrade(u);
+    b.connect_delete_range(move |_, a, b| {
+        if let Some(u) = weak.upgrade()
+            && !u.editor.busy.get()
+            && let Some(s) = u.editor.session.borrow_mut().as_mut()
+        {
+            s.pending = None;
+            s.remember(a.offset());
+            s.draft.splice(a.offset() as usize, b.offset() as usize, "")
+        }
+    });
+    let weak = Rc::downgrade(u);
+    b.connect_changed(move |_| {
+        if let Some(u) = weak.upgrade()
+            && !u.editor.busy.get()
+            && active(&u)
+        {
+            changed(&u)
+        }
+    });
+    let weak = Rc::downgrade(u);
+    b.connect_cursor_position_notify(move |_| {
+        if let Some(u) = weak.upgrade()
+            && !u.editor.busy.get()
+        {
+            sync(&u)
+        }
+    });
+    let key = gtk::EventControllerKey::new();
+    key.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let weak = Rc::downgrade(u);
+    key.connect_key_pressed(move |_, k, _, mods| {
+        let Some(u) = weak.upgrade() else {
+            return glib::Propagation::Proceed;
+        };
+        use gdk::Key as K;
+        let ctrl = mods.contains(gdk::ModifierType::CONTROL_MASK);
+        let shift = mods.contains(gdk::ModifierType::SHIFT_MASK);
+        match (ctrl, k) {
+            (_, K::Escape) => finish(&u, true),
+            (true, K::Return) => finish(&u, false),
+            (true, K::s | K::S) => files::save(&u, shift),
+            (_, K::F5) => show::start(&u, if shift { u.index.get() } else { 0 }, false),
+            (true, K::b) => format(&u, "Negrita", ""),
+            (true, K::i) => format(&u, "Cursiva", ""),
+            (true, K::u) => format(&u, "Subrayado", ""),
+            (true, K::k) => {
+                command(&u, "Enlace");
+            }
+            (true, K::z | K::Z | K::y) => undo(&u, shift || k == K::y),
+            (false, K::Tab | K::ISO_Left_Tab) => {
+                format(&u, if shift { "BackTab" } else { "Tab" }, "")
+            }
+            _ => return glib::Propagation::Proceed,
+        }
+        glib::Propagation::Stop
+    });
+    e.view.add_controller(key);
+    let weak = Rc::downgrade(u);
+    u.view.connect_has_focus_notify(move |v| {
+        if v.has_focus()
+            && let Some(u) = weak.upgrade()
+            && active(&u)
+        {
+            finish(&u, false);
+            v.grab_focus();
+        }
+    });
+}
