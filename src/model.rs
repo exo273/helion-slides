@@ -28,6 +28,8 @@ pub struct Obj {
     pub w: f64,
     pub h: f64,
     pub text: String,
+    pub runs: Vec<Run>,
+    pub paras: Vec<Para>,
     pub font: String,
     pub size: f64,
     pub ink: String,
@@ -70,6 +72,8 @@ impl Default for Obj {
             w: 380.,
             h: 90.,
             text: String::new(),
+            runs: vec![],
+            paras: vec![],
             font: String::new(),
             size: 32.,
             ink: "ink".into(),
@@ -283,6 +287,11 @@ impl Deck {
             o.w *= w / self.w;
             o.y *= h / self.h;
             o.h *= h / self.h;
+            for r in &mut o.runs {
+                if let Some(size) = &mut r.style.size {
+                    *size *= (w / self.w).min(h / self.h)
+                }
+            }
             o.size *= (w / self.w).min(h / self.h)
         }
         self.w = w;
@@ -310,6 +319,15 @@ impl Deck {
                             || o.size <= 0.
                             || o.size > 4096.
                             || o.order > 10000
+                            || o.runs.iter().any(|r| {
+                                r.start >= r.end
+                                    || r.style.size.is_some_and(|v| !(0.1..=4096.).contains(&v))
+                            })
+                            || o.runs.windows(2).any(|p| p[0].end > p[1].start)
+                            || o.runs
+                                .last()
+                                .is_some_and(|r| r.end > o.text.chars().count())
+                            || o.paras.iter().any(|p| p.level > 8 || p.list > 2)
                             || o.cells
                                 .iter()
                                 .any(|&(r, c, n, _)| r > 80 || c > 32 || n > 32)
