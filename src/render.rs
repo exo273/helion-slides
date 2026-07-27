@@ -24,6 +24,16 @@ pub fn font(name: &str) -> &str {
     }
 }
 fn text(c: &C, d: &Deck, o: &Obj, value: &str) {
+    rich_text(c, d, o, value, None);
+}
+fn rich_text(
+    c: &C,
+    d: &Deck,
+    o: &Obj,
+    value: &str,
+    measure: Option<&Cell<f64>>,
+) -> Vec<((f64, f64, f64, f64), String)> {
+    let mut link_boxes = vec![];
     let cols = o.columns.clamp(1, 10);
     let width = (o.w / cols as f64 - 8.).max(1.);
     let layout = pangocairo::functions::create_layout(c);
@@ -46,20 +56,47 @@ fn text(c: &C, d: &Deck, o: &Obj, value: &str) {
     if o.italic {
         desc.set_style(pango::Style::Italic)
     }
-    let lines: Vec<_> = value
-        .split('\n')
-        .enumerate()
-        .map(|(i, v)| match o.list {
-            1 => format!("•  {v}"),
-            2 => format!("{}.  {v}", i + 1),
-            _ => v.into(),
-        })
-        .collect();
+    let mut offset = 0;
+    let prefixes = o.prefixes();
+    let chars = value.chars().collect::<Vec<_>>();
+    let lines:Vec<_>=value.split('\n').enumerate().map(|(i,v)|{
+        let p=o.para(i);
+        let mut prefix="    ".repeat(p.level.min(8));
+        if p.list>0{
+            prefix.push_str(prefixes.get(i).map_or("•",String::as_str));
+            prefix.push_str("  ");
+        }
+        let mut markup=prefix.clone();
+        let mut links=vec![];
+        let mut bytes=prefix.len();
+        let end=offset+v.chars().count();
+        for (a,b,style) in o.segments(offset,end){
+            let raw:String=chars[a..b].iter().collect();
+            let mut part=glib::markup_escape_text(&raw).to_string();
+            if style!=Style::default(){
+                let link=rich::url(&style.link);
+                if link{links.push((bytes,bytes+raw.len(),style.link.clone()))}
+                let mut attrs=String::new();
+                if let Some(size)=style.size{attrs+=&format!(" size=\"{:.4}%\"",100.*size/o.size)}
+                if let Some(font)=&style.font{attrs+=&format!(" font_family=\"{}\"",glib::markup_escape_text(font))}
+                if !style.highlight.is_empty(){attrs+=&format!(" background=\"{}\"",glib::markup_escape_text(d.color(&style.highlight)))}
+                let ink=style.ink.as_deref().unwrap_or(if link{"#2877d3"}else{&o.ink});
+                part=format!(r#"<span weight="{}" style="{}" underline="{}" foreground="{}"{attrs}>{part}</span>"#,if style.bold.unwrap_or(o.bold){"bold"}else{"normal"},if style.italic.unwrap_or(o.italic){"italic"}else{"normal"},if link||style.underline.unwrap_or(o.underline){"single"}else{"none"},glib::markup_escape_text(d.color(ink)));
+            }else if o.underline{part=format!("<u>{part}</u>")}
+            bytes+=raw.len();
+            markup+=&part
+        }
+        offset=end+1;
+        (markup,bytes,links)
+    }).collect();
     color(c, d.color(&o.ink));
     for (i, part) in lines.chunks(lines.len().div_ceil(cols)).enumerate() {
-        let mut s = glib::markup_escape_text(&part.join("\n")).to_string();
+        let mut s = part
+            .iter()
+            .map(|v| v.0.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
         for (on, tag) in [
-            (o.underline, "u"),
             (o.strike, "s"),
             (o.script == 1, "sup"),
             (o.script == 2, "sub"),
@@ -78,9 +115,70 @@ fn text(c: &C, d: &Deck, o: &Obj, value: &str) {
             }
             size *= 0.93
         }
-        c.move_to(4. + i as f64 * (width + 8.), 0.);
+        if let Some(target) = measure {
+            target.set(target.get().min(size));
+            continue;
+        }
+        let left = 4. + i as f64 * (width + 8.);
+        let mut base = 0;
+        for (_, len, links) in part {
+            for (a, b, url) in links {
+                for line in layout.lines_readonly() {
+                    let start = line.start_index() as usize;
+                    let end = start + line.length() as usize;
+                    let x = start.max(base + a);
+                    let y = end.min(base + b);
+                    if y <= x {
+                        continue;
+                    }
+                    let pos = layout.index_to_pos(x as i32);
+                    for pair in line.x_ranges(x as i32, y as i32).chunks_exact(2) {
+                        let rect = (
+                            left + pair[0] as f64 / 1024.,
+                            pos.y() as f64 / 1024.,
+                            (pair[1] - pair[0]) as f64 / 1024.,
+                            pos.height() as f64 / 1024.,
+                        );
+                        if c.target().type_() == cairo::SurfaceType::Pdf {
+                            let (px, py) = c.user_to_device(rect.0, rect.1);
+                            let (w, h) = c
+                                .user_to_device_distance(rect.2, rect.3)
+                                .unwrap_or((0., 0.));
+                            if w > 0. && h > 0. {
+                                c.tag_begin(
+                                    "Link",
+                                    &format!("uri='{url}' rect=[{px} {py} {w} {h}]"),
+                                );
+                                c.tag_end("Link");
+                            }
+                        }
+                        link_boxes.push((rect, url.clone()));
+                    }
+                }
+            }
+            base += len + 1;
+        }
+        c.move_to(left, 0.);
         pangocairo::functions::show_layout(c, &layout);
     }
+    link_boxes
+}
+pub fn link_at(d: &Deck, o: &Obj, x: f64, y: f64) -> Option<String> {
+    if !o.runs.iter().any(|r| rich::url(&r.style.link)) {
+        return None;
+    }
+    let surf = ImageSurface::create(Format::ARgb32, 1, 1).ok()?;
+    let c = C::new(&surf).ok()?;
+    let (cx, cy) = o.center();
+    let (sin, cos) = o.angle.to_radians().sin_cos();
+    let (u, v) = (
+        (x - cx) * cos + (y - cy) * sin + o.w / 2.,
+        (y - cy) * cos - (x - cx) * sin + o.h / 2.,
+    );
+    rich_text(&c, d, o, &o.text, None)
+        .into_iter()
+        .find(|((a, b, w, h), _)| u >= *a && u < a + w && v >= *b && v < b + h)
+        .map(|v| v.1)
 }
 fn path(c: &C, k: &str, w: f64, h: f64) {
     c.new_path();
@@ -488,4 +586,15 @@ pub fn bitmap(d: &Deck, i: usize) -> Pixbuf {
         h,
         stride,
     )
+}
+
+pub fn fitted_size(d: &Deck, o: &Obj) -> f64 {
+    let size = Cell::new(o.size);
+    if o.fit
+        && let Ok(s) = ImageSurface::create(Format::ARgb32, 1, 1)
+        && let Ok(c) = C::new(&s)
+    {
+        rich_text(&c, d, o, &o.text, Some(&size));
+    }
+    size.get()
 }
