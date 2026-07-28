@@ -178,8 +178,16 @@ impl Run {
                 K::e => {
                     r.ink.take();
                 }
-                K::Home => r.go(0),
-                K::End => r.go(r.deck.slides.len() - 1),
+                K::Home => {
+                    if let Some(i) = r.deck.slides.iter().position(|s| !s.hidden) {
+                        r.go(i)
+                    }
+                }
+                K::End => {
+                    if let Some(i) = r.deck.slides.iter().rposition(|s| !s.hidden) {
+                        r.go(i)
+                    }
+                }
                 K::Return if !r.digits.borrow().is_empty() => {
                     let num = r.digits.take();
                     if let Ok(n) = num.parse::<usize>() {
@@ -209,6 +217,7 @@ impl Run {
     }
 }
 pub fn start(u: &Rc<Ui>, index: usize, console: bool) {
+    editor::finish(u, false);
     let deck = u.deck.borrow().clone();
     let Some(first) = (index..deck.slides.len()).find(|&i| !deck.slides[i].hidden) else {
         u.error(tr("No hay diapositivas visibles"));
@@ -268,6 +277,19 @@ pub fn start(u: &Rc<Ui>, index: usize, console: bool) {
             let z = (r.area.width() as f64 / r.deck.w).min(r.area.height() as f64 / r.deck.h);
             let x = (x - r.area.width() as f64 / 2.) / z + r.deck.w / 2.;
             let y = (y - r.area.height() as f64 / 2.) / z + r.deck.h / 2.;
+            if let Some(url) = r.deck.slides[r.index.get()]
+                .objects
+                .iter()
+                .rev()
+                .filter(|o| {
+                    !(o.order > r.step.get() && (1..=3).contains(&o.effect)
+                        || o.order <= r.step.get() && o.effect == 4)
+                })
+                .find_map(|o| render::link_at(&r.deck, o, x, y))
+            {
+                gtk::UriLauncher::new(&url).launch(Some(&r.screen), gio::Cancellable::NONE, |_| {});
+                return;
+            }
             if let Some(o) = r.deck.slides[r.index.get()]
                 .objects
                 .iter()
