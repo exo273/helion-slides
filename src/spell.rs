@@ -320,7 +320,7 @@ fn settings(
         });
     });
 }
-fn wire(u: &Rc<Ui>, bar: &gtk::HeaderBar) {
+fn wire(u: &Rc<Ui>, bar: &gtk::HeaderBar, inline: Option<&Rc<Ui>>) {
     let paths = dictionaries();
     let mut prefs = Preferences::load();
     if prefs.dictionary == "es_ES"
@@ -343,6 +343,17 @@ fn wire(u: &Rc<Ui>, bar: &gtk::HeaderBar) {
     let b = u.view.buffer();
     b.tag_table().add(&tag);
     settings(bar, u, &tag, &state, paths, prefs);
+    connect_checker(u, tag, state.clone());
+    let Some(inline) = inline else { return };
+    let tag = gtk::TextTag::builder()
+        .underline(gtk::pango::Underline::Error)
+        .underline_rgba(&gdk::RGBA::new(0.95, 0.22, 0.26, 1.))
+        .build();
+    inline.view.buffer().tag_table().add(&tag);
+    connect_checker(inline, tag, state)
+}
+fn connect_checker(u: &Rc<Ui>, tag: gtk::TextTag, state: State) {
+    let b = u.view.buffer();
     let pending = Rc::new(RefCell::new(None::<glib::SourceId>));
     let (st, t) = (state.clone(), tag.clone());
     b.connect_changed(move |b| {
@@ -480,11 +491,18 @@ struct Ui {
     view: TextView,
     status: Label,
 }
-pub fn attach(view: &TextView, bar: &gtk::HeaderBar, status: &Label) {
+pub fn attach(view: &TextView, bar: &gtk::HeaderBar, status: &Label, editor: Option<&TextView>) {
     let u = Rc::new(Ui {
         view: view.clone(),
         status: status.clone(),
     });
-    wire(&u, bar);
+    let inline = editor.map(|editor| {
+        Rc::new(Ui {
+            view: editor.clone(),
+            status: status.clone(),
+        })
+    });
+    wire(&u, bar, inline.as_ref());
+    bar.connect_destroy(move |_| drop(inline.clone()));
     bar.connect_destroy(move |_| drop(u.clone()));
 }
