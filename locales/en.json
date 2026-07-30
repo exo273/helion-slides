@@ -211,5 +211,12 @@
   "− Columna": "− Column",
   "− Fila": "− Row",
   "▶  Presentar": "▶  Present",
-  "Datos no válidos": "Invalid data"
+  "Datos no válidos": "Invalid data",
+  "Diapositivas ocultas": "Hidden slides",
+  "Excluir": "Exclude",
+  "Incluir": "Include",
+  "Resaltado": "Highlight",
+  "Quitar resaltado": "Clear highlight",
+  "Enlace": "Link",
+  "Selecciona texto": "Select text"
 }

@@ -18,3 +18,8 @@
 .connections {padding:18px;}
 .section {font-weight:600;}
 .subdued {opacity:.72;}
+.ribbon button.chosen {background:alpha(@accent_color,.16);color:@accent_color;}
+.editbox {outline:2px solid @accent_color;outline-offset:1px;}
+textview.inline,textview.inline text {background:transparent;padding:0; margin:0;}
+textview.inline text selection {background:alpha(#4995ef,.38);}
+textview.inline text {caret-color:@accent_color;}

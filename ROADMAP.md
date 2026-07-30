@@ -2,21 +2,21 @@
 
 Punto de partida — [0.2.0](https://github.com/exo273/meridian-slides/commit/7d6abd47f1d845d29ac4422abc0c2aa0339aec16). Las versiones siguientes son propuestas. Cada casilla representa un resultado que se puede probar.
 
-La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, miniaturas, temas, diseños, notas, tablas, gráficos de una serie, herramientas de presentación y exportación. Las seis pruebas automatizadas pasan. La compatibilidad con PowerPoint de escritorio sigue pendiente de verificación.
+La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, miniaturas, temas, diseños, notas, tablas, gráficos de una serie, herramientas de presentación y exportación. Las diez pruebas automatizadas de 0.3.0 pasan. La compatibilidad con PowerPoint de escritorio sigue pendiente de verificación.
 
-## 0.2.1 · Corregir antes de ampliar
+## 0.2.1 · Correcciones incluidas en 0.3.0
 
-- [ ] **Pegado entre aplicaciones.** Copiar una forma, copiar después texto en otra aplicación y pegar en Slides debe insertar el texto más reciente. Duplicar tampoco debe reemplazar el portapapeles. [Código](src/tools.rs)
-- [ ] **Recuperación al abrir desde Archivos.** Con una copia pendiente, abrir otro archivo y descartar la recuperación debe abrir el archivo solicitado. Si se recupera el trabajo, ofrecer guardarlo antes de continuar. [Código](src/files.rs)
-- [ ] **Diapositivas ocultas.** Indicar cuántas hay y ofrecer incluirlas o excluirlas en PDF, folletos e imágenes por lote. Comprobar también Inicio y Fin al presentar. [Exportación](src/files.rs) y [presentación](src/show.rs)
-- [ ] **Grupos.** Al duplicar dos grupos conectados, conservar los grupos y conectores internos con identificadores independientes de los originales. [Código](src/tools.rs)
+- [x] **Pegado entre aplicaciones.** Copiar una forma, copiar después texto en otra aplicación y pegar en Slides debe insertar el texto más reciente. Duplicar tampoco debe reemplazar el portapapeles. [Código](src/tools.rs)
+- [x] **Recuperación al abrir desde Archivos.** Con una copia pendiente, abrir otro archivo y descartar la recuperación debe abrir el archivo solicitado. Si se recupera el trabajo, ofrecer guardarlo antes de continuar. [Código](src/files.rs)
+- [x] **Diapositivas ocultas.** Indicar cuántas hay y ofrecer incluirlas o excluirlas en PDF, folletos e imágenes por lote. Comprobar también Inicio y Fin al presentar. [Exportación](src/files.rs) y [presentación](src/show.rs)
+- [x] **Grupos.** Al duplicar dos grupos conectados, conservar los grupos y conectores internos con identificadores independientes de los originales. [Código](src/tools.rs)
 
 ## 0.3 · Escribir directamente sobre la diapositiva
 
-- [ ] Doble clic para colocar el cursor en la palabra elegida. Escribir con un cuadro seleccionado inicia la edición. Esc cancela y un clic fuera confirma.
-- [ ] Aplicar negrita, cursiva, subrayado, color, resaltado, tamaño y enlaces a una selección parcial. Reflejar el formato activo en Inicio.
-- [ ] Editar viñetas y numeración por párrafo con sangría, Tab y Mayús+Tab. Mantener el corrector y las sugerencias en el lienzo.
-- [ ] Conservar el formato parcial al deshacer, rehacer, guardar, presentar y exportar a PDF y PPTX. Abrir archivos anteriores sin convertirlos manualmente.
+- [x] Doble clic para colocar el cursor en la palabra elegida. Escribir con un cuadro seleccionado inicia la edición. Esc cancela y un clic fuera confirma.
+- [x] Aplicar negrita, cursiva, subrayado, color, resaltado, tamaño y enlaces a una selección parcial. Reflejar el formato activo en Inicio.
+- [x] Editar viñetas y numeración por párrafo con sangría, Tab y Mayús+Tab. Mantener el corrector y las sugerencias en el lienzo.
+- [x] Conservar el formato parcial al deshacer, rehacer, guardar, presentar y exportar a PDF y PPTX. Abrir archivos anteriores sin convertirlos manualmente.
 
 **Prueba de salida.** En la plantilla Bienvenida, destacar solo «Slides», editar a 150 % de zoom y comparar el resultado tras reabrir y exportar. El cursor y el texto deben coincidir con la posición del ratón.
 
