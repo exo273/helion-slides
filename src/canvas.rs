@@ -9,7 +9,7 @@ pub fn fit(c: &cairo::Context, d: &Deck, w: i32, h: i32, m: f64) -> f64 {
     c.scale(z, z);
     z
 }
-fn coords(u: &Ui, x: f64, y: f64) -> (f64, f64, f64) {
+pub fn coords(u: &Ui, x: f64, y: f64) -> (f64, f64, f64) {
     let (a, b, z) = transform(&u.deck.borrow(), u.canvas.width(), u.canvas.height(), 30.);
     ((x - a) / z, (y - b) / z, z)
 }
@@ -96,20 +96,7 @@ fn draw(u: &Ui, c: &cairo::Context, w: i32, h: i32) {
     }
     for &j in u.sel.borrow().iter() {
         let Some(o) = s.objects.get(j) else { continue };
-        c.set_line_width(2. / z);
-        render::color(c, if o.locked { "#909090" } else { "#387eee" });
-        c.rectangle(o.x, o.y, o.w, o.h);
-        let _ = c.stroke();
-        for (x, y) in [
-            (o.x, o.y),
-            (o.x + o.w, o.y),
-            (o.x, o.y + o.h),
-            (o.x + o.w, o.y + o.h),
-        ] {
-            let r = if x > o.x && y > o.y { 5. } else { 2.5 } / z;
-            c.rectangle(x - r, y - r, 2. * r, 2. * r);
-            let _ = c.fill();
-        }
+        o.outline(c, z, u.sel.borrow().len() == 1);
     }
 }
 fn snapping(
@@ -125,8 +112,13 @@ fn snapping(
     let mut marks = vec![0., max / 2., max];
     let mut spans = vec![];
     for (j, o) in s.objects.iter().enumerate() {
-        if !ids.contains(&j) {
-            let (p, w) = if axis { (o.x, o.w) } else { (o.y, o.h) };
+        if !ids.contains(&j) && !o.hidden && o.connector.is_none() {
+            let [x, y, right, bottom] = o.bounds();
+            let (p, w) = if axis {
+                (x, right - x)
+            } else {
+                (y, bottom - y)
+            };
             marks.extend([p, p + w / 2., p + w]);
             spans.push((p, p + w))
         }
@@ -158,8 +150,45 @@ pub fn wire(u: &Rc<Ui>) {
             draw(&u, c, w, h)
         }
     });
+    let motion = gtk::EventControllerMotion::new();
+    let weak = Rc::downgrade(u);
+    motion.connect_motion(move |_, x, y| {
+        let Some(u) = weak.upgrade() else { return };
+        let (x, y, z) = coords(&u, x, y);
+        let ids = u.sel.borrow();
+        let d = u.deck.borrow();
+        let objects = &d.slides[u.index.get()].objects;
+        let cursor = if ids.len() == 1
+            && let Some(o) = objects.get(ids[0])
+            && let Some(h) = o.handle(x, y, z)
+        {
+            match h {
+                geometry::Handle::Rotate => Some("grab"),
+                geometry::Handle::Size(i, j) => {
+                    let angle = (j as f64).atan2(i as f64).to_degrees() + o.angle;
+                    Some(
+                        ["ew-resize", "nwse-resize", "ns-resize", "nesw-resize"]
+                            [((angle / 45.).round() as i32).rem_euclid(4) as usize],
+                    )
+                }
+            }
+        } else if objects
+            .iter()
+            .rev()
+            .find(|o| o.hit(x, y))
+            .is_some_and(|o| !o.locked)
+        {
+            Some("move")
+        } else {
+            None
+        };
+        u.canvas.set_cursor_from_name(cursor);
+    });
+    u.canvas.add_controller(motion);
     let drag = gtk::GestureDrag::new();
-    let state = Rc::new(RefCell::new(None::<(Snapshot, f64, f64, f64, bool, bool)>));
+    let state = Rc::new(RefCell::new(
+        None::<(Snapshot, f64, f64, f64, Option<geometry::Handle>, bool)>,
+    ));
     let weak = Rc::downgrade(u);
     let st = state.clone();
     drag.connect_drag_begin(move |g, x, y| {
@@ -173,12 +202,13 @@ pub fn wire(u: &Rc<Ui>) {
         let shift = g
             .current_event_state()
             .contains(gdk::ModifierType::SHIFT_MASK);
-        let resize = ids.len() == 1
-            && objs.get(ids[0]).is_some_and(|o| {
-                (o.x + o.w - x).abs() < 10. / z && (o.y + o.h - y).abs() < 10. / z
-            });
+        let resize = if ids.len() == 1 {
+            objs.get(ids[0]).and_then(|o| o.handle(x, y, z))
+        } else {
+            None
+        };
         let hit = objs.iter().rposition(|o| o.hit(x, y));
-        if !resize {
+        if resize.is_none() {
             if let Some(j) = hit {
                 if !shift && !ids.contains(&j) {
                     ids.clear()
@@ -201,19 +231,20 @@ pub fn wire(u: &Rc<Ui>) {
         drop(ids);
         drop(d);
         editor::sync(&u);
+        layers::refresh(&u);
         st.replace(Some((
             u.snapshot(),
             x,
             y,
             z,
             resize,
-            hit.is_none() && !resize,
+            hit.is_none() && resize.is_none(),
         )));
         u.canvas.queue_draw()
     });
     let weak = Rc::downgrade(u);
     let st = state.clone();
-    drag.connect_drag_update(move |_, dx, dy| {
+    drag.connect_drag_update(move |g, dx, dy| {
         let Some(u) = weak.upgrade() else { return };
         let st = st.borrow();
         let Some(((d, i, ids), x, y, z, resize, boxsel)) = st.as_ref() else {
@@ -225,24 +256,41 @@ pub fn wire(u: &Rc<Ui>) {
             u.lasso.set(Some([*x, *y, a, b]));
             let mut selected = ids.clone();
             for (j, o) in s.objects.iter().enumerate() {
-                if o.x < x.max(*x + a)
-                    && o.y < y.max(*y + b)
-                    && o.x + o.w > x.min(*x + a)
-                    && o.y + o.h > y.min(*y + b)
-                    && !selected.contains(&j)
+                let [l, t, r, bottom] = o.bounds();
+                if !o.hidden
+                    && o.connector.is_none()
+                    && l < x.max(*x + a)
+                    && t < y.max(*y + b)
+                    && r > x.min(*x + a)
+                    && bottom > y.min(*y + b)
                 {
-                    selected.push(j)
+                    for k in s.group_ids(j) {
+                        if !selected.contains(&k) {
+                            selected.push(k)
+                        }
+                    }
                 }
             }
             u.sel.replace(selected);
         } else {
             if u.snap.get()
-                && !resize
-                && let Some(&j) = ids.first()
+                && resize.is_none()
+                && let Some([l, t, r, bottom]) = ids
+                    .iter()
+                    .map(|&j| &s.objects[j])
+                    .filter(|o| o.connector.is_none() && !o.locked && !o.hidden)
+                    .map(Obj::bounds)
+                    .reduce(|a, b| {
+                        [
+                            a[0].min(b[0]),
+                            a[1].min(b[1]),
+                            a[2].max(b[2]),
+                            a[3].max(b[3]),
+                        ]
+                    })
             {
-                let o = &s.objects[j];
-                let (ax, gx) = snapping(d, s, ids, true, o.x + a, o.w, 6. / z);
-                let (by, gy) = snapping(d, s, ids, false, o.y + b, o.h, 6. / z);
+                let (ax, gx) = snapping(d, s, ids, true, l + a, r - l, 6. / z);
+                let (by, gy) = snapping(d, s, ids, false, t + b, bottom - t, 6. / z);
                 u.guides.set((gx, gy));
                 a += ax;
                 b += by
@@ -250,13 +298,27 @@ pub fn wire(u: &Rc<Ui>) {
             let mut deck = u.deck.borrow_mut();
             for &j in ids {
                 let o = &s.objects[j];
-                if o.locked {
+                if o.locked
+                    || o.connector.is_some()
+                    || o.group != 0
+                        && s.objects
+                            .iter()
+                            .any(|other| other.group == o.group && other.locked)
+                {
                     continue;
                 }
                 let t = &mut deck.slides[*i].objects[j];
-                if *resize {
-                    t.w = (o.w + a).max(12.);
-                    t.h = (o.h + b).max(12.)
+                if let Some(handle) = resize {
+                    t.drag_handle(
+                        o,
+                        *handle,
+                        (*x, *y),
+                        (a, b),
+                        g.current_event_state()
+                            .contains(gdk::ModifierType::SHIFT_MASK),
+                    );
+                    u.status
+                        .set_text(&format!("{:.0} × {:.0}   ·   {:.1}°", t.w, t.h, t.angle));
                 } else {
                     t.x = o.x + a;
                     t.y = o.y + b
@@ -276,6 +338,8 @@ pub fn wire(u: &Rc<Ui>) {
                 u.remember(old);
                 u.refresh()
             }
+            layers::refresh(&u);
+            editor::sync(&u);
             u.canvas.queue_draw()
         }
     });
@@ -295,7 +359,8 @@ pub fn wire(u: &Rc<Ui>) {
             if let Some(j) = hit
                 && !u.sel.borrow().contains(&j)
             {
-                u.sel.replace(vec![j]);
+                u.sel
+                    .replace(u.deck.borrow().slides[u.index.get()].group_ids(j));
             }
             if g.current_button() == 3 {
                 tools::context(&u, x, y)
@@ -310,7 +375,11 @@ pub fn wire(u: &Rc<Ui>) {
                         }
                     }
                 });
-            } else if hit.is_some() {
+            } else if let Some(j) = hit {
+                let mut ids = u.sel.borrow_mut();
+                ids.retain(|&k| k != j);
+                ids.push(j);
+                drop(ids);
                 tools::edit(&u)
             }
             u.canvas.queue_draw()
@@ -364,7 +433,13 @@ pub fn wire(u: &Rc<Ui>) {
                 K::d => tools::command(&u, "Duplicar"),
                 K::a => {
                     let n = u.deck.borrow().slides[u.index.get()].objects.len();
-                    u.sel.replace((0..n).collect());
+                    u.sel.replace(
+                        (0..n)
+                            .filter(|&j| !u.deck.borrow().slides[u.index.get()].objects[j].hidden)
+                            .collect(),
+                    );
+                    layers::refresh(&u);
+                    editor::sync(&u);
                     u.canvas.queue_draw()
                 }
                 _ => return glib::Propagation::Proceed,
@@ -386,6 +461,8 @@ pub fn wire(u: &Rc<Ui>) {
                 }
                 K::Escape => {
                     u.sel.take();
+                    layers::refresh(&u);
+                    editor::sync(&u);
                     u.canvas.queue_draw()
                 }
                 K::Page_Down => u.go(u.index.get() + 1),
@@ -397,7 +474,7 @@ pub fn wire(u: &Rc<Ui>) {
                         1.
                     };
                     u.objects(|o| {
-                        if !o.locked {
+                        if !o.locked && o.connector.is_none() {
                             match k {
                                 K::Left => o.x -= n,
                                 K::Right => o.x += n,
