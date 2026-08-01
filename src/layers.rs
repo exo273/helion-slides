@@ -205,3 +205,147 @@ pub fn refresh(u: &Rc<Ui>) {
         col.append(&row);
     }
 }
+
+// Keep the relative positions inside each group when aligning or distributing.
+struct Unit {
+    ids: Vec<usize>,
+    lo: f64,
+    hi: f64,
+}
+fn layout(
+    s: &mut Slide,
+    ids: &[usize],
+    axis: usize,
+    mode: Option<usize>,
+    target: Option<f64>,
+) -> Option<f64> {
+    let mut units: Vec<Unit> = vec![];
+    for &j in ids {
+        let o = &s.objects[j];
+        if o.hidden || o.connector.is_some() || units.iter().any(|g| g.ids.contains(&j)) {
+            continue;
+        }
+        let group = s.group_ids(j);
+        if group.iter().any(|&k| s.objects[k].locked) {
+            continue;
+        }
+        let mut lo = f64::INFINITY;
+        let mut hi = f64::NEG_INFINITY;
+        for &k in &group {
+            if s.objects[k].connector.is_some() {
+                continue;
+            }
+            let b = s.objects[k].bounds();
+            lo = lo.min(b[axis]);
+            hi = hi.max(b[axis + 2])
+        }
+        units.push(Unit { ids: group, lo, hi });
+    }
+    if units.is_empty() {
+        return None;
+    }
+    units.sort_by(|a, b| a.lo.total_cmp(&b.lo));
+    let span = units.iter().map(|u| u.hi).fold(f64::NEG_INFINITY, f64::max);
+    let (lo, hi) = target.map_or((units[0].lo, span), |n| (0., n));
+    if mode.is_none() && units.len() < if target.is_some() { 2 } else { 3 } {
+        return None;
+    }
+    let gap = (hi - lo - units.iter().map(|u| u.hi - u.lo).sum::<f64>())
+        / (units.len() - 1).max(1) as f64;
+    let mut edge = lo;
+    for unit in units {
+        let delta = match mode {
+            Some(0) => lo - unit.lo,
+            Some(1) => (lo + hi - unit.lo - unit.hi) / 2.,
+            Some(_) => hi - unit.hi,
+            None => edge - unit.lo,
+        };
+        edge += unit.hi - unit.lo + gap;
+        for k in unit.ids {
+            if axis == 0 {
+                s.objects[k].x += delta
+            } else {
+                s.objects[k].y += delta
+            }
+        }
+    }
+    Some(gap)
+}
+pub fn arrange(u: &Rc<Ui>, axis: usize, mode: Option<usize>, page: bool) {
+    let mut gap = None;
+    u.change(|d, i| {
+        let target = page.then_some([d.w, d.h][axis]);
+        gap = layout(&mut d.slides[i], &u.sel.borrow(), axis, mode, target)
+    });
+    if mode.is_none() {
+        if let Some(g) = gap {
+            u.status
+                .set_text(&format!("{}   {:.1} px", tr("Separación"), g))
+        } else {
+            u.status.set_text(tr("Selecciona más objetos"))
+        }
+    }
+}
+pub fn align_dialog(u: &Rc<Ui>) {
+    let (w, col) = tools::dialog(u, "Alinear");
+    let scope = gtk::CheckButton::with_label(tr("Respecto a la diapositiva"));
+    scope.set_active(u.sel.borrow().len() < 2);
+    col.append(&scope);
+    let grid = gtk::Grid::builder()
+        .column_homogeneous(true)
+        .column_spacing(6)
+        .row_spacing(6)
+        .build();
+    for (axis, names) in [
+        ["Izquierda", "Centrar H", "Derecha"],
+        ["Arriba", "Centrar V", "Abajo"],
+    ]
+    .iter()
+    .enumerate()
+    {
+        for (mode, &name) in names.iter().enumerate() {
+            let setting = scope.clone();
+            let win = w.downgrade();
+            let b = btn(u, name, move |u| {
+                arrange(u, axis, Some(mode), setting.is_active());
+                if let Some(w) = win.upgrade() {
+                    w.close()
+                }
+            });
+            b.remove_css_class("flat");
+            grid.attach(&b, mode as i32, axis as i32, 1, 1)
+        }
+    }
+    col.append(&grid);
+    let row = Row::new(Horizontal, 6);
+    for (axis, key) in ["Distribuir H", "Distribuir V"].iter().enumerate() {
+        let setting = scope.clone();
+        let win = w.downgrade();
+        let b = btn(u, key, move |u| {
+            arrange(u, axis, None, setting.is_active());
+            if let Some(w) = win.upgrade() {
+                w.close()
+            }
+        });
+        b.set_hexpand(true);
+        b.remove_css_class("flat");
+        row.append(&b)
+    }
+    col.append(&row);
+    w.present()
+}
+#[test]
+fn equal_gaps_and_rotated_edges() {
+    let mut s = Slide::default();
+    s.objects = vec![
+        Obj::new("rect", 0., 0., 20., 10.),
+        Obj::new("rect", 40., 0., 40., 20.),
+        Obj::new("rect", 100., 0., 40., 10.),
+    ];
+    s.objects[1].angle = 90.;
+    let ids = [0, 1, 2];
+    assert_eq!(layout(&mut s, &ids, 0, None, None), Some(30.));
+    assert_eq!(s.objects[1].bounds()[0], 50.);
+    layout(&mut s, &ids, 1, Some(2), Some(720.));
+    assert!(s.objects.iter().all(|o| o.bounds()[3] == 720.))
+}
