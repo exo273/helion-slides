@@ -180,4 +180,154 @@ impl Frame {
         ];
         o.framed = cw < w - 1e-8 || ch < h - 1e-8;
     }
+    fn handle(self, x: f64, y: f64) -> (i8, i8) {
+        let axis = |p: f64, a: f64, b: f64| {
+            if (p - a).abs() < 10. {
+                -1
+            } else if (p - b).abs() < 10. {
+                1
+            } else {
+                0
+            }
+        };
+        (axis(x, self.l, self.r), axis(y, self.t, self.b))
+    }
+    fn moved(self, (i, j): (i8, i8), dx: f64, dy: f64, w: f64, h: f64) -> Self {
+        let mut f = self;
+        if (i, j) == (0, 0) {
+            let a = dx.clamp(-self.l, (w - self.r).max(-self.l));
+            let b = dy.clamp(-self.t, (h - self.b).max(-self.t));
+            f.l += a;
+            f.r += a;
+            f.t += b;
+            f.b += b;
+        } else {
+            let m = 24_f64
+                .min(w)
+                .min(h)
+                .min(self.r - self.l)
+                .min(self.b - self.t);
+            if i < 0 {
+                f.l = (self.l + dx).max(0.).min(self.r - m)
+            }
+            if i > 0 {
+                f.r = (self.r + dx).min(w).max(self.l + m)
+            }
+            if j < 0 {
+                f.t = (self.t + dy).max(0.).min(self.b - m)
+            }
+            if j > 0 {
+                f.b = (self.b + dy).min(h).max(self.t + m)
+            }
+        }
+        f
+    }
+}
+pub fn crop(u: &Rc<Ui>) {
+    let Some((j, o)) = tools::selected(u).filter(|(_, o)| o.kind == "image" && !o.locked) else {
+        u.status.set_text(tr("Selecciona una imagen desbloqueada"));
+        return;
+    };
+    let Some(p) = render::pix(&o.data) else {
+        return;
+    };
+    let z = (650. / p.width() as f64).min(410. / p.height() as f64);
+    let (w, h) = (p.width() as f64 * z, p.height() as f64 * z);
+    let frame = Rc::new(Cell::new(Frame::load(&o, w, h)));
+    let (win, col) = tools::dialog(u, "Recortar");
+    col.append(&label(tr("Arrastra el marco o sus bordes"), "dim-label"));
+    let area = DrawingArea::builder()
+        .content_width(w.ceil() as i32 + 24)
+        .content_height(h.ceil() as i32 + 24)
+        .halign(gtk::Align::Center)
+        .build();
+    let f = frame.clone();
+    area.set_draw_func(move |_, c, _, _| {
+        c.translate(12., 12.);
+        c.save().unwrap();
+        c.scale(z, z);
+        c.set_source_pixbuf(&p, 0., 0.);
+        c.paint().unwrap();
+        c.restore().unwrap();
+        let Frame { l, t, r, b } = f.get();
+        c.set_fill_rule(cairo::FillRule::EvenOdd);
+        c.rectangle(0., 0., w, h);
+        c.rectangle(l, t, r - l, b - t);
+        c.set_source_rgba(0., 0., 0., 0.6);
+        c.fill().unwrap();
+        c.set_source_rgba(1., 1., 1., 0.55);
+        c.set_line_width(1.);
+        for k in [1., 2.] {
+            let (x, y) = (l + (r - l) * k / 3., t + (b - t) * k / 3.);
+            c.move_to(x, t);
+            c.line_to(x, b);
+            c.move_to(l, y);
+            c.line_to(r, y);
+        }
+        c.stroke().unwrap();
+        c.set_source_rgb(0.14, 0.45, 0.95);
+        c.set_line_width(2.);
+        c.rectangle(l, t, r - l, b - t);
+        c.stroke().unwrap();
+        for (i, j) in geometry::HANDLES {
+            let x = (l + r + (r - l) * i as f64) / 2.;
+            let y = (t + b + (b - t) * j as f64) / 2.;
+            c.rectangle(x - 5., y - 5., 10., 10.);
+            c.set_source_rgb(1., 1., 1.);
+            c.fill_preserve().unwrap();
+            c.set_source_rgb(0.14, 0.45, 0.95);
+            c.stroke().unwrap()
+        }
+    });
+    let motion = gtk::EventControllerMotion::new();
+    let f = frame.clone();
+    motion.connect_motion(move |g, x, y| {
+        let cursor = match f.get().handle(x - 12., y - 12.) {
+            (0, 0) => "move",
+            (0, _) => "ns-resize",
+            (_, 0) => "ew-resize",
+            (i, j) if i == j => "nwse-resize",
+            _ => "nesw-resize",
+        };
+        if let Some(a) = g.widget() {
+            a.set_cursor_from_name(Some(cursor))
+        }
+    });
+    area.add_controller(motion);
+    let drag = gtk::GestureDrag::new();
+    let state = Rc::new(Cell::new((frame.get(), (0, 0))));
+    let (f, start) = (frame.clone(), state.clone());
+    drag.connect_drag_begin(move |_, x, y| start.set((f.get(), f.get().handle(x - 12., y - 12.))));
+    let f = frame.clone();
+    drag.connect_drag_update(move |g, dx, dy| {
+        let (orig, handle) = state.get();
+        f.set(orig.moved(handle, dx, dy, w, h));
+        if let Some(a) = g.widget() {
+            a.queue_draw()
+        }
+    });
+    area.add_controller(drag);
+    area.set_cursor_from_name(Some("move"));
+    col.append(&area);
+    let reset = Button::with_label(tr("Restablecer"));
+    let f = frame.clone();
+    reset.connect_clicked(move |_| {
+        f.set(Frame::full(w, h));
+        area.queue_draw()
+    });
+    col.append(&reset);
+    tools::apply(u, &win, &col, move |u| {
+        u.change(|d, i| frame.get().apply(&mut d.slides[i].objects[j], w, h))
+    });
+}
+#[test]
+fn pan_crop_roundtrip() {
+    let mut o = Obj::new("image", 10., 50., 800., 400.);
+    let f = Frame::full(600., 300.)
+        .moved((1, 1), -260., -110., 600., 300.)
+        .moved((0, 0), 68., 50., 600., 300.);
+    f.apply(&mut o, 600., 300.);
+    assert!((o.w / o.h - 340. / 190.).abs() < 1e-8);
+    let loaded = Frame::load(&o, 600., 300.);
+    assert!((loaded.l - 68.).abs() < 1e-8 && (loaded.b - 240.).abs() < 1e-8);
 }
