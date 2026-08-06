@@ -1,5 +1,5 @@
 use super::*;
-fn dialog(u: &Rc<Ui>, title: &str) -> (gtk::Window, Row) {
+pub fn dialog(u: &Rc<Ui>, title: &str) -> (gtk::Window, Row) {
     let win = gtk::Window::builder()
         .title(tr(title))
         .transient_for(&u.win)
@@ -11,7 +11,7 @@ fn dialog(u: &Rc<Ui>, title: &str) -> (gtk::Window, Row) {
     win.set_child(Some(&col));
     (win, col)
 }
-fn apply(u: &Rc<Ui>, w: &gtk::Window, col: &Row, f: impl Fn(&Rc<Ui>) + 'static) {
+pub fn apply(u: &Rc<Ui>, w: &gtk::Window, col: &Row, f: impl Fn(&Rc<Ui>) + 'static) {
     let weak = w.downgrade();
     let go = btn(u, "Aplicar", move |u| {
         f(u);
@@ -73,7 +73,7 @@ pub fn fields(
         f(u, fields.iter().map(|s| s.value()).collect())
     })
 }
-fn selected(u: &Ui) -> Option<(usize, Obj)> {
+pub fn selected(u: &Ui) -> Option<(usize, Obj)> {
     let j = *u.sel.borrow().last()?;
     Some((
         j,
@@ -195,7 +195,7 @@ pub fn edit(u: &Rc<Ui>) {
         "text" => editor::start(u, Some(j), None, None),
         "table" | "column" | "bar" | "plot" | "pie" => data_editor(u, j, o),
         "Mermaid" | "TeX" | "Pizarrón" => studio::launch(u, &o.kind, &o.text, Some(j)),
-        "image" => command(u, "Propiedades"),
+        "image" => pictures::crop(u),
         "media" => show::media(u, &o.text),
         _ => string_editor(u, "Editar texto", &o.text, move |u, s| {
             u.change(|d, i| d.slides[i].objects[j].text = s)
@@ -313,7 +313,7 @@ pub fn font(u: &Rc<Ui>, master: bool) {
     })
 }
 fn arrange(u: &Rc<Ui>, key: &str) {
-    let mut ids = u.sel.borrow().clone();
+    let ids = u.sel.borrow().clone();
     if ids.is_empty() {
         return;
     }
@@ -356,45 +356,7 @@ fn arrange(u: &Rc<Ui>, key: &str) {
                 o.stroke = 3.;
                 objs.push(o)
             }
-            "Distribuir H" | "Distribuir V" if ids.len() > 2 => {
-                let hor = key == "Distribuir H";
-                let axis = |o: &Obj| if hor { o.center().0 } else { o.center().1 };
-                ids.sort_by(|a, b| axis(&objs[*a]).total_cmp(&axis(&objs[*b])));
-                let first = axis(&objs[ids[0]]);
-                let step = (axis(&objs[*ids.last().unwrap()]) - first) / (ids.len() - 1) as f64;
-                for (n, &j) in ids.iter().enumerate() {
-                    let o = &mut objs[j];
-                    if o.locked {
-                        continue;
-                    }
-                    let p = first + n as f64 * step;
-                    if hor {
-                        o.x = p - o.w / 2.
-                    } else {
-                        o.y = p - o.h / 2.
-                    }
-                }
-            }
-            _ => {
-                let first = objs[ids[0]].clone();
-                let multi = ids.len() > 1;
-                for j in ids {
-                    let o = &mut objs[j];
-                    if o.locked {
-                        continue;
-                    }
-                    match key {
-                        "Centrar H" => {
-                            o.x = (if multi { first.center().0 } else { d.w / 2. }) - o.w / 2.
-                        }
-                        "Centrar V" => {
-                            o.y = (if multi { first.center().1 } else { d.h / 2. }) - o.h / 2.
-                        }
-                        "Alinear borde" => o.x = if multi { first.x } else { 0. },
-                        _ => {}
-                    }
-                }
-            }
+            _ => {}
         }
     })
 }
@@ -414,6 +376,21 @@ pub fn command(u: &Rc<Ui>, key: &'static str) {
         return;
     }
     match key {
+        "Bloquear" => {
+            let lock = u
+                .sel
+                .borrow()
+                .iter()
+                .any(|&j| !u.deck.borrow().slides[u.index.get()].objects[j].locked);
+            u.objects(|o| o.locked = lock)
+        }
+        "Capas" => layers::toggle(u),
+        "Subir" | "Bajar" => layers::step(u, key == "Subir"),
+        "Alinear" => layers::align_dialog(u),
+        "Recortar" => pictures::crop(u),
+        "Distribuir H" | "Distribuir V" => {
+            layers::arrange(u, (key == "Distribuir V") as usize, None, false)
+        }
         "Guardar como" => files::save(u, true),
         "Exportar" => files::export(u),
         "Plantilla" => files::save_template(u),
@@ -461,8 +438,12 @@ pub fn command(u: &Rc<Ui>, key: &'static str) {
                 return;
             }
             let weak = Rc::downgrade(u);
+            if pictures::paste(u, &cb) {
+                return;
+            }
             cb.read_text_async(gio::Cancellable::NONE, move |v| {
                 if let Ok(Some(s)) = v
+                    && !s.is_empty()
                     && let Some(u) = weak.upgrade()
                 {
                     u.insert(Obj::text(&s, 120., 120., 600., 240., 32., false))
@@ -549,14 +530,16 @@ pub fn command(u: &Rc<Ui>, key: &'static str) {
                         ("Rotación", o.angle, -360., 360.),
                         ("Opacidad", o.opacity, 0., 1.),
                         ("Borde", o.stroke, 0., 30.),
-                        ("Recorte", o.crop, 1., 5.),
+                        ("Recorte", o.crop, 1., o.crop.max(5.)),
                         ("Interlineado", o.spacing, 0.5, 4.),
                         ("Párrafos", o.gap, 0., 64.),
                         ("Columnas", o.columns as f64, 1., 4.),
                     ],
                     |u, v| {
                         u.objects(|o| {
-                            o.angle = v[0];
+                            if !o.locked {
+                                o.angle = v[0];
+                            }
                             o.opacity = v[1];
                             o.stroke = v[2];
                             o.crop = v[3];
@@ -763,8 +746,7 @@ pub fn command(u: &Rc<Ui>, key: &'static str) {
                 u.error(&e.to_string())
             }
         }
-        "Eliminar" | "Al frente" | "Al fondo" | "Agrupar" | "Desagrupar" | "Centrar H"
-        | "Centrar V" | "Alinear borde" | "Distribuir H" | "Distribuir V" | "Conector" => {
+        "Eliminar" | "Al frente" | "Al fondo" | "Agrupar" | "Desagrupar" | "Conector" => {
             arrange(u, key)
         }
         _ => u.objects(|o| match key {
@@ -805,7 +787,7 @@ pub fn command(u: &Rc<Ui>, key: &'static str) {
                     p.list = o.list
                 }
             }
-            "Bloquear" => o.locked ^= true,
+
             "Punteado" => o.dashed ^= true,
             "Sombra" => o.shadow ^= true,
             "Recorte circular" => o.oval ^= true,
@@ -890,6 +872,7 @@ const TABS: &[(&str, &[&str])] = &[
             "Borde",
             "Punteado",
             "Sombra",
+            "Recortar",
             "Recorte circular",
             "Comprimir imágenes",
             "|",
@@ -903,15 +886,16 @@ const TABS: &[(&str, &[&str])] = &[
     (
         "Organizar",
         &[
+            "Capas",
+            "Subir",
+            "Bajar",
             "Al frente",
             "Al fondo",
             "Bloquear",
             "Agrupar",
             "Desagrupar",
             "|",
-            "Centrar H",
-            "Centrar V",
-            "Alinear borde",
+            "Alinear",
             "Distribuir H",
             "Distribuir V",
         ],
