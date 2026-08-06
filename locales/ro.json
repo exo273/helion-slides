@@ -218,5 +218,22 @@
   "Resaltado": "Evidențiere",
   "Quitar resaltado": "Elimină evidențierea",
   "Enlace": "Legătură",
-  "Selecciona texto": "Selectează text"
+  "Selecciona texto": "Selectează text",
+  "Capas": "Straturi",
+  "Subir": "Mută în sus",
+  "Bajar": "Mută în jos",
+  "Cerrar": "Închide",
+  "Renombrar": "Redenumește",
+  "Desbloquear": "Deblochează",
+  "Mostrar": "Arată",
+  "Alinear": "Aliniază",
+  "Arriba": "Sus",
+  "Abajo": "Jos",
+  "Respecto a la diapositiva": "Aliniază la diapozitiv",
+  "Separación": "Spațiere",
+  "Selecciona más objetos": "Selectează mai multe obiecte",
+  "Recortar": "Decupează",
+  "Selecciona una imagen desbloqueada": "Selectează o imagine deblocată",
+  "Arrastra el marco o sus bordes": "Trage cadrul sau marginile acestuia",
+  "Restablecer": "Resetează"
 }

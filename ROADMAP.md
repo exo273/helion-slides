@@ -2,7 +2,7 @@
 
 Punto de partida — [0.2.0](https://github.com/exo273/meridian-slides/commit/7d6abd47f1d845d29ac4422abc0c2aa0339aec16). Las versiones siguientes son propuestas. Cada casilla representa un resultado que se puede probar.
 
-La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, miniaturas, temas, diseños, notas, tablas, gráficos de una serie, herramientas de presentación y exportación. Las diez pruebas automatizadas de 0.3.0 pasan. La compatibilidad con PowerPoint de escritorio sigue pendiente de verificación.
+La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, miniaturas, temas, diseños, notas, tablas, gráficos de una serie, herramientas de presentación y exportación. Las catorce pruebas automatizadas de 0.4.0 pasan. La compatibilidad con PowerPoint de escritorio sigue pendiente de verificación.
 
 ## 0.2.1 · Correcciones incluidas en 0.3.0
 
@@ -22,10 +22,10 @@ La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, 
 
 ## 0.4 · Manipular objetos con precisión
 
-- [ ] Ocho tiradores de tamaño, control de rotación y ajuste proporcional para fotografías. Respetar la rotación al seleccionar.
-- [ ] Panel de capas a la derecha con nombre, visibilidad, bloqueo y reordenación. Añadir subir o bajar una posición.
-- [ ] Alinear a cada borde, al centro o a la selección. Mostrar distancias al distribuir objetos.
-- [ ] Pegar capturas e imágenes desde el sistema, arrastrar archivos desde Archivos y recortar con un marco desplazable.
+- [x] Ocho tiradores de tamaño, control de rotación y ajuste proporcional para fotografías. Respetar la rotación al seleccionar.
+- [x] Panel de capas a la derecha con nombre, visibilidad, bloqueo y reordenación. Añadir subir o bajar una posición.
+- [x] Alinear a cada borde, al centro o a la selección. Mostrar distancias al distribuir objetos.
+- [x] Pegar capturas e imágenes desde el sistema, arrastrar archivos desde Archivos y recortar con un marco desplazable.
 
 **Prueba de salida.** Construir una cuadrícula de imágenes, recortar una sin deformarla y mover un grupo sin perder los conectores.
 

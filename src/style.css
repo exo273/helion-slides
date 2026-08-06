@@ -23,3 +23,8 @@
 textview.inline,textview.inline text {background:transparent;padding:0; margin:0;}
 textview.inline text selection {background:alpha(#4995ef,.38);}
 textview.inline text {caret-color:@accent_color;}
+.layer-panel { padding:12px; background:alpha(currentColor,.025); border-left:1px solid alpha(currentColor,.1); }
+.layer { border-radius:9px; padding:3px; }
+.layer button { min-width:26px; min-height:28px; padding:3px 5px; }
+.layer.chosen { background:alpha(@accent_color,.15); }
+.layer:hover { background:alpha(currentColor,.08); }
