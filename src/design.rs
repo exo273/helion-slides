@@ -184,4 +184,122 @@ impl Deck {
             self.slides[i].local = Some(self.brand())
         }
     }
+    pub fn relayout(&mut self, i: usize, n: usize, reset: bool) {
+        let base = self.local_style(i);
+        let style = base.as_ref().unwrap_or(self);
+        let target = style.layout(n);
+        let cover = style.layout(0);
+        let s = &mut self.slides[i];
+        // Only discard untouched, generated cover ornaments with no connector endpoints.
+        if s.layout_id == Some(0) && n != 0 {
+            let mut keep: Vec<_> = (0..s.objects.len()).collect();
+            for decoration in cover.objects.iter().skip(2) {
+                if let Some(j) = s.objects.iter().position(|o| o == decoration)
+                    && !s
+                        .objects
+                        .iter()
+                        .any(|o| o.connector.is_some_and(|(a, b)| a == j || b == j))
+                {
+                    keep.retain(|&k| k != j)
+                }
+            }
+            s.remap(&keep)
+        }
+        // First reserve exact matches, then match legacy or free objects by kind.
+        let mut taken = vec![false; s.objects.len()];
+        let mut matches = vec![None; target.objects.len()];
+        for exact in [true, false] {
+            for (j, t) in target.objects.iter().enumerate() {
+                if t.slot.is_empty() || matches[j].is_some() {
+                    continue;
+                }
+                if let Some(k) = s
+                    .objects
+                    .iter()
+                    .enumerate()
+                    .filter(|&(k, o)| {
+                        !taken[k]
+                            && (o.kind == t.kind || (t.kind == "placeholder" && o.kind == "image"))
+                            && (if exact {
+                                o.slot == t.slot
+                            } else {
+                                !reset
+                                    && !o.locked
+                                    && !o.hidden
+                                    && o.group == 0
+                                    && !cover.objects.iter().skip(2).any(|v| v == o)
+                            })
+                    })
+                    .max_by_key(|(k, o)| {
+                        (
+                            if t.slot == "title" { o.size as i32 } else { 0 },
+                            std::cmp::Reverse(*k),
+                        )
+                    })
+                    .map(|(k, _)| k)
+                {
+                    taken[k] = true;
+                    matches[j] = Some(k);
+                }
+            }
+        }
+        for o in &mut s.objects {
+            o.slot.clear()
+        }
+        for (t, m) in target.objects.into_iter().zip(matches) {
+            if t.slot.is_empty() {
+                if s.layout_id != Some(0) && !s.objects.contains(&t) {
+                    s.objects.push(t)
+                }
+                continue;
+            }
+            if let Some(j) = m {
+                let o = &mut s.objects[j];
+                o.slot = t.slot.clone();
+                if !o.locked {
+                    inherit(o, &t, &t, true);
+                    if reset {
+                        o.font.clear();
+                        o.angle = 0.
+                    }
+                }
+            } else {
+                s.objects.push(t)
+            }
+        }
+        s.layout_id = Some(n)
+    }
+}
+fn update_slots(s: &mut Slide, before: &Slide, after: &Slide) {
+    for o in &mut s.objects {
+        if o.locked || o.slot.is_empty() {
+            continue;
+        }
+        if let Some(j) = before.objects.iter().position(|b| b.slot == o.slot) {
+            inherit(o, &before.objects[j], &after.objects[j], false)
+        }
+    }
+}
+fn inherit(o: &mut Obj, old: &Obj, next: &Obj, force: bool) {
+    for (v, a, b) in [
+        (&mut o.x, old.x, next.x),
+        (&mut o.y, old.y, next.y),
+        (&mut o.w, old.w, next.w),
+        (&mut o.h, old.h, next.h),
+        (&mut o.size, old.size, next.size),
+    ] {
+        if force || (*v - a).abs() < 1e-5 {
+            *v = b
+        }
+    }
+}
+
+fn markers(d: &Deck, n: usize) -> Vec<Obj> {
+    let mut items = d.layout(n).objects;
+    items.retain(|o| !o.slot.is_empty());
+    for o in &mut items {
+        o.slot = format!("{n}:{}", o.slot)
+    }
+    items.extend(d.decorations(0, true));
+    items
 }
