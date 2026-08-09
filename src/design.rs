@@ -580,3 +580,135 @@ pub fn master(u: &Rc<Ui>) {
         u.change(|d, _| d.apply_master(&draft.borrow()))
     })
 }
+fn store(d: &mut Deck, o: &Obj) {
+    d.frames.insert(
+        o.slot.clone(),
+        [
+            o.x / d.w,
+            o.y / d.h,
+            o.w / d.w,
+            o.h / d.h,
+            o.size / d.w.min(d.h),
+        ],
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn twenty_slides_and_independent_cover() {
+        let mut d = Deck::default();
+        d.slides[0].bg = "#112233".into();
+        d.slides[0].objects[0].text = "Portada única".into();
+        d.toggle_local(0);
+        let cover = d.slides[0].clone();
+        for _ in 0..20 {
+            d.slides.push(d.layout(1))
+        }
+        d.slides[1].objects[0].x = 111.;
+        d.slides[1].objects[1].font = "Monospace".into();
+        let mut next = d.clone();
+        next.font = "Serif".into();
+        next.logo=Rc::new(glib::base64_encode(br##"<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12"><circle cx="6" cy="6" r="6" fill="#def"/></svg>"##).to_string());
+        next.footer = "Prueba".into();
+        next.numbers = true;
+        next.frames
+            .insert("1:title".into(), [0.125, 0.1, 0.75, 0.15, 0.1]);
+        next.frames
+            .insert("logo".into(), [0.875, 0.05, 0.1, 0.1, 0.04]);
+        d.apply_master(&next);
+        assert_eq!(d.slides[0], cover);
+        let old = d.local_style(0).unwrap();
+        assert_eq!(old.font, "Sans");
+        assert!(old.decorations(0, false).is_empty());
+        for i in 1..=20 {
+            let style = d.local_style(i);
+            let style = style.as_ref().unwrap_or(&d);
+            let decor = style.decorations(i, false);
+            assert_eq!(decor[2].data, next.logo);
+            assert_eq!(decor[2].x, 1120.);
+            assert_eq!(decor[1].text, (i + 1).to_string());
+            assert_eq!(style.font, "Serif");
+            let o = &d.slides[i].objects[0];
+            assert_eq!(o.size, 72.);
+            assert_eq!(o.x, if i == 1 { 111. } else { 160. });
+        }
+        assert_eq!(d.slides[1].objects[1].font, "Monospace");
+        let p = std::env::temp_dir().join(format!("{}.mslide", glib::uuid_string_random()));
+        fs::write(&p, files::native(&d).unwrap()).unwrap();
+        let saved = office::read(&p).unwrap();
+        fs::remove_file(&p).unwrap();
+        assert_eq!(saved, d);
+        let p = p.with_extension("pptx");
+        office::write(&d, &p, false).unwrap();
+        let round = office::read(&p).unwrap();
+        fs::remove_file(&p).unwrap();
+        assert_eq!(round.slides.len(), 21);
+        assert_eq!(round.slides[0].objects[0].font, "Sans");
+        assert_eq!(round.slides[1].objects[0].font, "Serif");
+        assert!(round.slides[20].objects.iter().any(|o| o.kind == "image"));
+        assert!(round.slides[0].objects.iter().all(|o| o.kind != "image"))
+    }
+    #[test]
+    fn layouts_preserve_content_and_connections() {
+        let mut d = Deck::default();
+        let s = &mut d.slides[0];
+        s.objects[0].text = "Prueba".into();
+        s.notes = "Notas".into();
+        s.objects.push(Obj {
+            connector: Some((0, 1)),
+            ..Obj::default()
+        });
+        s.objects.push(Obj {
+            data: Rc::new("foto".into()),
+            ..Obj::new("image", 50., 50., 200., 200.)
+        });
+        d.relayout(0, 7, false);
+        assert_eq!(d.slides[0].objects.len(), 4);
+        d.slides[0].objects[0].x = 4.;
+        d.relayout(0, 7, true);
+        let s = &d.slides[0];
+        assert_eq!(s.objects[0].x, 74.);
+        assert_eq!(s.objects[0].text, "Prueba");
+        assert_eq!(s.objects[2].connector, Some((0, 1)));
+        assert_eq!(s.objects[3].slot, "image");
+        assert_eq!(s.objects[3].data.as_str(), "foto");
+        assert_eq!(s.notes, "Notas");
+        d.relayout(0, 5, false);
+        assert_eq!(d.slides[0].objects.len(), 4);
+    }
+    #[test]
+    fn legacy_slots_require_matching_geometry() {
+        let mut d = Deck::default();
+        d.slides.push(d.layout(1));
+        d.slides.push(d.layout(2));
+        for s in &mut d.slides {
+            s.layout_id = None;
+            for o in &mut s.objects {
+                o.slot.clear()
+            }
+        }
+        d.slides[1].objects[0].text = "Personal".into();
+        d.slides[2].objects[1].x += 60.;
+        d.recognize_layouts();
+        assert_eq!(d.slides[0].layout_id, Some(0));
+        assert_eq!(d.slides[1].objects[0].slot, "title");
+        assert_eq!(d.slides[1].objects[0].text, "Personal");
+        assert!(d.slides[2].layout_id.is_none())
+    }
+    #[test]
+    fn relink_and_resize() {
+        let mut d = Deck::default();
+        d.toggle_local(0);
+        d.slides[0].objects[0].y = 210.;
+        d.frames
+            .insert("0:title".into(), [0.2, 0.2, 0.5, 0.25, 0.1]);
+        d.size(640., 360.);
+        d.toggle_local(0);
+        let t = &d.slides[0].objects[0];
+        assert_eq!(t.x, 128.);
+        assert_eq!(t.y, 105.);
+        assert_eq!(t.size, 36.);
+    }
+}
