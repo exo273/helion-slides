@@ -151,6 +151,8 @@ fn style(u: &Ui) {
         b.apply_tag(&tag, &b.iter_at_offset(a), &b.iter_at_offset(end));
         e.tags.borrow_mut().push(tag)
     };
+    let scoped = d.local_style(u.index.get());
+    let d = scoped.as_ref().unwrap_or(&d);
     let family = if o.font.is_empty() { &d.font } else { &o.font };
     let size = (render::fitted_size(&d, o) * z).max(1.);
     e.view.set_left_margin((4. * z) as i32);
@@ -234,6 +236,8 @@ pub fn sync(u: &Ui) {
             .and_then(|j| d.slides[u.index.get()].objects.get(*j))
     });
     let b = e.view.buffer();
+    let scoped = d.local_style(u.index.get());
+    let d = scoped.as_ref().unwrap_or(&d);
     let (a, end) = selection(&b);
     for (key, btn) in e.buttons.borrow().iter() {
         let on = current.is_some_and(|o| {
@@ -284,7 +288,7 @@ pub fn sync(u: &Ui) {
                 btn.set_label(tr(key))
             }
         }
-        if on {
+        if on || (*key == "Independiente" && scoped.is_some()) {
             btn.add_css_class("chosen")
         } else {
             btn.remove_css_class("chosen")
