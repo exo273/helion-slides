@@ -226,39 +226,13 @@ pub fn save_template(u: &Rc<Ui>) {
         }
     })
 }
-pub fn templates(u: &Rc<Ui>) {
-    ask(u, |u| {
-        let list: Vec<_> = fs::read_dir(data().join("templates"))
-            .into_iter()
-            .flatten()
-            .flatten()
-            .map(|e| e.path())
-            .collect();
-        if list.is_empty() {
-            u.error(tr("Sin resultados"));
-            return;
-        }
-        let names: Vec<_> = list
-            .iter()
-            .map(|p| {
-                p.file_stem()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .to_string()
-            })
-            .collect();
-        tools::choice(
-            u,
-            "Plantilla",
-            &names.iter().map(String::as_str).collect::<Vec<_>>(),
-            move |u, i| match office::read(&list[i]) {
-                Ok(d) => load(u, d, None, true),
-                Err(e) => u.error(&e),
-            },
-        )
-    })
+pub fn use_template(u: &Rc<Ui>, d: Deck) {
+    ask(u, move |u| load(u, d, None, true))
 }
 pub fn media(u: &Rc<Ui>, key: &str) {
+    picture(u, key, None)
+}
+pub fn picture(u: &Rc<Ui>, key: &str, slot: Option<usize>) {
     let key = key.to_owned();
     let u = u.clone();
     glib::spawn_future_local(async move {
@@ -282,6 +256,17 @@ pub fn media(u: &Rc<Ui>, key: &str) {
                 u.error(tr("Imagen no válida"));
                 return;
             };
+            if let Some(j) = slot {
+                u.change(|d, i| {
+                    let o = &mut d.slides[i].objects[j];
+                    o.kind = "image".into();
+                    o.text.clear();
+                    o.fill.clear();
+                    o.data = data;
+                    o.framed = true
+                });
+                return;
+            }
             if key == "Logo" {
                 u.change(|d, _| d.logo = data);
                 return;
