@@ -49,6 +49,9 @@ impl Obj {
             .map(|p| p.1)
     }
     pub fn outline(&self, c: &cairo::Context, z: f64, single: bool) {
+        self.draw_handles(c, z, single, true)
+    }
+    pub fn draw_handles(&self, c: &cairo::Context, z: f64, single: bool, rotation: bool) {
         if self.hidden || self.connector.is_some() {
             return;
         }
@@ -63,9 +66,11 @@ impl Obj {
         c.stroke().unwrap();
         if single && !self.locked {
             let top = -self.h / 2.;
-            c.move_to(0., top);
-            c.line_to(0., top - 24. / z);
-            c.stroke().unwrap();
+            if rotation {
+                c.move_to(0., top);
+                c.line_to(0., top - 24. / z);
+                c.stroke().unwrap();
+            }
             for (i, j) in HANDLES {
                 let x = i as f64 * self.w / 2.;
                 let y = j as f64 * self.h / 2.;
@@ -75,11 +80,13 @@ impl Obj {
                 render::color(c, ink);
                 c.stroke().unwrap()
             }
-            c.arc(0., top - 24. / z, 5.5 / z, 0., TAU);
-            render::color(c, "#ffffff");
-            c.fill_preserve().unwrap();
-            render::color(c, ink);
-            c.stroke().unwrap();
+            if rotation {
+                c.arc(0., top - 24. / z, 5.5 / z, 0., TAU);
+                render::color(c, "#ffffff");
+                c.fill_preserve().unwrap();
+                render::color(c, ink);
+                c.stroke().unwrap();
+            }
         }
         c.restore().unwrap()
     }
