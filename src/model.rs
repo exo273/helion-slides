@@ -10,7 +10,7 @@ pub const THEMES: [(&str, [&str; 4]); 8] = [
     ("Arcilla", ["#f5e7db", "#432f29", "#a64332", "#d78d5b"]),
     ("Lavanda", ["#faf8ff", "#341c52", "#7852d6", "#e8a4d1"]),
 ];
-pub const LAYOUTS: [&str; 7] = [
+pub const LAYOUTS: [&str; 8] = [
     "Portada",
     "Título y contenido",
     "Dos columnas",
@@ -18,10 +18,12 @@ pub const LAYOUTS: [&str; 7] = [
     "Solo título",
     "En blanco",
     "Cita",
+    "Texto e imagen",
 ];
 #[derive(Clone, Serialize, Deserialize, PartialEq, Debug)]
 #[serde(default)]
 pub struct Obj {
+    pub slot: String,
     pub kind: String,
     pub name: String,
     pub hidden: bool,
@@ -70,6 +72,7 @@ pub struct Obj {
 impl Default for Obj {
     fn default() -> Self {
         Self {
+            slot: String::new(),
             kind: "text".into(),
             name: String::new(),
             hidden: false,
@@ -159,6 +162,8 @@ impl Obj {
 #[derive(Clone, Serialize, Deserialize, PartialEq, Debug, Default)]
 #[serde(default)]
 pub struct Slide {
+    pub layout_id: Option<usize>,
+    pub local: Option<design::Brand>,
     pub objects: Vec<Obj>,
     pub notes: String,
     pub comment: String,
@@ -237,7 +242,33 @@ impl Slide {
                 }
             }
         }
+        if layout == 7 {
+            objects.push(Obj::text(
+                tr("Escribe aquí"),
+                78.,
+                200.,
+                495.,
+                400.,
+                32.,
+                false,
+            ));
+            objects.push(Obj {
+                fill: "gold".into(),
+                text: tr("Imagen").into(),
+                ..Obj::new("placeholder", 610., 196., 590., 416.)
+            });
+        }
+        let roles: &[&str] = match layout {
+            3 => &["title", "head", "body", "head2", "body2"],
+            2 => &["title", "body", "body2"],
+            7 => &["title", "body", "image"],
+            _ => &["title", "body"],
+        };
+        for (o, k) in objects.iter_mut().zip(roles) {
+            o.slot = k.to_string()
+        }
         Self {
+            layout_id: Some(layout),
             objects,
             duration: 0.45,
             ..Default::default()
@@ -259,6 +290,7 @@ impl Slide {
 #[derive(Clone, Serialize, Deserialize, PartialEq, Debug)]
 #[serde(default)]
 pub struct Deck {
+    pub frames: design::Frames,
     pub slides: Vec<Slide>,
     pub w: f64,
     pub h: f64,
@@ -271,6 +303,7 @@ pub struct Deck {
 impl Default for Deck {
     fn default() -> Self {
         Self {
+            frames: Default::default(),
             slides: vec![Slide::layout(0)],
             w: 1280.,
             h: 720.,
@@ -314,14 +347,21 @@ impl Deck {
             ..Deck::default()
         };
         tmp.size(self.w, self.h);
-        tmp.slides.remove(0)
+        let mut s = tmp.slides.remove(0);
+        for o in &mut s.objects {
+            self.place(&format!("{n}:{}", o.slot), o)
+        }
+        s
     }
     pub fn validate(self) -> Result<Self, String> {
-        if self.slides.is_empty()
+        if !design::valid(&self.frames)
+            || self.slides.is_empty()
             || self.slides.len() > 3000
             || ![self.w, self.h].iter().all(|v| (10.0..=8192.).contains(v))
             || self.slides.iter().any(|s| {
-                s.duration > 60.
+                s.local.as_ref().is_some_and(|b| !design::valid(&b.frames))
+                    || s.layout_id.is_some_and(|n| n >= LAYOUTS.len())
+                    || s.duration > 60.
                     || s.objects.iter().any(|o| {
                         o.w <= 0.
                             || o.h <= 0.
