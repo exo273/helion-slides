@@ -482,7 +482,12 @@ pub fn draw(c: &C, d: &Deck, o: &Obj, index: usize) {
     c.restore().unwrap()
 }
 pub fn scene(c: &C, d: &Deck, i: usize, stage: Option<(usize, f64)>) {
+    numbered_scene(c, d, i, i, stage)
+}
+pub fn numbered_scene(c: &C, d: &Deck, i: usize, number: usize, stage: Option<(usize, f64)>) {
     let s = &d.slides[i];
+    let scoped = d.local_style(i);
+    let d = scoped.as_ref().unwrap_or(d);
     c.save().unwrap();
     c.rectangle(0., 0., d.w, d.h);
     c.clip();
@@ -525,46 +530,14 @@ pub fn scene(c: &C, d: &Deck, i: usize, stage: Option<(usize, f64)>) {
                     }
                     _ => {}
                 }
-                draw(c, d, &tmp, i);
+                draw(c, d, &tmp, number);
                 continue;
             }
         }
-        draw(c, d, o, i)
+        draw(c, d, o, number)
     }
-    if !d.footer.is_empty() {
-        draw(
-            c,
-            d,
-            &Obj::text(&d.footer, 50., d.h - 45., d.w - 175., 34., 16., false),
-            i,
-        )
-    }
-    if d.numbers {
-        draw(
-            c,
-            d,
-            &Obj::text(
-                &(i + 1).to_string(),
-                d.w - 72.,
-                d.h - 45.,
-                60.,
-                32.,
-                17.,
-                true,
-            ),
-            i,
-        )
-    }
-    if !d.logo.is_empty() {
-        draw(
-            c,
-            d,
-            &Obj {
-                data: d.logo.clone(),
-                ..Obj::new("image", d.w - 128., 22., 94., 64.)
-            },
-            i,
-        )
+    for o in d.decorations(number, false) {
+        draw(c, d, &o, number)
     }
     c.restore().unwrap()
 }
