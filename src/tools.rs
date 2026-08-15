@@ -195,6 +195,7 @@ pub fn edit(u: &Rc<Ui>) {
         "text" => editor::start(u, Some(j), None, None),
         "table" | "column" | "bar" | "plot" | "pie" => data_editor(u, j, o),
         "Mermaid" | "TeX" | "Pizarrón" => studio::launch(u, &o.kind, &o.text, Some(j)),
+        "placeholder" => files::picture(u, "Imagen", Some(j)),
         "image" => pictures::crop(u),
         "media" => show::media(u, &o.text),
         _ => string_editor(u, "Editar texto", &o.text, move |u, s| {
@@ -394,8 +395,8 @@ pub fn command(u: &Rc<Ui>, key: &'static str) {
         "Guardar como" => files::save(u, true),
         "Exportar" => files::export(u),
         "Plantilla" => files::save_template(u),
-        "Abrir plantilla" => files::templates(u),
-        "Nueva diapositiva" => choice(u, key, &LAYOUTS, |u, n| u.add(Some(n))),
+        "Abrir plantilla" => gallery::open(u, "Abrir plantilla"),
+        "Nueva diapositiva" => gallery::open(u, "Nueva diapositiva"),
         "Duplicar diapositiva" => u.add(None),
         "Sección" => {
             let s = u.deck.borrow().slides[u.index.get()].section.clone();
@@ -651,28 +652,23 @@ pub fn command(u: &Rc<Ui>, key: &'static str) {
                 edit(u)
             },
         ),
-        "Temas" => {
-            let (w, col) = dialog(u, key);
-            for (n, (name, p)) in THEMES.iter().enumerate() {
-                let weak = w.downgrade();
-                let b = btn(u, "", move |u| {
-                    u.change(|d, _| {
-                        d.palette = THEMES[n].1.map(str::to_owned);
-                        for s in &mut d.slides {
-                            s.bg.clear()
-                        }
-                    });
-                    if let Some(w) = weak.upgrade() {
-                        w.close()
-                    }
-                });
-                let l = Label::new(None);
-                l.set_markup(&format!("<span foreground='{}'>●</span> <span foreground='{}'>●</span> <span foreground='{}'>●</span>    {}",p[1],p[2],p[3],name));
-                b.set_child(Some(&l));
-                col.append(&b)
+        "Temas" => gallery::open(u, "Temas"),
+        "Patrón" => design::master(u),
+        "Cambiar diseño" => gallery::open(u, "Cambiar diseño"),
+        "Restablecer diseño" => {
+            if u.deck.borrow().slides[u.index.get()].layout_id.is_none() {
+                gallery::open(u, "Cambiar diseño");
+                return;
             }
-            w.present()
+            u.sel.take();
+            u.change(|d, i| {
+                if let Some(n) = d.slides[i].layout_id {
+                    d.relayout(i, n, true)
+                }
+            })
         }
+        "Independiente" => u.change(Deck::toggle_local),
+        "Clasificador" => sorter::open(u),
         "16∶9" | "16∶10" | "4∶3" => u.change(|d, _| {
             d.size(
                 1280.,
@@ -903,7 +899,13 @@ const TABS: &[(&str, &[&str])] = &[
     (
         "Diseño",
         &[
+            "Patrón",
+            "Cambiar diseño",
+            "Restablecer diseño",
+            "Independiente",
+            "|",
             "Temas",
+            "Abrir plantilla",
             "Paleta",
             "Acento",
             "Fondo",
@@ -962,6 +964,7 @@ const TABS: &[(&str, &[&str])] = &[
     (
         "Revisar y vista",
         &[
+            "Clasificador",
             "Comentario",
             "Reglas",
             "Cuadrícula",
@@ -1123,6 +1126,7 @@ fn append_copy(objects: &mut Vec<Obj>, items: &[Obj]) {
     let mut groups = std::collections::HashMap::new();
     let mut next = 1;
     for mut o in items.iter().cloned() {
+        o.slot.clear();
         o.x += 20.;
         o.y += 20.;
         if o.group != 0 {
