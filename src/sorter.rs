@@ -135,3 +135,105 @@ impl Sorter {
         self.update()
     }
 }
+pub fn open(u: &Rc<Ui>) {
+    editor::finish(u, false);
+    let (w, col) = tools::dialog(u, "Clasificador");
+    w.set_default_size(942, 610);
+    let grid = gtk::Grid::builder()
+        .column_spacing(8)
+        .row_spacing(8)
+        .halign(gtk::Align::Center)
+        .build();
+    let s = Rc::new(Sorter {
+        deck: RefCell::new(Rc::new(u.deck.borrow().clone())),
+        ids: Default::default(),
+        grid,
+        position: gtk::SpinButton::with_range(1., 3000., 1.),
+        count: label("", "heading"),
+    });
+    let bar = Row::new(Horizontal, 6);
+    bar.append(&s.count);
+    for (name, all) in [("Seleccionar todo", true), ("Limpiar", false)] {
+        let s = s.clone();
+        bar.append(&btn(u, name, move |_| {
+            s.ids.replace(if all {
+                (0..s.deck.borrow().slides.len()).collect()
+            } else {
+                BTreeSet::new()
+            });
+            s.rebuild()
+        }))
+    }
+    let spacer = Row::new(Horizontal, 0);
+    spacer.set_hexpand(true);
+    bar.append(&spacer);
+    bar.append(&label(tr("Posición"), "dim-label"));
+    bar.append(&s.position);
+    for (name, copy) in [("Mover", false), ("Duplicar", true)] {
+        let s = s.clone();
+        bar.append(&btn(u, name, move |u| {
+            let ids = s.ids.borrow();
+            let Some(last) = ids.last() else { return };
+            if copy && s.deck.borrow().slides.len() + ids.len() > 3000 {
+                u.error(tr("Máximo 3000 diapositivas"));
+                return;
+            }
+            let dest = if copy {
+                last + 1
+            } else {
+                s.position.value_as_int() as usize - 1
+            };
+            let selected = arrange(
+                &mut Rc::make_mut(&mut s.deck.borrow_mut()).slides,
+                &ids,
+                dest,
+                copy,
+            );
+            drop(ids);
+            s.ids.replace(selected);
+            s.rebuild()
+        }))
+    }
+    col.append(&bar);
+    col.append(&scroll(&s.grid));
+    s.rebuild();
+    tools::apply(u, &w, &col, move |u| {
+        let first = s.ids.borrow().first().copied();
+        u.sel.take();
+        u.collapsed.take();
+        u.change(|d, _| {
+            d.slides = s.deck.borrow().slides.clone();
+            if let Some(i) = first {
+                u.index.set(i)
+            }
+        })
+    })
+}
+
+#[test]
+fn sections_move_and_duplicate() {
+    let mut s: Vec<_> = (0..6)
+        .map(|i| Slide {
+            notes: i.to_string(),
+            section: match i {
+                0 => "A",
+                3 => "B",
+                _ => "",
+            }
+            .into(),
+            ..Default::default()
+        })
+        .collect();
+    let selected = arrange(&mut s, &BTreeSet::from([0, 1, 2]), 3, false);
+    assert_eq!(selected, BTreeSet::from([3, 4, 5]));
+    assert_eq!(s[0].section, "B");
+    assert_eq!(s[3].section, "A");
+    arrange(&mut s, &selected, 6, true);
+    assert_eq!(s[3..6], s[6..9]);
+    arrange(&mut s, &BTreeSet::from([0, 2]), 7, false);
+    assert_eq!(s[0].notes, "4");
+    assert_eq!(s[0].section, "B");
+    assert_eq!(s[7].notes, "3");
+    assert!(s[7].section.is_empty());
+    assert_eq!(s[8].notes, "5");
+}
