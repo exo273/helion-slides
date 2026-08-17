@@ -1,0 +1,193 @@
+use super::*;
+use serde::{Deserialize, Serialize};
+use std::time::Instant;
+const NAMES: [&str; 6] = [
+    "Sin efecto",
+    "Aparecer",
+    "Fundido",
+    "Entrar",
+    "Salir",
+    "Énfasis",
+];
+const STARTS: [&str; 3] = ["Al hacer clic", "Con la anterior", "Después de la anterior"];
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Effect {
+    pub kind: usize,
+    pub order: usize,
+    pub trigger: usize,
+    pub duration: f64,
+    pub delay: f64,
+}
+impl Effect {
+    pub fn valid(&self) -> bool {
+        (1..=5).contains(&self.kind)
+            && self.trigger <= 2
+            && (0.01..=60.).contains(&self.duration)
+            && (0.0..=60.).contains(&self.delay)
+    }
+}
+type Item = (usize, Effect);
+fn sequence(s: &Slide) -> Vec<Item> {
+    let mut rows = vec![];
+    for (i, o) in s.objects.iter().enumerate() {
+        if o.effects.is_empty() && o.effect > 0 {
+            rows.push((
+                i,
+                Effect {
+                    kind: o.effect,
+                    order: o.order,
+                    trigger: o.trigger,
+                    duration: s.duration.clamp(0.05, 60.),
+                    delay: 0.,
+                },
+            ))
+        } else {
+            rows.extend(o.effects.iter().cloned().map(|e| (i, e)))
+        }
+    }
+    rows.sort_by_key(|(_, e)| e.order);
+    // Pre-0.6 objects with equal order were triggered by the same click.
+    for j in (1..rows.len()).rev() {
+        if rows[j].1.order == rows[j - 1].1.order && rows[j].1.trigger == 0 {
+            rows[j].1.trigger = 1
+        }
+    }
+    rows
+}
+fn commit(s: &mut Slide, rows: &[Item]) {
+    for o in &mut s.objects {
+        o.effects.clear();
+        o.effect = 0
+    }
+    for (k, (i, e)) in rows.iter().enumerate() {
+        s.objects[*i].effects.push(Effect {
+            order: k + 1,
+            ..e.clone()
+        })
+    }
+}
+pub fn quick(u: &Rc<Ui>, key: &str) {
+    let ids = u.sel.borrow().clone();
+    if ids.is_empty() {
+        u.status.set_text(tr("Selecciona un objeto"));
+        return;
+    }
+    u.change(|d, i| {
+        let s = &mut d.slides[i];
+        let mut rows = sequence(s);
+        if let Some(kind) = NAMES.iter().position(|n| *n == key) {
+            if kind == 0 {
+                rows.retain(|(id, _)| !ids.contains(id))
+            } else {
+                for (k, &id) in ids.iter().enumerate() {
+                    rows.push((
+                        id,
+                        Effect {
+                            kind,
+                            order: 0,
+                            trigger: if k == 0 { s.objects[id].trigger } else { 1 },
+                            duration: 0.5,
+                            delay: 0.,
+                        },
+                    ));
+                    s.objects[id].trigger = 0;
+                }
+            }
+        } else if let Some(t) = STARTS.iter().position(|n| *n == key) {
+            for id in ids {
+                if let Some((_, e)) = rows.iter_mut().rev().find(|(j, _)| *j == id) {
+                    e.trigger = t
+                } else {
+                    s.objects[id].trigger = t
+                }
+            }
+        }
+        commit(s, &rows)
+    })
+}
+#[derive(Clone, Debug)]
+struct Cue {
+    id: usize,
+    kind: usize,
+    step: usize,
+    start: f64,
+    end: f64,
+}
+#[derive(Default)]
+pub struct Timeline {
+    cues: Vec<Cue>,
+    ends: Vec<f64>,
+    initial: Vec<Pose>,
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pose {
+    pub alpha: f64,
+    pub offset: f64,
+    pub zoom: f64,
+}
+impl Pose {
+    pub fn apply(self, o: &Obj, width: f64) -> std::borrow::Cow<'_, Obj> {
+        if self.alpha == 1. && self.offset == 0. && self.zoom == 1. {
+            return std::borrow::Cow::Borrowed(o);
+        }
+        let mut v = o.clone();
+        v.opacity *= self.alpha;
+        v.x += self.offset * width + (1. - self.zoom) * o.w / 2.;
+        v.y += (1. - self.zoom) * o.h / 2.;
+        v.w *= self.zoom;
+        v.h *= self.zoom;
+        std::borrow::Cow::Owned(v)
+    }
+}
+impl Timeline {
+    pub fn new(s: &Slide) -> Self {
+        Self::build(s, &sequence(s))
+    }
+    fn build(s: &Slide, rows: &[Item]) -> Self {
+        let mut t = Self {
+            cues: vec![],
+            ends: vec![0.],
+            initial: vec![
+                Pose {
+                    alpha: 1.,
+                    offset: 0.,
+                    zoom: 1.
+                };
+                s.objects.len()
+            ],
+        };
+        let mut seen = vec![false; s.objects.len()];
+        let (mut start, mut end) = (0., 0.);
+        for (id, e) in rows {
+            if !s.visible(&s.objects[*id]) {
+                continue;
+            }
+            if !seen[*id] {
+                if e.kind <= 3 {
+                    t.initial[*id].alpha = 0.
+                }
+                seen[*id] = true;
+            }
+            match e.trigger {
+                0 => {
+                    t.ends.push(0.);
+                    start = 0.
+                }
+                2 => start = end,
+                _ => {}
+            }
+            start += e.delay;
+            end = start + e.duration;
+            let step = t.ends.len() - 1;
+            t.ends[step] = t.ends[step].max(end);
+            t.cues.push(Cue {
+                id: *id,
+                kind: e.kind,
+                step,
+                start,
+                end,
+            })
+        }
+        t
+    }
+}
