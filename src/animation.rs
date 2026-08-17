@@ -190,4 +190,84 @@ impl Timeline {
         }
         t
     }
+    pub fn steps(&self) -> usize {
+        self.ends.len() - 1
+    }
+    pub fn duration(&self, step: usize) -> f64 {
+        self.ends[step]
+    }
+    pub fn frame(&self, step: usize, elapsed: f64) -> Vec<Pose> {
+        let mut state = self.initial.clone();
+        for c in &self.cues {
+            if c.step > step {
+                break;
+            }
+            if c.step == step && elapsed < c.start {
+                continue;
+            }
+            let f = if c.step < step {
+                1.
+            } else {
+                ((elapsed - c.start) / (c.end - c.start)).clamp(0., 1.)
+            };
+            let f = f * f * (3. - 2. * f);
+            let v = &mut state[c.id];
+            match c.kind {
+                1 => v.alpha = 1.,
+                2 => v.alpha = f,
+                3 => {
+                    v.alpha = 1.;
+                    v.offset = f - 1.
+                }
+                4 => v.alpha = 1. - f,
+                5 => v.zoom = 1. + (std::f64::consts::PI * f).sin() * 0.08,
+                _ => {}
+            }
+        }
+        state
+    }
+    fn preview(&self, mut elapsed: f64) -> Option<Vec<Pose>> {
+        for (step, dur) in self.ends.iter().enumerate() {
+            if elapsed < dur + 0.45 {
+                return Some(self.frame(step, elapsed));
+            }
+            elapsed -= dur + 0.45
+        }
+        None
+    }
+}
+
+struct Panel {
+    deck: Deck,
+    index: usize,
+    rows: RefCell<Vec<Item>>,
+    list: Row,
+    area: DrawingArea,
+    play: RefCell<Option<(Instant, Timeline)>>,
+    focus: Cell<usize>,
+    object: gtk::DropDown,
+    ids: Vec<usize>,
+}
+impl Panel {
+    fn stop(&self) {
+        self.play.take();
+        self.area.queue_draw()
+    }
+    fn preview(&self) {
+        self.play.replace(Some((
+            Instant::now(),
+            Timeline::build(&self.deck.slides[self.index], &self.rows.borrow()),
+        )));
+        self.area.queue_draw()
+    }
+    fn reorder(self: &Rc<Self>, from: usize, to: usize) {
+        let mut rows = self.rows.borrow_mut();
+        if from >= rows.len() || to >= rows.len() {
+            return;
+        }
+        let item = rows.remove(from);
+        rows.insert(to, item);
+        drop(rows);
+        self.rebuild()
+    }
 }
