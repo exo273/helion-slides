@@ -270,4 +270,165 @@ impl Panel {
         drop(rows);
         self.rebuild()
     }
+    fn rebuild(self: &Rc<Self>) {
+        self.stop();
+        while let Some(c) = self.list.first_child() {
+            self.list.remove(&c)
+        }
+        let rows = self.rows.borrow();
+        if rows.is_empty() {
+            self.list.append(&label(tr("Sin efecto"), "dim-label"))
+        }
+        let columns: Vec<_> = (0..9)
+            .map(|_| gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal))
+            .collect();
+        if !rows.is_empty() {
+            let head = Row::new(Horizontal, 6);
+            for (i, name) in [
+                "Orden",
+                "Objeto",
+                "Efecto",
+                "Inicio",
+                "Duración",
+                "Retraso",
+                "",
+                "",
+                "",
+            ]
+            .iter()
+            .enumerate()
+            {
+                let text = if i == 4 || i == 5 {
+                    format!("{} (s)", tr(name))
+                } else {
+                    tr(name).to_owned()
+                };
+                let l = label(&text, "dim-label");
+                l.set_hexpand(i == 1);
+                columns[i].add_widget(&l);
+                head.append(&l)
+            }
+            self.list.append(&head)
+        }
+        for (j, (id, e)) in rows.iter().enumerate() {
+            let row = Row::new(Horizontal, 6);
+            let handle = Button::with_label(&format!("⠿  {}", j + 1));
+            handle.set_cursor_from_name(Some("grab"));
+            handle.add_css_class("flat");
+            let drag = gtk::DragSource::builder()
+                .actions(gdk::DragAction::MOVE)
+                .build();
+            drag.connect_prepare(move |_, _, _| {
+                Some(gdk::ContentProvider::for_value(&(j as u32).to_value()))
+            });
+            handle.add_controller(drag);
+            let target = gtk::DropTarget::new(u32::static_type(), gdk::DragAction::MOVE);
+            let weak = Rc::downgrade(self);
+            target.connect_drop(move |_, v, _, _| {
+                if let (Some(p), Ok(from)) = (weak.upgrade(), v.get::<u32>()) {
+                    p.reorder(from as usize, j);
+                    true
+                } else {
+                    false
+                }
+            });
+            row.add_controller(target);
+            row.append(&handle);
+            let name = layers::title(&self.deck.slides[self.index].objects[*id], *id);
+            let title = label(&name, "heading");
+            title.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            title.set_max_width_chars(17);
+            title.set_hexpand(true);
+            title.set_tooltip_text(Some(&name));
+            row.append(&title);
+            let weak = Rc::downgrade(self);
+            let id = *id;
+            handle.connect_clicked(move |_| {
+                if let Some(p) = weak.upgrade() {
+                    if let Some(k) = p.ids.iter().position(|v| *v == id) {
+                        p.object.set_selected(k as u32)
+                    }
+                    p.stop()
+                }
+            });
+            for (kind, names, index) in [
+                (true, &NAMES[1..], e.kind - 1),
+                (false, &STARTS[..], e.trigger),
+            ] {
+                let items = names.iter().map(|v| tr(v)).collect::<Vec<_>>();
+                let menu = gtk::DropDown::from_strings(&items);
+                menu.set_selected(index as u32);
+                let weak = Rc::downgrade(self);
+                menu.connect_selected_notify(move |m| {
+                    if let Some(p) = weak.upgrade() {
+                        let n = m.selected() as usize;
+                        let mut rows = p.rows.borrow_mut();
+                        let e = &mut rows[j].1;
+                        if kind {
+                            e.kind = n + 1
+                        } else {
+                            e.trigger = n
+                        }
+                        if let Some(k) = p.ids.iter().position(|v| *v == id) {
+                            p.object.set_selected(k as u32)
+                        }
+                        p.stop()
+                    }
+                });
+                row.append(&menu)
+            }
+            for (dur, name, value) in [(true, "Duración", e.duration), (false, "Retraso", e.delay)]
+            {
+                let field = gtk::SpinButton::with_range(if dur { 0.01 } else { 0. }, 60., 0.05);
+                field.set_digits(2);
+                field.set_width_chars(4);
+                field.set_value(value);
+                field.set_tooltip_text(Some(tr(name)));
+                let weak = Rc::downgrade(self);
+                field.connect_value_changed(move |f| {
+                    if let Some(p) = weak.upgrade() {
+                        let mut rows = p.rows.borrow_mut();
+                        let e = &mut rows[j].1;
+                        if dur {
+                            e.duration = f.value()
+                        } else {
+                            e.delay = f.value()
+                        }
+                        p.stop()
+                    }
+                });
+                row.append(&field)
+            }
+            for (sym, tip, delta) in [
+                ("go-up-symbolic", "Subir", -1),
+                ("go-down-symbolic", "Bajar", 1),
+                ("user-trash-symbolic", "Eliminar", 0),
+            ] {
+                let b = Button::from_icon_name(sym);
+                b.add_css_class("flat");
+                b.set_tooltip_text(Some(tr(tip)));
+                b.set_sensitive(!(j == 0 && delta < 0 || j + 1 == rows.len() && delta > 0));
+                let weak = Rc::downgrade(self);
+                b.connect_clicked(move |_| {
+                    if let Some(p) = weak.upgrade() {
+                        if delta == 0 {
+                            p.rows.borrow_mut().remove(j);
+                            p.rebuild()
+                        } else {
+                            p.reorder(j, j.saturating_add_signed(delta))
+                        }
+                    }
+                });
+                row.append(&b)
+            }
+            let mut child = row.first_child();
+            for group in &columns {
+                if let Some(c) = child {
+                    group.add_widget(&c);
+                    child = c.next_sibling()
+                }
+            }
+            self.list.append(&row)
+        }
+    }
 }
