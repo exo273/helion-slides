@@ -432,3 +432,230 @@ impl Panel {
         }
     }
 }
+pub fn panel(u: &Rc<Ui>, auto: bool) {
+    let number = u.index.get();
+    let mut deck = u.deck.borrow().style_only();
+    deck.slides.push(u.deck.borrow().slides[number].clone());
+    let index = 0;
+    let slide = &deck.slides[index];
+    let names: Vec<_> = slide
+        .objects
+        .iter()
+        .enumerate()
+        .map(|(j, o)| layers::title(o, j))
+        .collect();
+    let ids: Vec<_> = slide
+        .objects
+        .iter()
+        .enumerate()
+        .filter_map(|(j, o)| slide.visible(o).then_some(j))
+        .collect();
+    if ids.is_empty() {
+        u.error(tr("Selecciona un objeto"));
+        return;
+    }
+    let current = u
+        .sel
+        .borrow()
+        .last()
+        .and_then(|j| ids.iter().position(|v| v == j))
+        .unwrap_or(0);
+    let (w, col) = tools::dialog(u, "Panel de animación");
+    w.set_default_size(1010, 690);
+    let p = Rc::new(Panel {
+        object: gtk::DropDown::from_strings(
+            &ids.iter().map(|&j| names[j].as_str()).collect::<Vec<_>>(),
+        ),
+        ids: ids.clone(),
+        rows: RefCell::new(sequence(slide)),
+        deck,
+        index,
+        list: Row::new(Vertical, 6),
+        area: DrawingArea::builder()
+            .height_request(230)
+            .vexpand(true)
+            .build(),
+        play: Default::default(),
+        focus: Cell::new(ids[current]),
+    });
+    let top = Row::new(Horizontal, 16);
+    col.append(&top);
+    p.area.set_hexpand(true);
+    top.append(&p.area);
+    let side = Row::new(Vertical, 8);
+    side.set_width_request(250);
+    top.append(&side);
+    let object = p.object.clone();
+    object.set_selected(current as u32);
+    let weak = Rc::downgrade(&p);
+    object.connect_selected_notify(move |m| {
+        if let Some(p) = weak.upgrade() {
+            p.focus.set(ids[m.selected() as usize]);
+            p.stop()
+        }
+    });
+    side.append(&object);
+    let kind = gtk::DropDown::from_strings(&NAMES.map(tr)[1..]);
+    kind.set_selected(1);
+    side.append(&kind);
+    let weak = Rc::downgrade(&p);
+    let add = btn(u, "Añadir efecto", move |_| {
+        if let Some(p) = weak.upgrade() {
+            p.rows.borrow_mut().push((
+                p.focus.get(),
+                Effect {
+                    kind: kind.selected() as usize + 1,
+                    trigger: 0,
+                    duration: 0.5,
+                    delay: 0.,
+                    order: 0,
+                },
+            ));
+            p.rebuild()
+        }
+    });
+    add.set_css_classes(&["raised"]);
+    side.append(&add);
+    let weak = Rc::downgrade(&p);
+    side.append(&btn(u, "Vista previa", move |_| {
+        if let Some(p) = weak.upgrade() {
+            p.preview()
+        }
+    }));
+    let weak = Rc::downgrade(&p);
+    side.append(&btn(u, "Detener", move |_| {
+        if let Some(p) = weak.upgrade() {
+            p.stop()
+        }
+    }));
+    let weak = Rc::downgrade(&p);
+    p.area.set_draw_func(move |_, c, w, h| {
+        if let Some(p) = weak.upgrade() {
+            let z = canvas::fit(c, &p.deck, w, h, 10.);
+            let frame = p
+                .play
+                .borrow()
+                .as_ref()
+                .and_then(|(t, line)| line.preview(t.elapsed().as_secs_f64()));
+            render::numbered_scene(c, &p.deck, index, number, frame.as_deref());
+            if frame.is_none() {
+                p.deck.slides[index].objects[p.focus.get()].outline(c, z, false)
+            }
+        }
+    });
+    let weak = Rc::downgrade(&p);
+    p.area.add_tick_callback(move |_, _| {
+        let Some(p) = weak.upgrade() else {
+            return glib::ControlFlow::Break;
+        };
+        let done = p.play.borrow().as_ref().map(|(t, line)| {
+            t.elapsed().as_secs_f64()
+                > line.ends.iter().sum::<f64>() + 0.45 * line.ends.len() as f64
+        });
+        if let Some(done) = done {
+            if done { p.stop() } else { p.area.queue_draw() }
+        }
+        glib::ControlFlow::Continue
+    });
+    let click = gtk::GestureClick::new();
+    let weak = Rc::downgrade(&p);
+    click.connect_pressed(move |_, _, x, y| {
+        let Some(p) = weak.upgrade() else { return };
+        let (l, t, z) = canvas::transform(&p.deck, p.area.width(), p.area.height(), 10.);
+        if let Some(k) = p
+            .ids
+            .iter()
+            .rposition(|&id| p.deck.slides[p.index].objects[id].hit((x - l) / z, (y - t) / z))
+        {
+            p.object.set_selected(k as u32);
+            p.stop()
+        }
+    });
+    p.area.add_controller(click);
+    col.append(&gtk::Separator::new(Horizontal));
+    let sc = scroll(&p.list);
+    sc.set_min_content_height(145);
+    sc.set_policy(gtk::PolicyType::Automatic, gtk::PolicyType::Automatic);
+    col.append(&sc);
+    p.rebuild();
+    if auto {
+        p.preview()
+    }
+    tools::apply(u, &w, &col, move |u| {
+        u.change(|d, i| commit(&mut d.slides[i], &p.rows.borrow()))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn cue(id: usize, kind: usize, trigger: usize, delay: f64, duration: f64) -> Item {
+        (
+            id,
+            Effect {
+                kind,
+                trigger,
+                delay,
+                duration,
+                order: 0,
+            },
+        )
+    }
+    #[test]
+    fn synchronized_and_reversible() {
+        let mut s = Slide::layout(2);
+        let rows = [
+            cue(0, 2, 0, 0., 1.),
+            cue(1, 3, 1, 0.25, 0.5),
+            cue(0, 4, 2, 0.5, 1.),
+            cue(0, 1, 0, 0., 0.1),
+        ];
+        commit(&mut s, &rows);
+        let t = Timeline::new(&s);
+        assert_eq!(t.steps(), 2);
+        assert_eq!(t.duration(1), 2.25);
+        let start = t.frame(0, 90.);
+        assert_eq!(start[0].alpha, 0.);
+        assert_eq!(start[1].alpha, 0.);
+        let half = t.frame(1, 0.5);
+        assert_eq!(half[0].alpha, 0.5);
+        assert_eq!(half[1].offset, -0.5);
+        assert_eq!(t.frame(1, 1.75)[0].alpha, 0.5);
+        assert_eq!(t.frame(2, 0.)[0].alpha, 1.);
+        assert_eq!(t.frame(1, 99.)[0].alpha, 0.);
+        s.duration = 5.;
+        assert_eq!(Timeline::new(&s).frame(1, 0.5), half);
+        s.remap(&[1, 0, 2]);
+        assert_eq!(Timeline::new(&s).frame(1, 0.5)[1], half[0]);
+    }
+    #[test]
+    fn automatic_entry_and_hidden_layers() {
+        let mut s = Slide::layout(1);
+        s.objects[1].hidden = true;
+        commit(&mut s, &[cue(0, 1, 1, 0.2, 0.4), cue(1, 2, 0, 0., 0.5)]);
+        let t = Timeline::new(&s);
+        assert_eq!(t.steps(), 0);
+        assert_eq!(t.frame(0, 0.1)[0].alpha, 0.);
+        assert_eq!(t.frame(0, 0.3)[0].alpha, 1.);
+    }
+    #[test]
+    fn legacy_and_native_roundtrip() {
+        let mut d = Deck::default();
+        let s = &mut d.slides[0];
+        s.objects[0].effect = 2;
+        s.objects[1].effect = 3;
+        assert_eq!(Timeline::new(s).steps(), 1);
+        let mut rows = sequence(s);
+        rows.push(cue(0, 4, 0, 0.3, 2.));
+        commit(s, &rows);
+        s.rehearsal = Some(20.5);
+        let path = std::env::temp_dir().join(format!("{}.mslide", glib::uuid_string_random()));
+        fs::write(&path, files::native(&d).unwrap()).unwrap();
+        let read = office::read(&path).unwrap();
+        fs::remove_file(path).unwrap();
+        assert_eq!(read, d);
+        assert_eq!(Timeline::new(&read.slides[0]).steps(), 2);
+        d.slides[0].objects[0].effects[0].duration = 0.;
+        assert!(d.validate().is_err())
+    }
+}
