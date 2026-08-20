@@ -481,10 +481,10 @@ pub fn draw(c: &C, d: &Deck, o: &Obj, index: usize) {
     }
     c.restore().unwrap()
 }
-pub fn scene(c: &C, d: &Deck, i: usize, stage: Option<(usize, f64)>) {
+pub fn scene(c: &C, d: &Deck, i: usize, stage: Option<&[animation::Pose]>) {
     numbered_scene(c, d, i, i, stage)
 }
-pub fn numbered_scene(c: &C, d: &Deck, i: usize, number: usize, stage: Option<(usize, f64)>) {
+pub fn numbered_scene(c: &C, d: &Deck, i: usize, number: usize, stage: Option<&[animation::Pose]>) {
     let s = &d.slides[i];
     let scoped = d.local_style(i);
     let d = scoped.as_ref().unwrap_or(d);
@@ -493,48 +493,37 @@ pub fn numbered_scene(c: &C, d: &Deck, i: usize, number: usize, stage: Option<(u
     c.clip();
     color(c, d.color(if s.bg.is_empty() { "paper" } else { &s.bg }));
     c.paint().unwrap();
-    for o in &s.objects {
-        if !s.visible(o) {
+    let at = |j: usize| {
+        let o = &s.objects[j];
+        stage.map_or_else(|| std::borrow::Cow::Borrowed(o), |v| v[j].apply(o, d.w))
+    };
+    for (j, original) in s.objects.iter().enumerate() {
+        if !s.visible(original) {
+            continue;
+        }
+        let o = at(j);
+        if o.opacity <= 0. {
             continue;
         }
         if let Some((a, b)) = o.connector {
-            if let (Some(p), Some(q)) = (s.objects.get(a), s.objects.get(b)) {
-                let (x, y) = p.center();
-                let (u, v) = q.center();
-                color(c, d.color(&o.ink));
-                c.set_line_width(o.stroke);
-                c.move_to(x, y);
-                c.line_to(u, v);
-                let _ = c.stroke();
-            }
-            continue;
-        }
-        if let Some((step, t)) = stage
-            && o.effect > 0
-        {
-            if (o.order > step && o.effect <= 3) || (o.order < step && o.effect == 4) {
+            let (p, q) = (at(a), at(b));
+            let alpha = o.opacity.min(p.opacity).min(q.opacity);
+            if alpha <= 0. {
                 continue;
             }
-            if o.order == step {
-                let mut tmp = o.clone();
-                match o.effect {
-                    2 => tmp.opacity *= t,
-                    3 => tmp.x -= (1. - t) * d.w,
-                    4 => tmp.opacity *= 1. - t,
-                    5 => {
-                        let delta = (PI * t).sin() * 0.06;
-                        tmp.x -= tmp.w * delta / 2.;
-                        tmp.y -= tmp.h * delta / 2.;
-                        tmp.w *= 1. + delta;
-                        tmp.h *= 1. + delta
-                    }
-                    _ => {}
-                }
-                draw(c, d, &tmp, number);
-                continue;
-            }
+            let (x, y) = p.center();
+            let (u, v) = q.center();
+            c.push_group();
+            color(c, d.color(&o.ink));
+            c.set_line_width(o.stroke);
+            c.move_to(x, y);
+            c.line_to(u, v);
+            let _ = c.stroke();
+            let _ = c.pop_group_to_source();
+            let _ = c.paint_with_alpha(alpha);
+        } else {
+            draw(c, d, &o, number)
         }
-        draw(c, d, o, number)
     }
     for o in d.decorations(number, false) {
         draw(c, d, &o, number)
