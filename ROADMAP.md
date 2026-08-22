@@ -2,7 +2,7 @@
 
 Punto de partida — [0.2.0](https://github.com/exo273/meridian-slides/commit/7d6abd47f1d845d29ac4422abc0c2aa0339aec16). Las versiones siguientes son propuestas. Cada casilla representa un resultado que se puede probar.
 
-La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, miniaturas, temas, diseños, notas, tablas, gráficos de una serie, herramientas de presentación y exportación. Las diecinueve pruebas automatizadas de 0.5.0 pasan. La compatibilidad con PowerPoint de escritorio sigue pendiente de verificación.
+La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, miniaturas, temas, diseños, notas, tablas, gráficos de una serie, herramientas de presentación y exportación. La 0.6.0 supera 23 pruebas ordinarias y una prueba gráfica con dos monitores virtuales de GNOME. La compatibilidad con PowerPoint de escritorio sigue pendiente de verificación.
 
 ## 0.2.1 · Correcciones incluidas en 0.3.0
 
@@ -40,12 +40,14 @@ La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, 
 
 ## 0.6 · Animaciones y presentación
 
-- [ ] Panel de animaciones con arrastre, varios efectos por objeto, duración y retraso independientes de la transición.
-- [ ] Sincronizar «Con la anterior» y «Después de la anterior». Previsualizar la secuencia y retroceder un paso.
-- [ ] Mostrar al orador la etapa de animación que ve el público. Elegir e intercambiar monitores y recuperar la vista al desconectar el proyector.
-- [ ] Ensayar tiempos, pausar el cronómetro y saltar mediante miniaturas sin proyectar las notas.
+- [x] Panel de animaciones con arrastre, varios efectos por objeto, duración y retraso independientes de la transición.
+- [x] Sincronizar «Con la anterior» y «Después de la anterior». Previsualizar la secuencia y retroceder un paso.
+- [x] Mostrar al orador la etapa de animación que ve el público. Elegir e intercambiar monitores y recuperar la vista al desconectar el proyector.
+- [x] Ensayar tiempos, pausar el cronómetro y saltar mediante miniaturas sin proyectar las notas.
 
-**Prueba de salida.** Ensayar con dos pantallas y un pasador USB. Verificar que las notas nunca aparezcan en la pantalla del público.
+**Verificación.** Se probaron dos salidas virtuales independientes en GNOME Wayland, el intercambio, el retroceso y la desconexión de una salida. La ventana del público contiene solo el lienzo. La prueba gráfica se ejecuta en una sesión dedicada con `cargo test dual_output -- --ignored`. [Secuencias](src/animation.rs) · [Presentación](src/show.rs)
+
+- [ ] Repetir la prueba con un proyector físico y un pasador USB. Av Pág y Re Pág se comprobaron mediante eventos de teclado.
 
 ## 0.7 · Tablas, gráficos y multimedia
 

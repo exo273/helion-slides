@@ -2,7 +2,7 @@
 
 [Plan de mejoras y pruebas por versión](ROADMAP.md)
 
-Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 0.5.0 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
+Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 0.6.0 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
 
 ![Editor con la presentación de bienvenida](assets/editor.png)
 
@@ -13,6 +13,22 @@ Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La v
 3. Prueba los temas en **Diseño**. El tema claro u oscuro de la interfaz es independiente de los colores de la presentación.
 4. Añade notas bajo el lienzo y pulsa **F5** para presentar.
 5. Guarda el original en **.mslide**. Usa **Archivo → Exportar** para compartir copias.
+
+## Animaciones y presentación en 0.6.0
+
+Abre **Archivo → Abrir plantilla → Ensayo** para practicar con [cuatro diapositivas animadas](assets/Ensayo.mslide). En la portada, pulsa Av Pág para revelar el título y el subtítulo. Vuelve a pulsar para dar énfasis al título y ocultar el subtítulo. Re Pág recupera el paso anterior.
+
+![Panel de animación con efectos por objeto y controles de tiempo](assets/animaciones.png)
+
+- **Animaciones → Panel de animación** permite seleccionar un objeto en el lienzo o en la lista, añadirle varios efectos y arrastrar el número de fila para reordenarlos. Las flechas también cambian el orden. La papelera elimina un efecto. En la cinta, **Sin efecto** quita todos los efectos de la selección.
+- **Al hacer clic** abre un paso. **Con la anterior** cuenta desde el inicio del efecto anterior y **Después de la anterior** desde su final. Si el primer efecto es automático, se inicia tras la transición. Cada fila tiene su propia duración y retraso en segundos. **Vista previa** simula los clics con una pausa breve. Pulsa **Aplicar** para confirmar los cambios.
+- Guarda la secuencia y los tiempos de ensayo en **.mslide**. Los objetos animados de versiones anteriores conservan su orden y toman la duración inicial de la diapositiva.
+
+![Ensayo con la etapa actual, próxima diapositiva, notas y miniaturas](assets/ensayo.png)
+
+- **Presentación → Pantallas** permite elegir la salida del público. La consola muestra la etapa actual, la siguiente diapositiva, las notas y las miniaturas para saltar a otra página. Con dos pantallas separadas, pulsa **S** para intercambiarlas. Las notas se ocultan durante el cambio y la consola se retira si cambia la conexión de los monitores.
+- **Presentación → Ensayar tiempos** inicia un ensayo desde la primera diapositiva visible. Con un solo monitor, el ensayo y la vista del presentador abren una consola local con notas. Para proyectar con una salida duplicada usa **F5** y evita compartir esa consola.
+- El reloj muestra el tiempo total, el de la diapositiva actual y la hora local. **T** pausa o reanuda el cronómetro. Si vuelves a una diapositiva, se suma el tiempo de cada visita. Al terminar, pulsa **Aplicar** y guarda el archivo. Los tiempos sirven de referencia en el siguiente ensayo y el avance sigue siendo manual.
 
 ## Patrón y plantillas en 0.5.0
 
@@ -57,7 +73,7 @@ Esta entrega incluye las correcciones previstas para 0.2.1. Al exportar PDF, fol
 - Formas, conectores, imágenes, recorte centrado o circular, capas, grupos, bloqueo, distribución, guías, reglas y cuadrícula.
 - Tablas con combinación horizontal y color de celda. Gráficos de columnas, barras, líneas y sectores con etiquetas y una serie de valores. Los sectores requieren valores no negativos.
 - Mermaid, MathJax y Excalidraw con fuente editable. El audio y vídeo se enlazan por ruta local y su reproducción depende de los códecs disponibles. Conserva los archivos vinculados al mover el proyecto.
-- Transiciones, efectos básicos por objeto y vista del presentador con notas, reloj y siguiente diapositiva. La fluidez depende del equipo.
+- Transiciones, secuencias de efectos por objeto y vista del presentador con notas, reloj y siguiente diapositiva. La fluidez depende del equipo.
 - Español por defecto e interfaz en inglés, francés, alemán, italiano, portugués, neerlandés, polaco, sueco, checo, rumano, griego, ucraniano y ruso. Reinicia tras cambiar el idioma. Algunas traducciones automáticas requieren revisión. El corrector usa diccionarios Hunspell UTF-8 instalados.
 
 ## Teclado
@@ -73,6 +89,8 @@ Esta entrega incluye las correcciones previstas para 0.2.1. Al exportar PDF, fol
 | Zoom | Ctrl y rueda |
 | Presentar desde el inicio o desde la actual | F5 o Mayús+F5 |
 | Avanzar o retroceder | Flechas, Av Pág y Re Pág |
+| Pausar o reanudar el cronómetro | T |
+| Intercambiar pantallas en la vista del presentador | S |
 | Saltar | Inicio, Fin o número y Enter |
 | Láser, lápiz, resaltador, cursor | L, P, H, A |
 | Borrar trazos | E |
@@ -83,7 +101,7 @@ Esta entrega incluye las correcciones previstas para 0.2.1. Al exportar PDF, fol
 
 El formato nativo es un ZIP con `presentation.json`. Guarda objetos, notas, imágenes y fuentes de bloques. Cada cinco segundos se comprueba si hay cambios para guardar una copia de recuperación en `~/.local/share/meridian-slides/recovery.mslide`. Tras un cierre inesperado, abre la aplicación y elige **Recuperar**. Guarda la copia con Ctrl+S. Las plantillas se almacenan en `templates` dentro del mismo directorio. Se respeta XDG_DATA_HOME.
 
-| Formato | Alcance en 0.5 |
+| Formato | Alcance en 0.6 |
 | --- | --- |
 | PPTX | Importación y exportación básica de texto, formas, imágenes, notas y tablas. Los gráficos de una serie con datos válidos se exportan como gráficos nativos con un libro XLSX incrustado. |
 | ODP | Intercambio básico con Impress. Tablas y gráficos se exportan como imágenes. |

@@ -253,5 +253,21 @@
   "Texto 2": "Text 2",
   "Subtítulo 2": "Untertitel 2",
   "Logo": "Logo",
-  "Original": "Original"
+  "Original": "Original",
+  "Panel de animación": "Animationsbereich",
+  "Vista previa": "Vorschau",
+  "Retraso": "Verzögerung",
+  "Añadir efecto": "Effekt hinzufügen",
+  "Detener": "Stopp",
+  "Ensayar tiempos": "Anzeigedauer testen",
+  "Pantallas": "Bildschirme",
+  "Paso": "Schritt",
+  "Pausar / reanudar": "Pause / Fortsetzen",
+  "Anterior": "Zurück",
+  "Siguiente": "Weiter",
+  "Intercambiar pantallas": "Bildschirme tauschen",
+  "La presentación cambió": "Die Präsentation wurde geändert",
+  "Pantalla del público": "Publikumsbildschirm",
+  "Objeto": "Objekt",
+  "Efecto": "Effekt"
 }

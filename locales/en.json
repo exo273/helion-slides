@@ -253,5 +253,21 @@
   "Texto 2": "Text 2",
   "Subtítulo 2": "Subtitle 2",
   "Logo": "Logo",
-  "Original": "Original"
+  "Original": "Original",
+  "Panel de animación": "Animation pane",
+  "Vista previa": "Preview",
+  "Retraso": "Delay",
+  "Añadir efecto": "Add effect",
+  "Detener": "Stop",
+  "Ensayar tiempos": "Rehearse timings",
+  "Pantallas": "Displays",
+  "Paso": "Step",
+  "Pausar / reanudar": "Pause / resume",
+  "Anterior": "Previous",
+  "Siguiente": "Next",
+  "Intercambiar pantallas": "Swap displays",
+  "La presentación cambió": "The presentation has changed",
+  "Pantalla del público": "Audience display",
+  "Objeto": "Object",
+  "Efecto": "Effect"
 }
