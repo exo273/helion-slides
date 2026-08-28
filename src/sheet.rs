@@ -209,3 +209,232 @@ impl CellBox {
             .join(" ")
     }
 }
+pub fn boxes(o: &Obj, rows: &Rows) -> Vec<CellBox> {
+    let n = rows.len();
+    let m = rows.iter().map(Vec::len).max().unwrap_or(1);
+    let ws = lengths(&o.sheet.widths, m, o.w);
+    let hs = lengths(&o.sheet.heights, n, o.h);
+    let mut seen = vec![vec![false; m]; n];
+    let mut cells = vec![];
+    for r in 0..n {
+        for k in 0..m {
+            if seen[r][k] {
+                continue;
+            }
+            let info = o.cells.iter().find(|v| v.0 == r && v.1 == k);
+            let w = info.map_or(1, |v| v.2.clamp(1, m - k));
+            let h = o
+                .sheet
+                .vertical
+                .iter()
+                .find(|v| v.0 == r && v.1 == k)
+                .map_or(1, |v| v.2.clamp(1, n - r));
+            for line in &mut seen[r..r + h] {
+                line[k..k + w].fill(true)
+            }
+            let bg = info.map(|v| v.3.clone()).unwrap_or_default();
+            let edges = o
+                .sheet
+                .edges
+                .iter()
+                .find(|v| v.0 == r && v.1 == k)
+                .map(|v| v.2.clone());
+            cells.push(CellBox {
+                r,
+                k,
+                h,
+                w,
+                xywh: [
+                    ws[..k].iter().sum(),
+                    hs[..r].iter().sum(),
+                    ws[k..k + w].iter().sum(),
+                    hs[r..r + h].iter().sum(),
+                ],
+                bg,
+                edges,
+            })
+        }
+    }
+    cells
+}
+fn number(s: &str) -> Option<f64> {
+    s.trim()
+        .replace(',', ".")
+        .parse::<f64>()
+        .ok()
+        .filter(|v| v.is_finite())
+}
+pub struct Chart {
+    pub names: Vec<String>,
+    pub categories: Vec<String>,
+    pub values: Vec<Vec<f64>>,
+}
+pub fn chart(o: &Obj) -> Option<Chart> {
+    if !supported(o) || o.kind == "table" {
+        return None;
+    }
+    let rows = o.rows();
+    let n = rows[0].len().checked_sub(1)?;
+    if n == 0 || o.kind == "pie" && n > 1 {
+        return None;
+    }
+    let mut values = vec![];
+    let mut categories = vec![];
+    for row in rows {
+        if row.len() != n + 1 {
+            return None;
+        }
+        let nums = row[1..]
+            .iter()
+            .map(|v| number(v))
+            .collect::<Option<Vec<_>>>()?;
+        if nums
+            .iter()
+            .any(|v| v.abs() > 1e100 || o.kind == "pie" && *v < 0.)
+        {
+            return None;
+        }
+        categories.push(row[0].clone());
+        values.push(nums)
+    }
+    let names = (0..n).map(|j| series_name(o, j)).collect();
+    Some(Chart {
+        names,
+        categories,
+        values,
+    })
+}
+fn series_name(o: &Obj, j: usize) -> String {
+    o.sheet
+        .series
+        .get(j)
+        .filter(|s| !s.is_empty())
+        .cloned()
+        .unwrap_or_else(|| format!("{} {}", tr("Serie"), j + 1))
+}
+
+fn on_paste(entry: &gtk::Entry, f: impl Fn(&str) + 'static) {
+    let key = gtk::EventControllerKey::new();
+    key.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let f = Rc::new(f);
+    key.connect_key_pressed(move |ctrl, k, _, mods| {
+        if k == gdk::Key::v && mods.contains(gdk::ModifierType::CONTROL_MASK) {
+            let w = ctrl.widget().unwrap();
+            let f = f.clone();
+            gtk::prelude::WidgetExt::clipboard(&w).read_text_async(
+                gio::Cancellable::NONE,
+                move |res| {
+                    if let Ok(Some(t)) = res
+                        && w.is_mapped()
+                    {
+                        if t.contains(['\t', '\n']) {
+                            f(&t)
+                        } else if let Ok(e) = w.downcast::<gtk::Entry>() {
+                            e.delete_selection();
+                            let mut pos = e.position();
+                            e.insert_text(&t, &mut pos);
+                            e.set_position(pos)
+                        }
+                    }
+                },
+            );
+            return glib::Propagation::Stop;
+        }
+        glib::Propagation::Proceed
+    });
+    entry.add_controller(key)
+}
+pub fn paste_selected(u: &Rc<Ui>, cb: &gdk::Clipboard) -> bool {
+    let Some((j, o)) = tools::selected(u) else {
+        return false;
+    };
+    if !supported(&o)
+        || !cb.formats().contain_mime_type("text/plain")
+            && !cb.formats().contain_mime_type("text/plain;charset=utf-8")
+    {
+        return false;
+    }
+    let index = u.index.get();
+    let weak = Rc::downgrade(u);
+    cb.read_text_async(gio::Cancellable::NONE, move |v| {
+        if let Ok(Some(text)) = v
+            && let Some(u) = weak.upgrade()
+            && u.index.get() == index
+            && u.deck.borrow().slides[index].objects.get(j) == Some(&o)
+        {
+            if !text.contains(['\t', '\n']) {
+                u.insert(Obj::text(&text, 120., 120., 600., 240., 32., false));
+                return;
+            }
+            let mut obj = o;
+            if let Err(e) = paste(&mut obj, 0, 0, &text) {
+                u.error(&e);
+                return;
+            }
+            if obj.kind != "table" && chart(&obj).is_none() {
+                u.error(tr("Datos no válidos"));
+                return;
+            }
+            u.change(|d, i| d.slides[i].objects[j] = obj)
+        }
+    });
+    true
+}
+pub fn direct(u: &Rc<Ui>, j: usize, x: f64, y: f64, a: f64, b: f64) {
+    let o = u.deck.borrow().slides[u.index.get()].objects[j].clone();
+    let (cx, cy) = o.center();
+    let (dx, dy) = geometry::turn(a - cx, b - cy, -o.angle);
+    let (px, py) = (dx + o.w / 2., dy + o.h / 2.);
+    let rows = o.rows();
+    let Some(cell) = boxes(&o, &rows).into_iter().find(|v| {
+        let [l, t, w, h] = v.xywh;
+        px >= l && px <= l + w && py >= t && py <= t + h
+    }) else {
+        return;
+    };
+    let (r, k) = (cell.r, cell.k);
+    let pop = gtk::Popover::new();
+    pop.set_parent(&u.canvas);
+    pop.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+    let body = Row::new(Horizontal, 5);
+    let field = gtk::Entry::builder()
+        .text(rows[r].get(k).cloned().unwrap_or_default())
+        .width_chars(22)
+        .build();
+    body.append(&field);
+    let save = Rc::new({
+        let weak = Rc::downgrade(u);
+        let pop = pop.downgrade();
+        move |t: &str, style: bool| {
+            let (Some(u), Some(pop)) = (weak.upgrade(), pop.upgrade()) else {
+                return;
+            };
+            let mut obj = o.clone();
+            if let Err(e) = paste(&mut obj, r, k, t) {
+                u.error(&e);
+                return;
+            }
+            pop.popdown();
+            u.change(|d, i| d.slides[i].objects[j] = obj);
+            if style {
+                properties(&u, j, r, k)
+            }
+        }
+    });
+    for (sym, tip, style) in [
+        ("emblem-ok-symbolic", "Aplicar", false),
+        ("preferences-system-symbolic", "Celda", true),
+    ] {
+        let save = save.clone();
+        let field = field.clone();
+        body.append(&icon(u, sym, tip, move |_| save(&field.text(), style)))
+    }
+    let action = save.clone();
+    field.connect_activate(move |e| action(&e.text(), false));
+    on_paste(&field, move |t| save(t, false));
+    pop.set_child(Some(&body));
+    pop.connect_closed(|p| p.unparent());
+    pop.popup();
+    field.grab_focus();
+    field.select_region(0, -1)
+}
