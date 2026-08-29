@@ -438,3 +438,200 @@ pub fn direct(u: &Rc<Ui>, j: usize, x: f64, y: f64, a: f64, b: f64) {
     field.grab_focus();
     field.select_region(0, -1)
 }
+fn properties(u: &Rc<Ui>, j: usize, r: usize, k: usize) {
+    let o = u.deck.borrow().slides[u.index.get()].objects[j].clone();
+    let rows = o.rows();
+    let n = rows.len();
+    let m = rows.iter().map(Vec::len).max().unwrap_or(1);
+    let cells = boxes(&o, &rows);
+    let Some(c) = cells.iter().find(|c| c.contains(r, k)) else {
+        return;
+    };
+    let (r, k) = (c.r, c.k);
+    let (win, col) = tools::dialog(u, "Celda");
+    col.append(&label(
+        &format!("{} {}   ·   {} {}", tr("Fila"), r + 1, tr("Columna"), k + 1),
+        "heading",
+    ));
+    let mut spins = vec![];
+    for (name, val, max, step) in [
+        ("Combinar filas", c.h as f64, (n - r) as f64, 1.),
+        ("Combinar columnas", c.w as f64, (m - k) as f64, 1.),
+        (
+            "Altura de fila",
+            o.sheet.heights.get(r).copied().unwrap_or(1.),
+            100.,
+            0.1,
+        ),
+        (
+            "Ancho de columna",
+            o.sheet.widths.get(k).copied().unwrap_or(1.),
+            100.,
+            0.1,
+        ),
+    ] {
+        let line = Row::new(Horizontal, 5);
+        let l = label(tr(name), "");
+        l.set_hexpand(true);
+        line.append(&l);
+        let b = gtk::SpinButton::with_range(step, max, step);
+        b.set_value(val);
+        line.append(&b);
+        col.append(&line);
+        spins.push(b)
+    }
+    let mut colors = vec![];
+    let edges = c.edges.clone().unwrap_or_else(|| {
+        std::array::from_fn(|_| {
+            if o.border.is_empty() {
+                "ink".into()
+            } else {
+                o.border.clone()
+            }
+        })
+    });
+    for (i, name) in ["Fondo", "Arriba", "Derecha", "Abajo", "Izquierda"]
+        .iter()
+        .enumerate()
+    {
+        let line = Row::new(Horizontal, 5);
+        let check = gtk::CheckButton::with_label(tr(name));
+        check.set_hexpand(true);
+        let v = if i == 0 { &c.bg } else { &edges[i - 1] };
+        check.set_active(!v.is_empty());
+        let picker = gtk::ColorDialogButton::new(Some(gtk::ColorDialog::new()));
+        if let Ok(rgba) = gdk::RGBA::parse(u.deck.borrow().color(v)) {
+            picker.set_rgba(&rgba)
+        }
+        let ch = check.clone();
+        picker.connect_rgba_notify(move |_| ch.set_active(true));
+        line.append(&check);
+        line.append(&picker);
+        col.append(&line);
+        colors.push((check, picker.clone(), v.clone(), picker.rgba()))
+    }
+    tools::apply(u, &win, &col, move |u| {
+        let h = spins[0].value_as_int() as usize;
+        let w = spins[1].value_as_int() as usize;
+        let get = |i: usize| {
+            if colors[i].0.is_active() {
+                if colors[i].1.rgba() == colors[i].3 && !colors[i].2.is_empty() {
+                    colors[i].2.clone()
+                } else {
+                    tools::hex(colors[i].1.rgba())
+                }
+            } else {
+                String::new()
+            }
+        };
+        let overlap = |a: usize, b: usize| {
+            cells.iter().any(|v| {
+                v.r == a && v.k == b && a < r + h && a + v.h > r && b < k + w && b + v.w > k
+            })
+        };
+        u.change(|d, i| {
+            let o = &mut d.slides[i].objects[j];
+            o.cells.retain(|v| !overlap(v.0, v.1));
+            o.sheet.vertical.retain(|v| !overlap(v.0, v.1));
+            o.cells.push((r, k, w, get(0)));
+            if h > 1 {
+                o.sheet.vertical.push((r, k, h))
+            }
+            let updated = std::array::from_fn(|i| get(i + 1));
+            if updated != edges {
+                o.sheet.edges.retain(|v| v.0 != r || v.1 != k);
+                o.sheet.edges.push((r, k, updated));
+            }
+            o.sheet.heights.resize(n, 1.);
+            o.sheet.widths.resize(m, 1.);
+            o.sheet.heights[r] = spins[2].value();
+            o.sheet.widths[k] = spins[3].value()
+        })
+    })
+}
+struct Editor {
+    draft: RefCell<Obj>,
+    grid: gtk::Grid,
+    selected: Cell<(usize, usize)>,
+    error: Label,
+}
+impl Editor {
+    fn refresh(self: &Rc<Self>) {
+        while let Some(c) = self.grid.first_child() {
+            self.grid.remove(&c)
+        }
+        self.error.set_text("");
+        let o = self.draft.borrow();
+        let rows = rectangular(o.rows());
+        let table = o.kind == "table";
+        for j in 0..rows[0].len() {
+            let col = (j + 1).to_string();
+            if j == 0 || table {
+                self.grid.attach(
+                    &label(if table { &col } else { tr("Categoría") }, "heading"),
+                    j as i32 + 1,
+                    0,
+                    1,
+                    1,
+                )
+            } else {
+                let name = gtk::Entry::builder()
+                    .text(series_name(&o, j - 1))
+                    .width_chars(13)
+                    .build();
+                name.add_css_class("heading");
+                let weak = Rc::downgrade(self);
+                name.connect_changed(move |e| {
+                    if let Some(p) = weak.upgrade() {
+                        let mut o = p.draft.borrow_mut();
+                        while o.sheet.series.len() < j {
+                            o.sheet.series.push(String::new())
+                        }
+                        o.sheet.series[j - 1] = e.text().to_string()
+                    }
+                });
+                self.grid.attach(&name, j as i32 + 1, 0, 1, 1)
+            }
+        }
+        for (r, line) in rows.iter().enumerate() {
+            self.grid.attach(
+                &label(&(r + 1).to_string(), "dim-label"),
+                0,
+                r as i32 + 1,
+                1,
+                1,
+            );
+            for (k, value) in line.iter().enumerate() {
+                let e = gtk::Entry::builder().text(value).width_chars(13).build();
+                let weak = Rc::downgrade(self);
+                e.connect_changed(move |e| {
+                    if let Some(p) = weak.upgrade() {
+                        let mut o = p.draft.borrow_mut();
+                        let mut rows = rectangular(o.rows());
+                        rows[r][k] = e.text().replace(['\n', '\r', '\t'], " ");
+                        let _ = set(&mut o, rows);
+                    }
+                });
+                let weak = Rc::downgrade(self);
+                let focus = gtk::EventControllerFocus::new();
+                focus.connect_enter(move |_| {
+                    if let Some(p) = weak.upgrade() {
+                        p.selected.set((r, k))
+                    }
+                });
+                e.add_controller(focus);
+                let weak = Rc::downgrade(self);
+                on_paste(&e, move |text| {
+                    if let Some(p) = weak.upgrade() {
+                        let result = paste(&mut p.draft.borrow_mut(), r, k, text);
+                        match result {
+                            Ok(()) => p.refresh(),
+                            Err(s) => p.error.set_text(&s),
+                        }
+                    }
+                });
+                self.grid.attach(&e, k as i32 + 1, r as i32 + 1, 1, 1)
+            }
+        }
+    }
+}
