@@ -635,3 +635,166 @@ impl Editor {
         }
     }
 }
+pub fn edit(u: &Rc<Ui>, j: usize, o: Obj) {
+    let table = o.kind == "table";
+    let (w, col) = tools::dialog(u, if table { "Tabla" } else { "Datos del gráfico" });
+    w.set_default_size(745, 485);
+    let p = Rc::new(Editor {
+        grid: gtk::Grid::builder()
+            .column_spacing(4)
+            .row_spacing(3)
+            .build(),
+        draft: RefCell::new(o.clone()),
+        selected: Cell::new((0, 0)),
+        error: label("", "error"),
+    });
+    let buttons = Row::new(Horizontal, 5);
+    for (name, key) in [
+        ("+ Fila", "+ Fila"),
+        ("− Fila", "− Fila"),
+        (if table { "+ Columna" } else { "+ Serie" }, "+ Columna"),
+        (if table { "− Columna" } else { "− Serie" }, "− Columna"),
+    ] {
+        if o.kind == "pie" && key.ends_with("Columna") {
+            continue;
+        }
+        let p = p.clone();
+        buttons.append(&btn(u, name, move |_| {
+            let result = resize(&mut p.draft.borrow_mut(), key);
+            match result {
+                Err(s) => p.error.set_text(&s),
+                Ok(()) => p.refresh(),
+            }
+        }))
+    }
+    if table {
+        let p = p.clone();
+        let weak = w.downgrade();
+        buttons.append(&btn(u, "Celda", move |u| {
+            let (r, k) = p.selected.get();
+            u.change(|d, i| d.slides[i].objects[j] = p.draft.borrow().clone());
+            if let Some(w) = weak.upgrade() {
+                w.close()
+            }
+            properties(u, j, r, k)
+        }))
+    }
+    col.append(&buttons);
+    col.append(
+        &gtk::ScrolledWindow::builder()
+            .child(&p.grid)
+            .vexpand(true)
+            .build(),
+    );
+    if !table {
+        let opts = Row::new(Horizontal, 4);
+        for (key, on) in [
+            ("Leyenda", o.sheet.legend),
+            ("Ejes", o.sheet.axes),
+            ("Etiquetas", !o.sheet.hide_labels),
+            ("Apilado", o.sheet.stacked),
+        ] {
+            if key == "Apilado" && !matches!(o.kind.as_str(), "bar" | "column")
+                || key == "Ejes" && o.kind == "pie"
+            {
+                continue;
+            }
+            let b = gtk::CheckButton::with_label(tr(key));
+            b.set_active(on);
+            let p = p.clone();
+            b.connect_toggled(move |b| {
+                let mut o = p.draft.borrow_mut();
+                let v = b.is_active();
+                match key {
+                    "Leyenda" => o.sheet.legend = v,
+                    "Ejes" => o.sheet.axes = v,
+                    "Etiquetas" => o.sheet.hide_labels = !v,
+                    _ => o.sheet.stacked = v,
+                }
+            });
+            opts.append(&b)
+        }
+        let unit = gtk::Entry::builder()
+            .placeholder_text(tr("Unidad"))
+            .text(&o.sheet.unit)
+            .width_chars(8)
+            .build();
+        let p = p.clone();
+        unit.connect_changed(move |e| p.draft.borrow_mut().sheet.unit = e.text().to_string());
+        opts.append(&unit);
+        col.append(&opts)
+    }
+    col.append(&p.error);
+    p.refresh();
+    let weak = w.downgrade();
+    let save = btn(u, "Aplicar", move |u| {
+        let o = p.draft.borrow();
+        if !table && chart(&o).is_none() {
+            p.error.set_text(tr("Datos no válidos"));
+            return;
+        }
+        u.change(|d, i| d.slides[i].objects[j] = o.clone());
+        if let Some(w) = weak.upgrade() {
+            w.close()
+        }
+    });
+    save.set_css_classes(&["suggested-action"]);
+    col.append(&save);
+    w.present()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn paste_preserves_data_on_overflow() {
+        let mut t = Obj::new("table", 0., 0., 500., 300.);
+        paste(&mut t, 0, 0, "A\tB\r\n1\t2\r\n").unwrap();
+        paste(&mut t, 1, 1, "3\t4\n5\t6").unwrap();
+        assert_eq!(t.text, "A\tB\t\n1\t3\t4\n\t5\t6");
+        let before = t.clone();
+        assert!(paste(&mut t, 79, 0, "1\n2").is_err());
+        assert!(paste(&mut t, 0, 31, "1\t2").is_err());
+        assert_eq!(t, before)
+    }
+    #[test]
+    fn calc_series() {
+        let mut o = Obj::new("column", 0., 0., 500., 300.);
+        paste(&mut o, 0, 0, "Mes\tA\tB\nEne\t1,2\t-3\nFeb\t4\t5\n").unwrap();
+        let values = chart(&o).unwrap();
+        assert_eq!(values.names, ["A", "B"]);
+        assert_eq!(values.values[0], [1.2, -3.]);
+        assert_eq!(values.categories, ["Ene", "Feb"]);
+    }
+    #[test]
+    fn native_and_pptx() {
+        let mut d = office::read(Path::new("assets/Datos.mslide")).unwrap();
+        let video = &d.slides[3].objects[1];
+        assert!(video.autoplay && video.embedded && video.payload.len() > 10000);
+        d.slides[1].objects[1].text = d.slides[1].objects[1].text.replace("24", "27");
+        let path = std::env::temp_dir().join(format!("{}.mslide", glib::uuid_string_random()));
+        fs::write(&path, files::native(&d).unwrap()).unwrap();
+        let copy = office::read(&path).unwrap();
+        fs::remove_file(path).unwrap();
+        assert_eq!(d, copy);
+        let dir = std::env::var_os("SLIDES_TEST")
+            .map(PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir);
+        let file = dir.join(format!("datos-{}.pptx", glib::uuid_string_random()));
+        office::write(&d, &file, false).unwrap();
+        let back = office::read(&file).unwrap();
+        if std::env::var_os("SLIDES_TEST").is_none() {
+            fs::remove_file(file).unwrap()
+        }
+        let obj = &back.slides[1].objects[1];
+        assert_eq!(obj.text, d.slides[1].objects[1].text);
+        assert_eq!(obj.sheet, d.slides[1].objects[1].sheet);
+        let t = &back.slides[2].objects[1];
+        assert_eq!(t.sheet.vertical, [(1, 0, 2)]);
+        assert_eq!(t.sheet.edges, d.slides[2].objects[1].sheet.edges);
+        assert!((t.sheet.widths[0] / t.sheet.widths[2] - 1.2).abs() < 1e-4);
+        let cells = boxes(t, &t.rows());
+        assert_eq!(cells.len(), 18);
+        assert!(cells.iter().any(|c| c.contains(2, 0) && c.h == 2));
+    }
+}
