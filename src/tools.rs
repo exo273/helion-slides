@@ -119,129 +119,21 @@ fn string_editor(u: &Rc<Ui>, title: &str, v: &str, f: impl Fn(&Rc<Ui>, String) +
         f(u, b.text(&b.start_iter(), &b.end_iter(), true).into())
     })
 }
-fn data_editor(u: &Rc<Ui>, j: usize, o: Obj) {
-    let (w, col) = dialog(
-        u,
-        if o.kind == "table" {
-            "Tabla"
-        } else {
-            "Datos del gráfico"
-        },
-    );
-    let grid = gtk::Grid::builder()
-        .row_spacing(3)
-        .column_spacing(3)
-        .build();
-    let pane = gtk::ScrolledWindow::builder()
-        .child(&grid)
-        .min_content_width(510)
-        .min_content_height(260)
-        .build();
-    col.append(&pane);
-    let mut fields = vec![];
-    for (r, row) in o.rows().iter().enumerate() {
-        let mut line = vec![];
-        for (k, s) in row.iter().enumerate() {
-            let e = gtk::Entry::builder().text(s).width_chars(13).build();
-            grid.attach(&e, k as i32, r as i32, 1, 1);
-            line.push(e)
-        }
-        fields.push(line)
-    }
-    let actions = Row::new(Horizontal, 4);
-    if o.kind != "table" {
-        for (name, mode) in [("Añadir dato", "+ Fila"), ("Quitar dato", "− Fila")] {
-            let rows = fields.clone();
-            let win = w.downgrade();
-            let b = btn(u, name, move |u| {
-                let text = rows
-                    .iter()
-                    .map(|r| {
-                        r.iter()
-                            .map(|e| e.text().to_string())
-                            .collect::<Vec<_>>()
-                            .join("\t")
-                    })
-                    .collect::<Vec<_>>()
-                    .join("\n");
-                u.change(|d, i| d.slides[i].objects[j].text = text);
-                command(u, mode);
-                if let Some(w) = win.upgrade() {
-                    w.close()
-                }
-                edit(u)
-            });
-            actions.append(&b)
-        }
-        col.append(&actions)
-    }
-    apply(u, &w, &col, move |u| {
-        let text = fields
-            .iter()
-            .map(|r| {
-                r.iter()
-                    .map(|e| e.text().replace(['\n', '\t'], " "))
-                    .collect::<Vec<_>>()
-                    .join("\t")
-            })
-            .collect::<Vec<_>>()
-            .join("\n");
-        u.change(|d, i| d.slides[i].objects[j].text = text)
-    })
-}
 pub fn edit(u: &Rc<Ui>) {
     let Some((j, o)) = selected(u) else { return };
     match o.kind.as_str() {
         "text" => editor::start(u, Some(j), None, None),
-        "table" | "column" | "bar" | "plot" | "pie" => data_editor(u, j, o),
+        "table" | "column" | "bar" | "plot" | "pie" => sheet::edit(u, j, o),
         "Mermaid" | "TeX" | "Pizarrón" => studio::launch(u, &o.kind, &o.text, Some(j)),
         "placeholder" => files::picture(u, "Imagen", Some(j)),
         "image" => pictures::crop(u),
-        "media" => show::media(u, &o.text),
+        "media" => media::options(u, Some(j), o),
         _ => string_editor(u, "Editar texto", &o.text, move |u, s| {
             u.change(|d, i| d.slides[i].objects[j].text = s)
         }),
     }
 }
-fn cell(u: &Rc<Ui>) {
-    let Some((j, o)) = selected(u) else { return };
-    if o.kind != "table" {
-        return;
-    }
-    let rows = o.rows();
-    let m = rows.first().map_or(1, Vec::len);
-    let (w, col) = dialog(u, "Celda");
-    let mut spins = vec![];
-    for (key, max) in [
-        ("Fila", rows.len()),
-        ("Columna", m),
-        ("Combinar columnas", m),
-    ] {
-        col.append(&label(tr(key), "heading"));
-        let b = gtk::SpinButton::with_range(1., max.max(1) as f64, 1.);
-        col.append(&b);
-        spins.push(b)
-    }
-    let color = gtk::ColorDialogButton::new(Some(gtk::ColorDialog::new()));
-    col.append(&label(tr("Fondo"), "heading"));
-    col.append(&color);
-    apply(u, &w, &col, move |u| {
-        let mut v = spins.iter().map(|b| b.value_as_int() as usize);
-        let (r, k, n) = (
-            v.next().unwrap() - 1,
-            v.next().unwrap() - 1,
-            v.next().unwrap(),
-        );
-        let bg = hex(color.rgba());
-        u.change(|d, i| {
-            let o = &mut d.slides[i].objects[j];
-            o.cells
-                .retain(|a| a.0 != r || a.1 + a.2 <= k || a.1 >= k + n);
-            o.cells.push((r, k, n, bg))
-        })
-    })
-}
-fn hex(c: gdk::RGBA) -> String {
+pub fn hex(c: gdk::RGBA) -> String {
     format!(
         "#{:02x}{:02x}{:02x}",
         (c.red() * 255.).round() as u8,
@@ -403,6 +295,13 @@ pub fn command(u: &Rc<Ui>, key: &'static str) {
             prompt(u, key, &s, |u, v| u.change(|d, i| d.slides[i].section = v))
         }
         "Editar" => edit(u),
+        "Pausar / reanudar" => {
+            if let Some((j, o)) = selected(u)
+                && o.kind == "media"
+            {
+                u.players.toggle(j, &o, &[&u.canvas])
+            }
+        }
         "Copiar" | "Cortar" | "Duplicar" => {
             let mut ids = u.sel.borrow().clone();
             ids.sort();
@@ -439,6 +338,9 @@ pub fn command(u: &Rc<Ui>, key: &'static str) {
                 return;
             }
             let weak = Rc::downgrade(u);
+            if sheet::paste_selected(u, &cb) {
+                return;
+            }
             if pictures::paste(u, &cb) {
                 return;
             }
@@ -600,44 +502,12 @@ pub fn command(u: &Rc<Ui>, key: &'static str) {
                 edit(u)
             },
         ),
-        "Celda" => cell(u),
+        "Celda" => edit(u),
         "+ Fila" | "− Fila" | "+ Columna" | "− Columna" => u.objects(|o| {
-            if o.kind == "table"
-                || matches!(o.kind.as_str(), "bar" | "column" | "pie" | "plot")
-                    && key.ends_with("Fila")
+            if sheet::supported(o)
+                && let Err(e) = sheet::resize(o, key)
             {
-                let mut rows = o.rows();
-                let n = rows.first().map_or(1, Vec::len);
-                match key {
-                    "+ Fila" if rows.len() < 80 => rows.push(if o.kind == "table" {
-                        vec![" ".into(); n]
-                    } else {
-                        vec!["X".into(), "10".into()]
-                    }),
-                    "− Fila" if rows.len() > 1 => {
-                        rows.pop();
-                    }
-                    "+ Columna" if n < 32 => {
-                        for r in &mut rows {
-                            r.push(" ".into())
-                        }
-                    }
-                    "− Columna" if n > 1 => {
-                        for r in &mut rows {
-                            r.pop();
-                        }
-                    }
-                    _ => return,
-                }
-                o.text = rows
-                    .into_iter()
-                    .map(|r| r.join("\t"))
-                    .collect::<Vec<_>>()
-                    .join("\n");
-                o.cells.retain(|a| {
-                    a.0 < o.text.lines().count()
-                        && a.1 < o.text.lines().next().unwrap_or("").split('\t').count()
-                })
+                u.error(&e)
             }
         }),
         "Gráfico" => choice(
@@ -647,6 +517,8 @@ pub fn command(u: &Rc<Ui>, key: &'static str) {
             |u, n| {
                 let mut o = Obj::new(["column", "bar", "plot", "pie"][n], 220., 190., 720., 360.);
                 o.size = 20.;
+                o.sheet.axes = true;
+                o.sheet.legend = true;
                 o.text = "A\t25\nB\t50\nC\t40\nD\t70".into();
                 u.insert(o);
                 edit(u)
@@ -840,6 +712,7 @@ const TABS: &[(&str, &[&str])] = &[
             "TeX",
             "|",
             "Audio y vídeo",
+            "Pausar / reanudar",
             "Número",
         ],
     ),
