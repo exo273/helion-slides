@@ -2,7 +2,7 @@
 
 [Plan de mejoras y pruebas por versión](ROADMAP.md)
 
-Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 0.7.0 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
+Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 0.8.0 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
 
 ![Editor con la presentación de bienvenida](assets/editor.png)
 
@@ -13,6 +13,14 @@ Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La v
 3. Prueba los temas en **Diseño**. El tema claro u oscuro de la interfaz es independiente de los colores de la presentación.
 4. Añade notas bajo el lienzo y pulsa **F5** para presentar.
 5. Guarda el original en **.mslide**. Usa **Archivo → Exportar** para compartir copias.
+
+## Intercambio con PowerPoint e Impress en 0.8.0
+
+Al abrir un PPTX u ODP, Meridian muestra las incidencias detectadas por diapositiva. Puedes revisar las fuentes sustituidas, los objetos incompatibles y los elementos convertidos en imágenes antes de guardar una copia.
+
+PPTX conserva grupos, recortes, degradados de dos colores y efectos básicos. El logo y el pie compartidos se guardan en el patrón. ODP permite editar tablas y gráficos con datos locales.
+
+Consulta la [matriz de compatibilidad y las pruebas reproducibles](COMPATIBILIDAD.md) para ver qué se comprobó en Impress y con una presentación creada en PowerPoint.
 
 ## Tablas, gráficos y multimedia en 0.7.0
 
@@ -54,7 +62,7 @@ Abre **Diseño → Abrir plantilla → Patron** para trabajar con una copia del 
 - **Temas** ofrece ocho paletas. Tanto los temas como las plantillas admiten variantes de acento y de contraste invertido. En las plantillas puedes recorrer las páginas antes de crear la copia. Guarda una presentación reutilizable con **Archivo → Plantilla**.
 - **Clasificador** se abre con la cuadrícula junto a **Presentar**. Pulsa las miniaturas o el nombre de una sección para sumar o quitar elementos. **Posición** indica dónde debe empezar el bloque después de moverlo. **Duplicar** coloca las copias después de la última seleccionada. Pulsa **Aplicar** para confirmar el conjunto de operaciones o cierra la ventana para descartarlo.
 
-Guarda el original en **.mslide** para mantener el vínculo con el patrón. PPTX y ODP reciben los elementos del patrón en cada diapositiva. Los cambios posteriores en el patrón de Meridian solo afectan al archivo nativo.
+Guarda el original en **.mslide** para mantener el vínculo con el patrón. PPTX conserva el patrón básico de Meridian. ODP recibe los elementos del patrón en cada diapositiva.
 
 ## Objetos y capas en 0.4.0
 
@@ -113,10 +121,10 @@ Esta entrega incluye las correcciones previstas para 0.2.1. Al exportar PDF, fol
 
 El formato nativo es un ZIP con `presentation.json`. Guarda objetos, notas, imágenes y fuentes de bloques. Cada cinco segundos se comprueba si hay cambios para guardar una copia de recuperación en `~/.local/share/meridian-slides/recovery.mslide`. Tras un cierre inesperado, abre la aplicación y elige **Recuperar**. Guarda la copia con Ctrl+S. Las plantillas se almacenan en `templates` dentro del mismo directorio. Se respeta XDG_DATA_HOME.
 
-| Formato | Alcance en 0.7 |
+| Formato | Alcance en 0.8 |
 | --- | --- |
 | PPTX | Importación y exportación básica de texto, formas, imágenes, notas y tablas. Los gráficos con datos válidos se exportan como gráficos nativos con un libro XLSX incrustado. |
-| ODP | Intercambio básico con Impress. Tablas y gráficos se exportan como imágenes. |
+| ODP | Intercambio básico con Impress. Tablas editables y gráficos de columnas, barras, líneas y sectores con tabla de datos local. |
 | PDF | Diapositivas, páginas con notas o folletos de 2, 4 o 6 por hoja con líneas para apuntes. |
 | PNG, JPG, SVG | Diapositiva actual o todas. |
 
