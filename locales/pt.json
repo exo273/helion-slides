@@ -290,5 +290,11 @@
   "Reproducir": "Reproduzir",
   "Máximo 256 MB por archivo incluido": "Máximo de 256 MB por ficheiro incluído",
   "+ Serie": "+ Série",
-  "− Serie": "− Série"
+  "− Serie": "− Série",
+  "Informe de importación": "Relatório de importação",
+  "Sin incidencias detectadas": "Nenhum problema detetado",
+  "No compatible": "Não suportado",
+  "Convertido en imagen": "Convertido em imagem",
+  "Fuente sustituida": "Tipo de letra substituído",
+  "Elemento del patrón desvinculado": "Elemento desvinculado do modelo global"
 }

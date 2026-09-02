@@ -290,5 +290,11 @@
   "Reproducir": "Αναπαραγωγή",
   "Máximo 256 MB por archivo incluido": "Έως 256 MB ανά ενσωματωμένο αρχείο",
   "+ Serie": "+ Σειρά",
-  "− Serie": "− Σειρά"
+  "− Serie": "− Σειρά",
+  "Informe de importación": "Αναφορά εισαγωγής",
+  "Sin incidencias detectadas": "Δεν εντοπίστηκαν προβλήματα",
+  "No compatible": "Δεν υποστηρίζεται",
+  "Convertido en imagen": "Μετατροπή σε εικόνα",
+  "Fuente sustituida": "Αντικατάσταση γραμματοσειράς",
+  "Elemento del patrón desvinculado": "Αποσυνδεδεμένο στοιχείο υποδείγματος"
 }

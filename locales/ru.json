@@ -290,5 +290,11 @@
   "Reproducir": "Воспроизвести",
   "Máximo 256 MB por archivo incluido": "До 256 МБ на встроенный файл",
   "+ Serie": "+ Ряд",
-  "− Serie": "− Ряд"
+  "− Serie": "− Ряд",
+  "Informe de importación": "Отчёт об импорте",
+  "Sin incidencias detectadas": "Проблем не обнаружено",
+  "No compatible": "Не поддерживается",
+  "Convertido en imagen": "Преобразовано в изображение",
+  "Fuente sustituida": "Заменённый шрифт",
+  "Elemento del patrón desvinculado": "Элемент отсоединён от образца"
 }

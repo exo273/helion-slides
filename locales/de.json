@@ -290,5 +290,11 @@
   "Reproducir": "Wiedergeben",
   "Máximo 256 MB por archivo incluido": "Maximal 256 MB pro eingebetteter Datei",
   "+ Serie": "+ Datenreihe",
-  "− Serie": "− Datenreihe"
+  "− Serie": "− Datenreihe",
+  "Informe de importación": "Importbericht",
+  "Sin incidencias detectadas": "Keine Probleme erkannt",
+  "No compatible": "Nicht unterstützt",
+  "Convertido en imagen": "In Bild umgewandelt",
+  "Fuente sustituida": "Ersetzte Schriftart",
+  "Elemento del patrón desvinculado": "Vom Master gelöstes Element"
 }

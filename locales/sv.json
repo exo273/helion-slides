@@ -290,5 +290,11 @@
   "Reproducir": "Spela upp",
   "Máximo 256 MB por archivo incluido": "Högst 256 MB per inbäddad fil",
   "+ Serie": "+ Serie",
-  "− Serie": "− Serie"
+  "− Serie": "− Serie",
+  "Informe de importación": "Importrapport",
+  "Sin incidencias detectadas": "Inga problem upptäcktes",
+  "No compatible": "Stöds inte",
+  "Convertido en imagen": "Konverterad till bild",
+  "Fuente sustituida": "Ersatt typsnitt",
+  "Elemento del patrón desvinculado": "Frikopplat bakgrundsobjekt"
 }

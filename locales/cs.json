@@ -290,5 +290,11 @@
   "Reproducir": "Přehrát",
   "Máximo 256 MB por archivo incluido": "Nejvýše 256 MB na vložený soubor",
   "+ Serie": "+ Řada",
-  "− Serie": "− Řada"
+  "− Serie": "− Řada",
+  "Informe de importación": "Zpráva o importu",
+  "Sin incidencias detectadas": "Nebyly zjištěny žádné problémy",
+  "No compatible": "Nepodporováno",
+  "Convertido en imagen": "Převedeno na obrázek",
+  "Fuente sustituida": "Nahrazené písmo",
+  "Elemento del patrón desvinculado": "Prvek odpojený od předlohy"
 }
