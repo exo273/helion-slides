@@ -86,13 +86,7 @@ pub fn open(u: &Rc<Ui>) {
             if let Ok(file) = gtk::FileDialog::new().open_future(Some(&u.win)).await
                 && let Some(path) = file.path()
             {
-                match office::read(&path) {
-                    Ok(d) => {
-                        let native = path.extension().is_some_and(|s| s == "mslide");
-                        load(&u, d, native.then_some(path), false)
-                    }
-                    Err(e) => u.error(&e),
-                }
+                import(&u, path);
             }
         });
     })
@@ -160,13 +154,20 @@ pub fn requested(u: &Rc<Ui>, path: PathBuf) {
         u.pending.replace(Some(path));
         return;
     }
-    ask(u, move |u| match office::read(&path) {
+    ask(u, move |u| import(u, path))
+}
+fn import(u: &Rc<Ui>, path: PathBuf) {
+    let mut report = office::Report::default();
+    match office::import(&path, &mut report) {
         Ok(d) => {
             let native = path.extension().is_some_and(|s| s == "mslide");
-            load(u, d, native.then_some(path), false)
+            load(u, d, native.then_some(path), false);
+            if !native {
+                report.show(u)
+            }
         }
         Err(e) => u.error(&e),
-    })
+    }
 }
 pub fn watch(u: &Rc<Ui>) {
     let weak = Rc::downgrade(u);
