@@ -195,3 +195,157 @@ fn prop<'a>(n: N<'a>, styles: &HashMap<&str, N<'a>>, key: &str, field: &str) -> 
 fn count(n: N, k: &str) -> usize {
     (num(n, k) as usize).max(1)
 }
+pub(super) fn read_table(
+    t: N,
+    o: &mut Obj,
+    styles: &HashMap<&str, N>,
+    chart: bool,
+) -> Res<sheet::Rows> {
+    let mut rows = vec![];
+    let max = 80 + usize::from(chart);
+    for c in t.descendants().filter(|n| n.has_tag_name("table-column")) {
+        let w = unit(prop(c, styles, "table-column-properties", "column-width")).max(1.);
+        let times = count(c, "number-columns-repeated");
+        if times > 32 - o.sheet.widths.len() {
+            return Err(tr(sheet::LIMIT).into());
+        }
+        o.sheet.widths.extend(std::iter::repeat_n(w, times));
+    }
+    for row in t.descendants().filter(|n| n.has_tag_name("table-row")) {
+        let times = count(row, "number-rows-repeated");
+        if times > max - rows.len() {
+            return Err(tr(sheet::LIMIT).into());
+        }
+        for _ in 0..times {
+            let r = rows.len();
+            let mut values = vec![];
+            o.sheet
+                .heights
+                .push(unit(prop(row, styles, "table-row-properties", "row-height")).max(1.));
+            for c in row
+                .children()
+                .filter(|n| matches!(n.tag_name().name(), "table-cell" | "covered-table-cell"))
+            {
+                let repeat = count(c, "number-columns-repeated");
+                if repeat > 32 - values.len() {
+                    return Err(tr(sheet::LIMIT).into());
+                }
+                for _ in 0..repeat {
+                    let k = values.len();
+                    let v = if chart && !attr(c, "value").is_empty() {
+                        attr(c, "value").to_string()
+                    } else {
+                        content(c).replace(['\n', '\t'], " ")
+                    };
+                    values.push(v);
+                    if chart || c.has_tag_name("covered-table-cell") {
+                        continue;
+                    }
+                    let w = count(c, "number-columns-spanned").min(32 - k);
+                    let h = count(c, "number-rows-spanned").min(80 - r);
+                    let field = |key: &str| prop(c, styles, "table-cell-properties", key);
+                    let bg = field("background-color");
+                    if w > 1 || bg.starts_with('#') {
+                        o.cells.push((
+                            r,
+                            k,
+                            w,
+                            if bg.starts_with('#') {
+                                bg.into()
+                            } else {
+                                String::new()
+                            },
+                        ))
+                    }
+                    if h > 1 {
+                        o.sheet.vertical.push((r, k, h))
+                    }
+                    let edges =
+                        ["border-top", "border-right", "border-bottom", "border-left"].map(|key| {
+                            let v = field(key);
+                            if v.is_empty() { field("border") } else { v }
+                        });
+                    if !attr(c, "style-name").starts_with("MeridianGrid")
+                        && edges.iter().any(|v| !v.is_empty())
+                    {
+                        o.sheet.edges.push((
+                            r,
+                            k,
+                            edges.map(|v| {
+                                v.split_whitespace()
+                                    .find(|s| s.starts_with('#'))
+                                    .unwrap_or("")
+                                    .into()
+                            }),
+                        ))
+                    }
+                }
+            }
+            if values.is_empty() {
+                values.push(String::new())
+            }
+            rows.push(values)
+        }
+    }
+    if rows.is_empty() {
+        return Err(tr("Datos no válidos").into());
+    }
+    for sizes in [&mut o.sheet.widths, &mut o.sheet.heights] {
+        let mean = sizes.iter().sum::<f64>() / sizes.len().max(1) as f64;
+        if mean > 0. && mean.is_finite() {
+            for v in sizes {
+                *v = (*v / mean).clamp(0.1, 100.)
+            }
+        }
+    }
+    Ok(rows)
+}
+pub(super) fn read_chart(src: &str, o: &mut Obj) -> Res<()> {
+    let doc = parse(src)?;
+    let chart = doc
+        .descendants()
+        .find(|n| n.has_tag_name("chart") && !attr(*n, "class").is_empty())
+        .ok_or(tr("Gráfico"))?;
+    let styles = doc
+        .descendants()
+        .filter(|n| n.has_tag_name("style"))
+        .map(|n| (attr(n, "name"), n))
+        .collect();
+    let plot = find(chart, "plot-area").ok_or(tr("Gráfico"))?;
+    let opt = |n, key: &str| prop(n, &styles, "chart-properties", key);
+    if opt(plot, "series-source") == "rows" {
+        return Err(tr("Gráfico").into());
+    }
+    o.kind = match attr(chart, "class").split(':').next_back() {
+        Some("bar") if opt(plot, "vertical") == "true" => "bar",
+        Some("bar") => "column",
+        Some("line") => "plot",
+        Some("circle") => "pie",
+        _ => return Err(tr("Gráfico").into()),
+    }
+    .into();
+    let mut rows = read_table(find(chart, "table").ok_or(tr("Gráfico"))?, o, &styles, true)?;
+    o.sheet = sheet::Style {
+        unit: doc
+            .descendants()
+            .find(|n| n.has_tag_name("number-style") && attr(*n, "name") == "unit")
+            .and_then(|n| find(n, "text"))
+            .and_then(|n| n.text())
+            .unwrap_or("")
+            .into(),
+        series: rows.remove(0).into_iter().skip(1).collect(),
+        stacked: opt(plot, "stacked") == "true",
+        legend: find(chart, "legend").is_some(),
+        axes: find(plot, "axis")
+            .is_some_and(|n| opt(n, "visible") != "false" && opt(n, "display-label") != "false"),
+        hide_labels: find(plot, "series")
+            .is_none_or(|n| matches!(opt(n, "data-label-number"), "" | "none")),
+        ..Default::default()
+    };
+    if rows.is_empty() {
+        return Err(tr("Gráfico").into());
+    }
+    sheet::set(o, rows)?;
+    sheet::chart(o).ok_or(tr("Gráfico"))?;
+    Ok(())
+}
