@@ -141,3 +141,71 @@ pub(super) fn read(n: N, o: &mut Obj, report: &mut Report, i: usize) {
         }
     }
 }
+pub(super) fn assemble(parts: Vec<(Obj, String)>) -> String {
+    let mut seen = std::collections::HashSet::new();
+    let mut out = String::new();
+    for (j, (o, v)) in parts.iter().enumerate() {
+        if o.group == 0 {
+            out += v;
+            continue;
+        }
+        if !seen.insert(o.group) {
+            continue;
+        }
+        let members = parts.iter().filter(|(a, _)| a.group == o.group);
+        let (mut x, mut y, mut w, mut h) = (o.x, o.y, o.x + o.w, o.y + o.h);
+        let mut body = String::new();
+        for (a, b) in members {
+            x = x.min(a.x);
+            y = y.min(a.y);
+            w = w.max(a.x + a.w);
+            h = h.max(a.y + a.h);
+            body += b
+        }
+        let (x, y, w, h, id) = (em(x), em(y), em(w - x), em(h - y), parts.len() + j + 3);
+        out += &format!(
+            r#"<p:grpSp><p:nvGrpSpPr><p:cNvPr id="{id}" name="Group {id}"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="{x}" y="{y}"/><a:ext cx="{w}" cy="{h}"/><a:chOff x="{x}" y="{y}"/><a:chExt cx="{w}" cy="{h}"/></a:xfrm></p:grpSpPr>{body}</p:grpSp>"#
+        )
+    }
+    out
+}
+pub(super) fn placeholder(slot: &str) -> String {
+    let idx = match slot {
+        "title" => 0,
+        "body" => 1,
+        "body2" => 2,
+        "head" => 3,
+        "head2" => 4,
+        "image" => 5,
+        _ => return String::new(),
+    };
+    let kind = match slot {
+        "title" => "title",
+        "image" => "pic",
+        _ => "body",
+    };
+    format!(r#"<p:ph type="{kind}" idx="{idx}"/>"#)
+}
+pub(super) fn layout(d: &Deck, n: usize) -> String {
+    let mut body = String::new();
+    for (j, o) in d.layout(n).objects.iter().enumerate() {
+        let ph = placeholder(&o.slot);
+        if ph.is_empty() {
+            continue;
+        }
+        body += &format!(
+            r#"<p:sp><p:nvSpPr><p:cNvPr id="{}" name="{}"/><p:cNvSpPr/><p:nvPr>{ph}</p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="{}" y="{}"/><a:ext cx="{}" cy="{}"/></a:xfrm></p:spPr><p:txBody><a:bodyPr/><a:lstStyle><a:lvl1pPr><a:defRPr sz="{}"/></a:lvl1pPr></a:lstStyle><a:p/></p:txBody></p:sp>"#,
+            j + 2,
+            o.slot,
+            em(o.x),
+            em(o.y),
+            em(o.w),
+            em(o.h),
+            (o.size * 75.) as u32
+        )
+    }
+    format!(
+        r#"<p:sldLayout xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" type="cust" preserve="1"><p:cSld name="Meridian {n} · {}"><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>{body}</p:spTree></p:cSld></p:sldLayout>"#,
+        esc(LAYOUTS[n])
+    )
+}
