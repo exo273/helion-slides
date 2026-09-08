@@ -407,6 +407,9 @@ pub fn wire(u: &Rc<Ui>) {
         if ctrl {
             match k {
                 K::s | K::S => files::save(&u, shift),
+                K::f | K::h => search::show(&u),
+                K::w => u.win.close(),
+                K::r => library::list(&u, 0),
                 K::o => files::open(&u),
                 K::n => files::new(&u),
                 K::m => u.add(Some(1)),
