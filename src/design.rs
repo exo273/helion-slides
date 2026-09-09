@@ -18,7 +18,7 @@ pub fn valid(f: &Frames) -> bool {
 pub struct Brand {
     pub frames: Frames,
     font: String,
-    logo: Rc<String>,
+    logo: Arc<String>,
     numbers: bool,
     footer: String,
     palette: [String; 4],
@@ -555,7 +555,7 @@ pub fn master(u: &Rc<Ui>) {
                 let Some(w) = w.upgrade() else { return };
                 if let Ok(f) = gtk::FileDialog::new().open_future(Some(&w)).await {
                     if let Some(bytes) = f.path().and_then(|p| fs::read(p).ok()) {
-                        let data = Rc::new(glib::base64_encode(&bytes).to_string());
+                        let data = Arc::new(glib::base64_encode(&bytes).to_string());
                         if render::pix(&data).is_some() {
                             draft.borrow_mut().logo = data;
                             a.queue_draw();
@@ -570,7 +570,7 @@ pub fn master(u: &Rc<Ui>) {
     {
         let draft = draft.clone();
         row.append(&icon(u, "edit-clear-symbolic", "Quitar logo", move |_| {
-            draft.borrow_mut().logo = Rc::default();
+            draft.borrow_mut().logo = Arc::default();
             a.queue_draw()
         }));
     }
@@ -610,7 +610,7 @@ mod tests {
         d.slides[1].objects[1].font = "Monospace".into();
         let mut next = d.clone();
         next.font = "Serif".into();
-        next.logo=Rc::new(glib::base64_encode(br##"<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12"><circle cx="6" cy="6" r="6" fill="#def"/></svg>"##).to_string());
+        next.logo=Arc::new(glib::base64_encode(br##"<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12"><circle cx="6" cy="6" r="6" fill="#def"/></svg>"##).to_string());
         next.footer = "Prueba".into();
         next.numbers = true;
         next.frames
@@ -680,7 +680,7 @@ mod tests {
             ..Obj::default()
         });
         s.objects.push(Obj {
-            data: Rc::new("foto".into()),
+            data: Arc::new("foto".into()),
             ..Obj::new("image", 50., 50., 200., 200.)
         });
         d.relayout(0, 7, false);
