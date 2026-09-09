@@ -56,7 +56,7 @@ pub fn finish(u: &Rc<Ui>, cancel: bool) {
     }
     if !u.dirty.get() {
         u.autosave.set(false);
-        files::clear_recovery()
+        library::clear(u)
     } else {
         u.autosave.set(true)
     }
