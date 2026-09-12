@@ -295,3 +295,133 @@ pub fn list(u: &Rc<Ui>, mode: usize) {
     }));
     win.present()
 }
+#[test]
+fn independent_history() {
+    let tmp = std::env::temp_dir().join(glib::uuid_string_random().as_str());
+    fs::create_dir(&tmp).unwrap();
+    for folder in ["a", "b"] {
+        let p = tmp.join(folder).join("same.mslide");
+        let dir = tmp.join(key(&p));
+        for n in 0..10 {
+            model::atomic(&p, format!("{folder}{n}").as_bytes()).unwrap();
+            preserve(&p, &dir).unwrap()
+        }
+        assert_eq!(entries(&dir).len(), 8);
+        assert!(
+            entries(&dir)
+                .iter()
+                .all(|f| fs::read_to_string(f).unwrap().starts_with(folder))
+        );
+    }
+    fs::remove_dir_all(tmp).unwrap()
+}
+
+#[test]
+#[ignore = "Requires an isolated desktop and XDG_DATA_HOME"]
+fn windows_and_recovery() {
+    assert!(std::env::var_os("MERIDIAN_TEST_DESKTOP").is_some());
+    adw::init().unwrap();
+    let app = adw::Application::builder()
+        .application_id("io.github.exo273.MeridianSlides.WindowsTest")
+        .build();
+    app.register(gio::Cancellable::NONE).unwrap();
+    let dir = data().join("fixtures");
+    fs::create_dir_all(&dir).unwrap();
+    for name in ["a", "b", "a"] {
+        let path = dir.join(format!("{name}.mslide"));
+        fs::copy("assets/Bienvenida.mslide", &path).unwrap();
+        open(&app, &path)
+    }
+    let windows = WINDOWS.with_borrow(|v| v.clone());
+    assert_eq!(windows.len(), 2);
+    let a = &windows[0];
+    let b = &windows[1];
+    assert_eq!(recent().len(), 2);
+    for (n, u) in windows.iter().enumerate() {
+        u.change(|d, _| d.slides[0].notes = format!("test {n}"));
+        u.history(false);
+        assert!(!u.deck.borrow().slides[0].notes.starts_with("test "));
+        u.history(true);
+        autosave(u);
+    }
+    let ctx = glib::MainContext::default();
+    let start = std::time::Instant::now();
+    while a.writing.get() || b.writing.get() {
+        assert!(start.elapsed().as_secs() < 10);
+        ctx.iteration(true);
+    }
+    for (n, u) in windows.iter().enumerate() {
+        assert_eq!(
+            office::read(&recovery(u)).unwrap().slides[0].notes,
+            format!("test {n}")
+        );
+    }
+    files::save(a, false);
+    while a.dirty.get() {
+        assert!(start.elapsed().as_secs() < 15);
+        ctx.iteration(true);
+    }
+    assert!(!recovery(a).exists());
+    assert!(recovery(b).exists());
+    assert_eq!(entries(&history(&dir.join("a.mslide"))).len(), 1);
+    assert_eq!(
+        office::read(&dir.join("a.mslide")).unwrap().slides[0].notes,
+        "test 0"
+    );
+    assert!(
+        !office::read(&dir.join("b.mslide")).unwrap().slides[0]
+            .notes
+            .starts_with("test ")
+    );
+    a.win.close();
+    assert_eq!(WINDOWS.with_borrow(|v| v.len()), 1);
+    b.dirty.set(false);
+    b.win.close();
+    assert_eq!(pending(), vec![recovery(b)]);
+}
+#[test]
+#[ignore = "Set SLIDES_PHOTO and run in a separate optimized test process"]
+fn hundred_slides() {
+    use std::time::Instant;
+    let img = fs::read(std::env::var_os("SLIDES_PHOTO").unwrap()).unwrap();
+    let path = std::env::temp_dir().join(format!("{}.mslide", glib::uuid_string_random()));
+    let mut d = Deck::default();
+    d.slides.clear();
+    let data = Arc::new(glib::base64_encode(&img).to_string());
+    for i in 0..100 {
+        let mut s = d.layout(1);
+        if i % 10 == 0 {
+            s.objects.push(Obj {
+                data: data.clone(),
+                ..Obj::new("image", 50., 150., 1000., 450.)
+            })
+        }
+        d.slides.push(s)
+    }
+    model::atomic(&path, &files::native(&d).unwrap()).unwrap();
+    drop(d);
+    let start = Instant::now();
+    let mut d = office::read(&path).unwrap();
+    let open = start.elapsed();
+    let start = Instant::now();
+    let mut undo = Vec::new();
+    for i in 0..100 {
+        undo.push(d.clone());
+        if undo.len() > 80 {
+            undo.remove(0);
+        }
+        d.slides[i].notes = format!("Edit {i}")
+    }
+    let edit = start.elapsed();
+    let start = Instant::now();
+    model::atomic(&path, &files::native(&d).unwrap()).unwrap();
+    let save = start.elapsed();
+    assert_eq!(office::read(&path).unwrap().slides[99].notes, "Edit 99");
+    let status = fs::read_to_string("/proc/self/status").unwrap();
+    eprintln!(
+        "bytes={} open={open:?} edits={edit:?} save={save:?} {}",
+        path.metadata().unwrap().len(),
+        status.lines().find(|s| s.starts_with("VmHWM")).unwrap()
+    );
+    fs::remove_file(path).unwrap();
+}
