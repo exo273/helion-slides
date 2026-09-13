@@ -169,9 +169,9 @@ fn source(o: &mut Obj, path: &Path, include: bool) -> Res<()> {
         return Err(tr("Máximo 256 MB por archivo incluido").into());
     }
     o.payload = if include {
-        Rc::new(fs::read(path).map_err(files::msg)?)
+        Arc::new(fs::read(path).map_err(files::msg)?)
     } else {
-        Rc::default()
+        Arc::default()
     };
     o.embedded = include;
     o.text = if include {
