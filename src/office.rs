@@ -71,7 +71,7 @@ fn raster(d: &Deck, o: &Obj, _i: usize) -> Res<Vec<u8>> {
         ..Default::default()
     }];
     tmp.numbers = false;
-    tmp.logo = Rc::default();
+    tmp.logo = Arc::default();
     tmp.footer.clear();
     render::bitmap(&tmp, 0)
         .save_to_bufferv("png", &[])
@@ -162,6 +162,7 @@ fn ppt(d: &Deck, z: &mut Archive) -> Res<()> {
         + &relation(2, "notesMaster", "notesMasters/notesMaster1.xml");
     let mut ids = String::new();
     for (i, s) in d.slides.iter().enumerate() {
+        export::step(i)?;
         let scoped = d.local_style(i);
         let d = scoped.as_ref().unwrap_or(d);
         let n = i + 1;
@@ -596,7 +597,7 @@ fn read_ppt(z: &mut Z, report: &mut Report) -> Res<Deck> {
         let local = matches!(attr(page.root_element(), "showMasterSp"), "0" | "false");
         let mut style = d.style_only();
         if local {
-            style.logo = Rc::default();
+            style.logo = Arc::default();
             style.numbers = false;
             style.footer.clear()
         }
@@ -733,7 +734,7 @@ fn read_ppt(z: &mut Z, report: &mut Report) -> Res<Deck> {
                         report.unsupported(i, k);
                         continue;
                     };
-                    o.data = Rc::new(glib::base64_encode(&b).to_string());
+                    o.data = Arc::new(glib::base64_encode(&b).to_string());
                 } else if let Some(tbl) = find(n, "tbl") {
                     o.kind = "table".into();
                     let widths = tbl
@@ -1000,6 +1001,7 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
     )?;
     let (mut styles, mut slides) = (String::new(), String::new());
     for (i, s) in d.slides.iter().enumerate() {
+        export::step(i)?;
         let scoped = d.local_style(i);
         let d = scoped.as_ref().unwrap_or(d);
         styles += &format!(
@@ -1281,7 +1283,7 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                 if object.is_some() {
                     report.image(i, attr(img, "href"))
                 }
-                o.data = Rc::new(glib::base64_encode(&b).into())
+                o.data = Arc::new(glib::base64_encode(&b).into())
             } else if let Some(img) = find(n, "image") {
                 report.unsupported(i, attr(img, "href"));
                 continue;
@@ -1310,7 +1312,7 @@ pub fn import(p: &Path, report: &mut Report) -> Res<Deck> {
         for (i, s) in d.slides.iter_mut().enumerate() {
             for (j, o) in s.objects.iter_mut().enumerate() {
                 if o.kind == "media" && o.embedded {
-                    o.payload = Rc::new(bytes(&mut z, &format!("media/{i}-{j}"))?);
+                    o.payload = Arc::new(bytes(&mut z, &format!("media/{i}-{j}"))?);
                 }
             }
         }
@@ -1588,7 +1590,9 @@ mod exchange {
                 group: 8,
                 crop: 1.4,
                 crop_origin: [0.25, 0.72],
-                data: Rc::new(glib::base64_encode(include_bytes!("../meridian-slides.svg")).into()),
+                data: Arc::new(
+                    glib::base64_encode(include_bytes!("../meridian-slides.svg")).into(),
+                ),
                 ..Obj::new("image", 720., 92., 320., 245.)
             },
         ];
