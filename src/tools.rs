@@ -9,6 +9,18 @@ pub fn dialog(u: &Rc<Ui>, title: &str) -> (gtk::Window, Row) {
     let col = Row::new(Vertical, 10);
     col.add_css_class("connections");
     win.set_child(Some(&col));
+    let keys = gtk::EventControllerKey::new();
+    let weak = win.downgrade();
+    keys.connect_key_pressed(move |_, key, _, _| {
+        if key == gdk::Key::Escape
+            && let Some(w) = weak.upgrade()
+        {
+            w.close();
+            return glib::Propagation::Stop;
+        }
+        glib::Propagation::Proceed
+    });
+    win.add_controller(keys);
     (win, col)
 }
 pub fn apply(u: &Rc<Ui>, w: &gtk::Window, col: &Row, f: impl Fn(&Rc<Ui>) + 'static) {
@@ -284,6 +296,10 @@ pub fn command(u: &Rc<Ui>, key: &'static str) {
         "Distribuir H" | "Distribuir V" => {
             layers::arrange(u, (key == "Distribuir V") as usize, None, false)
         }
+        "Recientes" => library::list(u, 0),
+        "Historial" => library::list(u, 1),
+        "Recuperar" => library::list(u, 2),
+        "Buscar y reemplazar" => search::show(u),
         "Guardar como" => files::save(u, true),
         "Exportar" => files::export(u),
         "Plantilla" => files::save_template(u),
@@ -419,7 +435,7 @@ pub fn command(u: &Rc<Ui>, key: &'static str) {
                 {
                     let v = glib::base64_encode(&b).to_string();
                     if v.len() < o.data.len() {
-                        o.data = Rc::new(v)
+                        o.data = Arc::new(v)
                     }
                 }
             }
@@ -852,7 +868,16 @@ const TABS: &[(&str, &[&str])] = &[
     ),
     (
         "Archivo",
-        &["Guardar como", "Exportar", "Plantilla", "Abrir plantilla"],
+        &[
+            "Recientes",
+            "Guardar como",
+            "Historial",
+            "Recuperar",
+            "Buscar y reemplazar",
+            "Exportar",
+            "Plantilla",
+            "Abrir plantilla",
+        ],
     ),
 ];
 fn action(u: &Rc<Ui>, key: &'static str) -> Button {
