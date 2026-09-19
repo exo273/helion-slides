@@ -1,4 +1,4 @@
-@define-color accent_bg_color #dd5034;
+@define-color accent_bg_color #bb391e;
 @define-color accent_color #ec6748;
 @define-color accent_fg_color #fff;
 .rail {padding:8px;background:alpha(currentColor,.025);border-right:1px solid alpha(currentColor,.1);}
@@ -18,7 +18,7 @@
 .connections {padding:18px;}
 .section {font-weight:600;}
 .subdued {opacity:.72;}
-.ribbon button.chosen {background:alpha(@accent_color,.16);color:@accent_color;}
+.ribbon button.chosen {background:alpha(@accent_color,.18);color:@window_fg_color;}
 .editbox {outline:2px solid @accent_color;outline-offset:1px;}
 textview.inline,textview.inline text {background:transparent;padding:0; margin:0;}
 textview.inline text selection {background:alpha(#4995ef,.38);}

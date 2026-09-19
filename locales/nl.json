@@ -296,5 +296,18 @@
   "No compatible": "Niet ondersteund",
   "Convertido en imagen": "Omgezet in afbeelding",
   "Fuente sustituida": "Vervangen lettertype",
-  "Elemento del patrón desvinculado": "Losgekoppeld modelelement"
+  "Elemento del patrón desvinculado": "Losgekoppeld modelelement",
+  "El archivo ya está abierto": "Bestand is al geopend",
+  "Recientes": "Recent",
+  "Historial": "Geschiedenis",
+  "Buscar y reemplazar": "Zoeken en vervangen",
+  "Buscar": "Zoeken",
+  "Reemplazar todo": "Alles vervangen",
+  "Distinguir mayúsculas": "Hoofdlettergevoelig",
+  "Sin archivos disponibles": "Geen bestanden beschikbaar",
+  "Exportando…": "Exporteren…",
+  "Cancelando…": "Annuleren…",
+  "Exportación cancelada": "Export geannuleerd",
+  "Guardando…": "Opslaan…",
+  "Presentación demasiado grande": "Presentatie te groot"
 }

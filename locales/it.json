@@ -296,5 +296,18 @@
   "No compatible": "Non supportato",
   "Convertido en imagen": "Convertito in immagine",
   "Fuente sustituida": "Carattere sostituito",
-  "Elemento del patrón desvinculado": "Elemento scollegato dallo schema"
+  "Elemento del patrón desvinculado": "Elemento scollegato dallo schema",
+  "El archivo ya está abierto": "File già aperto",
+  "Recientes": "Recenti",
+  "Historial": "Cronologia",
+  "Buscar y reemplazar": "Trova e sostituisci",
+  "Buscar": "Trova",
+  "Reemplazar todo": "Sostituisci tutto",
+  "Distinguir mayúsculas": "Maiuscole e minuscole",
+  "Sin archivos disponibles": "Nessun file disponibile",
+  "Exportando…": "Esportazione…",
+  "Cancelando…": "Annullamento…",
+  "Exportación cancelada": "Esportazione annullata",
+  "Guardando…": "Salvataggio…",
+  "Presentación demasiado grande": "Presentazione troppo grande"
 }

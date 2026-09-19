@@ -296,5 +296,18 @@
   "No compatible": "Nepodporováno",
   "Convertido en imagen": "Převedeno na obrázek",
   "Fuente sustituida": "Nahrazené písmo",
-  "Elemento del patrón desvinculado": "Prvek odpojený od předlohy"
+  "Elemento del patrón desvinculado": "Prvek odpojený od předlohy",
+  "El archivo ya está abierto": "Soubor je již otevřen",
+  "Recientes": "Nedávné",
+  "Historial": "Historie",
+  "Buscar y reemplazar": "Najít a nahradit",
+  "Buscar": "Najít",
+  "Reemplazar todo": "Nahradit vše",
+  "Distinguir mayúsculas": "Rozlišovat velikost písmen",
+  "Sin archivos disponibles": "Nejsou k dispozici žádné soubory",
+  "Exportando…": "Exportování…",
+  "Cancelando…": "Rušení…",
+  "Exportación cancelada": "Export zrušen",
+  "Guardando…": "Ukládání…",
+  "Presentación demasiado grande": "Prezentace je příliš velká"
 }

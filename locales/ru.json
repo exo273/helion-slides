@@ -296,5 +296,18 @@
   "No compatible": "Не поддерживается",
   "Convertido en imagen": "Преобразовано в изображение",
   "Fuente sustituida": "Заменённый шрифт",
-  "Elemento del patrón desvinculado": "Элемент отсоединён от образца"
+  "Elemento del patrón desvinculado": "Элемент отсоединён от образца",
+  "El archivo ya está abierto": "Файл уже открыт",
+  "Recientes": "Недавние",
+  "Historial": "История",
+  "Buscar y reemplazar": "Найти и заменить",
+  "Buscar": "Найти",
+  "Reemplazar todo": "Заменить всё",
+  "Distinguir mayúsculas": "Учитывать регистр",
+  "Sin archivos disponibles": "Нет доступных файлов",
+  "Exportando…": "Экспорт…",
+  "Cancelando…": "Отмена…",
+  "Exportación cancelada": "Экспорт отменён",
+  "Guardando…": "Сохранение…",
+  "Presentación demasiado grande": "Презентация слишком большая"
 }

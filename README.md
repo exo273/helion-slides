@@ -2,7 +2,7 @@
 
 [Plan de mejoras y pruebas por versión](ROADMAP.md)
 
-Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 0.8.0 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
+Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 0.9.0 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
 
 ![Editor con la presentación de bienvenida](assets/editor.png)
 
@@ -13,6 +13,16 @@ Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La v
 3. Prueba los temas en **Diseño**. El tema claro u oscuro de la interfaz es independiente de los colores de la presentación.
 4. Añade notas bajo el lienzo y pulsa **F5** para presentar.
 5. Guarda el original en **.mslide**. Usa **Archivo → Exportar** para compartir copias.
+
+## Trabajo diario en 0.9.0
+
+- Abre varias presentaciones desde Archivos o selecciónalas juntas con Ctrl+O. Cada ventana mantiene sus notas, selección, deshacer y recuperación. Si el documento ya está abierto, Slides muestra su ventana.
+- **Archivo → Recientes** muestra los últimos 16 archivos. **Historial** permite consultar las ocho versiones anteriores de un archivo .mslide guardado en la misma ruta.
+- **Buscar y reemplazar** recorre los cuadros de texto, formas compatibles, celdas y, si lo eliges, las notas del orador. Puedes distinguir mayúsculas, revisar cada coincidencia o reemplazar todas y deshacerlas con Ctrl+Z. Se omiten objetos bloqueados y datos de gráficos.
+- La exportación trabaja en segundo plano. Puedes cancelar mientras se procesa el documento. La operación se detiene al terminar la página o el bloque en curso. Solo se publica el resultado completo.
+- El guardado de documentos grandes evita comprimir de nuevo el JSON a partir de 1 MiB. Esto reduce el tiempo de guardado a cambio de archivos mayores. El límite de presentation.json es de 256 MB. Los clips incluidos se almacenan por separado.
+
+Consulta [cómo hacer y restaurar copias de seguridad](RESPALDO.md).
 
 ## Intercambio con PowerPoint e Impress en 0.8.0
 
@@ -101,6 +111,9 @@ Esta entrega incluye las correcciones previstas para 0.2.1. Al exportar PDF, fol
 | Acción | Teclas |
 | --- | --- |
 | Nueva presentación, abrir, guardar | Ctrl+N, Ctrl+O, Ctrl+S |
+| Recientes, cerrar ventana | Ctrl+R, Ctrl+W |
+| Buscar y reemplazar | Ctrl+F o Ctrl+H |
+| Activar miniatura enfocada, cerrar diálogo | Intro o Espacio, Esc |
 | Nueva diapositiva | Ctrl+M |
 | Editar, confirmar, cancelar | Enter, Ctrl+Enter, Esc |
 | Negrita, cursiva, subrayado y enlace | Ctrl+B, Ctrl+I, Ctrl+U, Ctrl+K |
@@ -119,9 +132,9 @@ Esta entrega incluye las correcciones previstas para 0.2.1. Al exportar PDF, fol
 
 ## Archivos y compatibilidad
 
-El formato nativo es un ZIP con `presentation.json`. Guarda objetos, notas, imágenes y fuentes de bloques. Cada cinco segundos se comprueba si hay cambios para guardar una copia de recuperación en `~/.local/share/meridian-slides/recovery.mslide`. Tras un cierre inesperado, abre la aplicación y elige **Recuperar**. Guarda la copia con Ctrl+S. Las plantillas se almacenan en `templates` dentro del mismo directorio. Se respeta XDG_DATA_HOME.
+El formato nativo es un ZIP con `presentation.json`. Guarda objetos, notas, imágenes y fuentes de bloques. Cada cinco segundos se comprueba si hay cambios para guardar una copia de recuperación por ventana en `~/.local/share/meridian-slides/recovery/`. Tras un cierre inesperado, abre la aplicación y elige **Recuperar**. Guarda la copia con Ctrl+S. Las plantillas se almacenan en `templates` dentro del mismo directorio. Se respeta XDG_DATA_HOME.
 
-| Formato | Alcance en 0.8 |
+| Formato | Alcance en 0.9 |
 | --- | --- |
 | PPTX | Importación y exportación básica de texto, formas, imágenes, notas y tablas. Los gráficos con datos válidos se exportan como gráficos nativos con un libro XLSX incrustado. |
 | ODP | Intercambio básico con Impress. Tablas editables y gráficos de columnas, barras, líneas y sectores con tabla de datos local. |
@@ -137,6 +150,12 @@ Los archivos de Office se abren como copias sin ruta de guardado nativa. Revisa 
 ## Instalación
 
 En Linux x86-64 con bibliotecas compatibles, extrae el paquete y ejecuta `./instalar.sh` desde la carpeta MeridianSlides. El instalador coloca el ejecutable en `~/.local/bin`, registra la aplicación, el icono y la extensión .mslide para el usuario actual. También puedes ejecutar `./meridian-slides` desde la carpeta extraída.
+
+### Paquete Flatpak
+
+El paquete x86-64 requiere GNOME Platform 51. Instala el paquete local con `flatpak install --user ./Meridian-Slides-0.9.0-Linux-x86_64.flatpak`. Usa `flatpak run io.github.exo273.MeridianSlides` para abrirlo. El paquete usa los selectores de archivos del escritorio y tiene sus propios datos. Para el corrector puedes añadir los pares .aff y .dic en el subdirectorio dictionaries de los datos de la aplicación. Para empaquetarlo desde el binario compilado ejecuta `bash packaging/flatpak.sh` con la plataforma 51 instalada.
+
+### Compilación
 
 Para compilar instala Rust estable con edición 2024, Cargo, pkg-config, GTK 4.12 o posterior, libadwaita 1.5 o posterior, WebKitGTK 6.0, Cairo, Pango, Hunspell y sus archivos de desarrollo. Para instalar el lanzador necesitas shared-mime-info, desktop-file-utils y gtk-update-icon-cache. Para multimedia instala GStreamer y los complementos correspondientes.
 

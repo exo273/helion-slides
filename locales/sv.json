@@ -296,5 +296,18 @@
   "No compatible": "Stöds inte",
   "Convertido en imagen": "Konverterad till bild",
   "Fuente sustituida": "Ersatt typsnitt",
-  "Elemento del patrón desvinculado": "Frikopplat bakgrundsobjekt"
+  "Elemento del patrón desvinculado": "Frikopplat bakgrundsobjekt",
+  "El archivo ya está abierto": "Filen är redan öppen",
+  "Recientes": "Senaste",
+  "Historial": "Historik",
+  "Buscar y reemplazar": "Sök och ersätt",
+  "Buscar": "Sök",
+  "Reemplazar todo": "Ersätt alla",
+  "Distinguir mayúsculas": "Skiftlägeskänslig",
+  "Sin archivos disponibles": "Inga tillgängliga filer",
+  "Exportando…": "Exporterar…",
+  "Cancelando…": "Avbryter…",
+  "Exportación cancelada": "Exporten avbröts",
+  "Guardando…": "Sparar…",
+  "Presentación demasiado grande": "Presentationen är för stor"
 }
