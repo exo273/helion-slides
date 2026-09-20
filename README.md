@@ -2,7 +2,7 @@
 
 [Plan de mejoras y pruebas por versión](ROADMAP.md)
 
-Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 0.9.0 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
+Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 1.0.0-rc.1 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
 
 ![Editor con la presentación de bienvenida](assets/editor.png)
 
@@ -14,7 +14,15 @@ Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La v
 4. Añade notas bajo el lienzo y pulsa **F5** para presentar.
 5. Guarda el original en **.mslide**. Usa **Archivo → Exportar** para compartir copias.
 
-## Trabajo diario en 0.9.0
+## Rendimiento y controles de la 1.0 RC1
+
+Al estrechar la ventana, los comandos que no caben pasan al menú **Más opciones** al final de la cinta. Las pestañas tienen flechas para desplazarse y las notas indican el formato activo.
+
+En la pantalla de presentación, **Desvanecer**, **Deslizar** y **Empujar** reutilizan dos texturas cuando GTK selecciona Vulkan u OpenGL. Cairo dibuja cada diapositiva una vez y GTK compone los fotogramas. La caché se libera al terminar. El editor, las exportaciones y las animaciones de objetos mantienen su renderizado habitual. Las escenas con tinta, láser, pantalla en negro o blanco, multimedia de destino o superficies mayores de 8,4 megapíxeles usan la ruta anterior.
+
+La selección es automática y local a la aplicación. Si ves artefactos, prueba `MERIDIAN_CAIRO=1 meridian-slides` para desactivar la reutilización de texturas. Para probar toda la interfaz con Cairo usa `GSK_RENDERER=cairo meridian-slides`. Cierra antes las ventanas de Slides para iniciar un proceso nuevo. Con una sesión gráfica y las dependencias de compilación puedes repetir la comparación con `bash tests/gpu.sh`.
+
+## Trabajo diario
 
 - Abre varias presentaciones desde Archivos o selecciónalas juntas con Ctrl+O. Cada ventana mantiene sus notas, selección, deshacer y recuperación. Si el documento ya está abierto, Slides muestra su ventana.
 - **Archivo → Recientes** muestra los últimos 16 archivos. **Historial** permite consultar las ocho versiones anteriores de un archivo .mslide guardado en la misma ruta.
@@ -153,7 +161,7 @@ En Linux x86-64 con bibliotecas compatibles, extrae el paquete y ejecuta `./inst
 
 ### Paquete Flatpak
 
-El paquete x86-64 requiere GNOME Platform 51. Instala el paquete local con `flatpak install --user ./Meridian-Slides-0.9.0-Linux-x86_64.flatpak`. Usa `flatpak run io.github.exo273.MeridianSlides` para abrirlo. El paquete usa los selectores de archivos del escritorio y tiene sus propios datos. Para el corrector puedes añadir los pares .aff y .dic en el subdirectorio dictionaries de los datos de la aplicación. Para empaquetarlo desde el binario compilado ejecuta `bash packaging/flatpak.sh` con la plataforma 51 instalada.
+El paquete x86-64 requiere GNOME Platform 51. Instala el paquete local con `flatpak install --user ./Meridian-Slides-1.0.0-rc.1-Linux-x86_64.flatpak`. Usa `flatpak run io.github.exo273.MeridianSlides` para abrirlo. El paquete usa los selectores de archivos del escritorio y tiene sus propios datos. Para el corrector puedes añadir los pares .aff y .dic en el subdirectorio dictionaries de los datos de la aplicación. Para empaquetarlo desde el binario compilado ejecuta `bash packaging/flatpak.sh` con la plataforma 51 instalada.
 
 ### Compilación
 

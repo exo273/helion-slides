@@ -2,7 +2,7 @@
 
 Punto de partida — [0.2.0](https://github.com/exo273/meridian-slides/commit/7d6abd47f1d845d29ac4422abc0c2aa0339aec16). Las versiones siguientes son propuestas. Cada casilla representa un resultado que se puede probar.
 
-La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, miniaturas, temas, diseños, notas, tablas, gráficos multiserie, herramientas de presentación y exportación. La 0.9.0 supera 33 pruebas ordinarias y cuatro específicas de intercambio, ventanas, rendimiento y presentación en dos pantallas virtuales de GNOME. La compatibilidad con PowerPoint de escritorio sigue pendiente de verificación.
+La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, miniaturas, temas, diseños, notas, tablas, gráficos multiserie, herramientas de presentación y exportación. La 1.0 RC1 supera 35 pruebas generales y cinco específicas. La compatibilidad con PowerPoint de escritorio sigue pendiente de verificación.
 
 ## 0.2.1 · Correcciones incluidas en 0.3.0
 
@@ -84,6 +84,14 @@ La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, 
 - La instalación limpia y la actualización desde 0.8 conservaron una plantilla modificada. El paquete Flatpak se instaló en un directorio de prueba independiente y se abrió con GNOME Platform 51. [Respaldo](RESPALDO.md).
 - La prueba [de ventanas](tests/ventanas.sh) abre dos copias de Bienvenida, evita abrir dos veces la misma ruta, deshace, rehace, guarda y comprueba los borradores independientes. Se comprobó la cancelación de una exportación PDF en curso con un destino existente.
 - La prueba hundred_slides usó 100 diapositivas y diez inserciones de la misma foto JPEG de 3440 × 1440. La última ejecución midió 345 ms de lectura, 24 ms para 100 ediciones de notas con historial, 119 ms de guardado y 150 MiB de memoria residente máxima del proceso. Mide el modelo sin interfaz ni decodificación de imágenes. El ZIP pasó de 18,9 a 25,7 MB. La primera medición con compresión tardó 11,25 s en guardar. Para repetir, define SLIDES_PHOTO con la ruta del JPEG y ejecuta la prueba ignorada library::hundred_slides. Se compiló el binario de pruebas con opt-level=2 y las dependencias del perfil de pruebas.
+
+## 1.0.0-rc.1 · Estabilidad y presentación
+
+- [x] Resguardar los arrastres si otro comando cambia los objetos. Validar geometría, estilos y transiciones antes de renderizar. Limitar la caché de fotos decodificadas a 20 entradas y 128 MiB por hilo, sin retener los originales.
+- [x] Agrupar comandos de la cinta en un menú cuando falta ancho, mostrar el formato de notas activo y traducir los nuevos controles en los 13 catálogos.
+- [x] Comparar tres transiciones con [la prueba de composición](tests/gpu.sh) sobre la plantilla Datos. En la Radeon RX 580 con Wayland, 60 fotogramas de 1920 × 1080 fuera de pantalla con lectura de píxeles tardaron 1,13 s frente a 0,57 s al reutilizar texturas en Vulkan y 1,05 s frente a 0,52 s en OpenGL. Con Cairo tardaron 0,64 s frente a 0,79 s, por lo que se conserva el dibujo directo. Estas cifras incluyen preparar las texturas y no miden la frecuencia del monitor. La prueba compara también los píxeles a mitad de cada efecto.
+- [x] Repetir el intercambio con LibreOffice, la recuperación entre ventanas, la presentación en dos monitores virtuales y el ensayo con 100 diapositivas.
+- [ ] Antes de declarar estable la 1.0, revisar archivos en PowerPoint de escritorio y ensayar con un proyector físico. Queda pendiente la revisión con lector de pantalla y hablantes nativos.
 
 ## Comprobaciones para cada entrega
 
