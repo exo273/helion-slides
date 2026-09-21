@@ -187,7 +187,7 @@ pub fn wire(u: &Rc<Ui>) {
     u.canvas.add_controller(motion);
     let drag = gtk::GestureDrag::new();
     let state = Rc::new(RefCell::new(
-        None::<(Snapshot, f64, f64, f64, Option<geometry::Handle>, bool)>,
+        None::<(u64, Snapshot, f64, f64, f64, Option<geometry::Handle>, bool)>,
     ));
     let weak = Rc::downgrade(u);
     let st = state.clone();
@@ -233,6 +233,7 @@ pub fn wire(u: &Rc<Ui>) {
         editor::sync(&u);
         layers::refresh(&u);
         st.replace(Some((
+            u.revision.get(),
             u.snapshot(),
             x,
             y,
@@ -247,9 +248,13 @@ pub fn wire(u: &Rc<Ui>) {
     drag.connect_drag_update(move |g, dx, dy| {
         let Some(u) = weak.upgrade() else { return };
         let st = st.borrow();
-        let Some(((d, i, ids), x, y, z, resize, boxsel)) = st.as_ref() else {
+        let Some((revision, (d, i, ids), x, y, z, resize, boxsel)) = st.as_ref() else {
             return;
         };
+        // A command during a gesture can remove or reorder the drag targets.
+        if *revision != u.revision.get() {
+            return;
+        }
         let s = &d.slides[*i];
         let (mut a, mut b) = (dx / z, dy / z);
         if *boxsel {
@@ -332,7 +337,8 @@ pub fn wire(u: &Rc<Ui>) {
         if let Some(u) = weak.upgrade() {
             u.guides.set((None, None));
             u.lasso.set(None);
-            if let Some((old, ..)) = state.take()
+            if let Some((revision, old, ..)) = state.take()
+                && revision == u.revision.get()
                 && u.deck.borrow().ne(&old.0)
             {
                 u.remember(old);
