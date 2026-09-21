@@ -99,6 +99,7 @@ struct Ui {
     layer_rows: Row,
     rail: Row,
     canvas: DrawingArea,
+    note_styles: RefCell<Vec<Button>>,
     view: TextView,
     status: Label,
     title: Label,
@@ -110,6 +111,7 @@ struct Ui {
     guides: Cell<(Option<f64>, Option<f64>)>,
     lasso: Cell<Option<[f64; 4]>>,
     path: RefCell<Option<PathBuf>>,
+    revision: Cell<u64>,
     dirty: Cell<bool>,
     updating: Cell<bool>,
     typing: Cell<i64>,
@@ -250,6 +252,7 @@ impl Ui {
         })
     }
     fn refresh(self: &Rc<Self>) {
+        self.revision.set(self.revision.get().wrapping_add(1));
         self.players.stop();
         self.typing.set(0);
         self.updating.set(true);
@@ -260,6 +263,13 @@ impl Ui {
         let b = self.view.buffer();
         if b.text(&b.start_iter(), &b.end_iter(), true).as_str() != s.notes {
             b.set_text(&s.notes)
+        }
+        for (k, b) in self.note_styles.borrow().iter().enumerate() {
+            if k == s.note_style {
+                b.add_css_class("chosen")
+            } else {
+                b.remove_css_class("chosen")
+            }
         }
         self.view.set_css_classes(&[
             "notes",
@@ -461,6 +471,7 @@ fn build(app: &adw::Application) -> Rc<Ui> {
         rail: Row::new(Vertical, 6),
         canvas,
         editor,
+        note_styles: Default::default(),
         view: TextView::builder()
             .wrap_mode(gtk::WrapMode::WordChar)
             .left_margin(16)
@@ -476,6 +487,7 @@ fn build(app: &adw::Application) -> Rc<Ui> {
         guides: Cell::new((None, None)),
         lasso: Cell::new(None),
         path: Default::default(),
+        revision: Cell::new(0),
         dirty: Cell::new(false),
         updating: Cell::new(false),
         typing: Cell::new(0),
@@ -555,11 +567,17 @@ fn build(app: &adw::Application) -> Rc<Ui> {
     layers::wire(&u, &body, &bar);
     center.append(&u.viewbox);
     let note = Row::new(Horizontal, 4);
-    note.append(&label(tr("Notas del orador"), "heading"));
+    note.add_css_class("notesbar");
+    let head = label(tr("Notas del orador"), "heading");
+    head.set_hexpand(true);
+    note.append(&head);
     for (i, s) in ["Aa", "𝐁", "𝘐", "</>"].iter().enumerate() {
-        note.append(&btn(&u, s, move |u| {
-            u.change(|d, n| d.slides[n].note_style = i)
-        }))
+        let b = btn(&u, s, move |u| u.change(|d, n| d.slides[n].note_style = i));
+        let tip = tr(["Texto", "Negrita", "Cursiva", "Código"][i]);
+        b.set_tooltip_text(Some(tip));
+        b.update_property(&[gtk::accessible::Property::Label(tip)]);
+        note.append(&b);
+        u.note_styles.borrow_mut().push(b);
     }
     center.append(&note);
     let pane = scroll(&u.view);
