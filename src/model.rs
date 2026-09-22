@@ -380,10 +380,24 @@ impl Deck {
             || self.slides.iter().any(|s| {
                 s.local.as_ref().is_some_and(|b| !design::valid(&b.frames))
                     || s.layout_id.is_some_and(|n| n >= LAYOUTS.len())
-                    || s.duration > 60.
+                    || !(0.0..=60.).contains(&s.duration)
+                    || s.transition > 3
+                    || s.note_style > 3
                     || s.objects.iter().any(|o| {
-                        o.w <= 0.
+                        ![
+                            o.x, o.y, o.w, o.h, o.angle, o.spacing, o.gap, o.stroke, o.crop, o.size,
+                        ]
+                        .iter()
+                        .all(|v| v.abs() <= 1e7)
+                            || o.w <= 0.
                             || o.h <= 0.
+                            || !(0.0..=1.).contains(&o.opacity)
+                            || o.crop <= 0.
+                            || o.spacing <= 0.
+                            || o.gap < 0.
+                            || o.stroke < 0.
+                            || o.list > 2
+                            || o.align > 2
                             || o.columns > 10
                             || o.columns == 0
                             || o.size <= 0.
@@ -449,4 +463,18 @@ fn layer_changes_preserve_connections() {
     assert_eq!(s.objects[0].connector, Some((2, 1)));
     s.remap(&[0, 1]);
     assert_eq!(s.objects[0].connector, None);
+}
+
+#[test]
+fn reject_invalid_render_parameters() {
+    let mut d = Deck::default();
+    assert!(d.clone().validate().is_ok());
+    d.slides[0].objects[0].x = f64::NAN;
+    assert!(d.validate().is_err());
+    let mut d = Deck::default();
+    d.slides[0].objects[0].opacity = 1.5;
+    assert!(d.validate().is_err());
+    let mut d = Deck::default();
+    d.slides[0].duration = -1.;
+    assert!(d.validate().is_err());
 }
