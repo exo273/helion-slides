@@ -1,3 +1,4 @@
+mod stage;
 use super::*;
 use std::time::Instant;
 type Stroke = (u8, Vec<(f64, f64)>);
@@ -294,7 +295,7 @@ fn launch(
         .title("Meridian Slides")
         .build();
     screen.set_default_size(1024, 576);
-    let area = DrawingArea::new();
+    let area = stage::area();
     screen.set_child(Some(&area));
     let presenter = gtk::Window::builder()
         .title(tr("Vista del presentador"))
@@ -341,6 +342,7 @@ fn launch(
         console: presenter.clone(),
     });
     let weak = Rc::downgrade(&r);
+    stage::bind(&area, &r);
     area.set_draw_func(move |_, c, w, h| {
         if let Some(r) = weak.upgrade() {
             r.render(c, w, h)
