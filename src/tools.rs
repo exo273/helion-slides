@@ -913,20 +913,188 @@ fn action(u: &Rc<Ui>, key: &'static str) -> Button {
     }
     b
 }
+// Pack whole buttons only, moving excess commands into a keyboard-accessible menu.
+fn fit_actions(widths: &[i32], available: i32) -> usize {
+    let mut used = 0;
+    widths
+        .iter()
+        .take_while(|&&w| {
+            used += w + 2;
+            used <= available
+        })
+        .count()
+}
+fn arrange_ribbon(
+    row: &Row,
+    more: &gtk::MenuButton,
+    items: &'static [&'static str],
+    u: &Rc<Ui>,
+    width: i32,
+) {
+    if width <= 0 {
+        return;
+    }
+    let mut buttons = vec![];
+    let mut child = row.first_child();
+    while let Some(w) = child {
+        child = w.next_sibling();
+        buttons.push(w)
+    }
+    if buttons.len() != items.len() {
+        return;
+    }
+    let widths: Vec<_> = buttons
+        .iter()
+        .map(|w| {
+            // A hidden GTK button reports a zero requisition. Measure before hiding overflow.
+            w.set_visible(true);
+            w.measure(Horizontal, -1).1
+        })
+        .collect();
+    let mut n = fit_actions(&widths, width - 24);
+    if n < items.len() {
+        n = fit_actions(&widths, width - 76);
+        while n > 0 && items[n - 1] == "|" {
+            n -= 1
+        }
+    }
+    for (j, w) in buttons.iter().enumerate() {
+        w.set_visible(j < n)
+    }
+    more.set_visible(n < items.len());
+    if n == items.len() {
+        more.set_popover(gtk::Popover::NONE);
+        return;
+    }
+    let pop = gtk::Popover::new();
+    pop.set_halign(gtk::Align::End);
+    let list = Row::new(Vertical, 2);
+    let mut first = true;
+    for &key in &items[n..] {
+        if key == "|" {
+            if !first {
+                list.append(&gtk::Separator::new(Horizontal))
+            }
+            continue;
+        }
+        first = false;
+        let weak = pop.downgrade();
+        let button = btn(u, key, move |u| {
+            if let Some(pop) = weak.upgrade() {
+                pop.popdown()
+            }
+            command(u, key)
+        });
+        if let Some(l) = button.child().and_downcast::<Label>() {
+            l.set_xalign(0.)
+        }
+        list.append(&button);
+    }
+    let scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .propagate_natural_height(true)
+        .max_content_height(380)
+        .min_content_width(200)
+        .child(&list)
+        .build();
+    pop.set_child(Some(&scroll));
+    more.set_popover(Some(&pop));
+}
 pub fn ribbon(u: &Rc<Ui>, root: &Row) {
     let tabs = Row::new(Horizontal, 3);
     tabs.add_css_class("tabs");
+    let tab_scroll = gtk::ScrolledWindow::builder()
+        .vscrollbar_policy(gtk::PolicyType::Never)
+        .hscrollbar_policy(gtk::PolicyType::External)
+        .hexpand(true)
+        .propagate_natural_height(true)
+        .child(&tabs)
+        .build();
+    let strip = Row::new(Horizontal, 0);
+    let adj = tab_scroll.hadjustment();
+    let mut arrows = vec![];
+    for (sym, dir) in [("go-previous-symbolic", -1.), ("go-next-symbolic", 1.)] {
+        let b = icon(u, sym, if dir < 0. { "Anterior" } else { "Siguiente" }, {
+            let a = adj.clone();
+            move |_| a.set_value(a.value() + dir * a.page_size() * 0.7)
+        });
+        b.set_visible(false);
+        arrows.push(b)
+    }
+    strip.append(&arrows[0]);
+    strip.append(&tab_scroll);
+    strip.append(&arrows[1]);
+    root.append(&strip);
+    let weak = strip.downgrade();
+    let prev = arrows[0].downgrade();
+    let next = arrows[1].downgrade();
+    let update = Rc::new(move |a: &gtk::Adjustment| {
+        if let (Some(strip), Some(l), Some(r)) = (weak.upgrade(), prev.upgrade(), next.upgrade()) {
+            let overflow = a.upper() > strip.width() as f64 + 1.;
+            l.set_visible(overflow);
+            r.set_visible(overflow);
+            l.set_sensitive(a.value() > 0.5);
+            r.set_sensitive(a.value() + a.page_size() < a.upper() - 0.5);
+        }
+    });
+    let f = update.clone();
+    adj.connect_changed(move |a| f(a));
+    adj.connect_value_changed(move |a| update(a));
     let tools = Row::new(Horizontal, 2);
     tools.add_css_class("ribbon");
-    for row in [&tabs, &tools] {
-        root.append(
-            &gtk::ScrolledWindow::builder()
-                .vscrollbar_policy(gtk::PolicyType::Never)
-                .propagate_natural_height(true)
-                .child(row)
-                .build(),
-        )
-    }
+    let wrap = Row::new(Horizontal, 0);
+    wrap.add_css_class("toolstrip");
+    let scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::External)
+        .vscrollbar_policy(gtk::PolicyType::Never)
+        .hexpand(true)
+        .propagate_natural_height(true)
+        .child(&tools)
+        .build();
+    let more = gtk::MenuButton::builder()
+        .icon_name("view-more-symbolic")
+        .tooltip_text(tr("Más opciones"))
+        .valign(gtk::Align::Center)
+        .margin_end(8)
+        .visible(false)
+        .build();
+    more.add_css_class("flat");
+    wrap.append(&scroll);
+    wrap.append(&more);
+    root.append(&wrap);
+    let selected = Rc::new(Cell::new(TABS[0].1));
+    let dirty = Rc::new(Cell::new(false));
+
+    let reflow = {
+        let u = Rc::downgrade(u);
+        let row = tools.downgrade();
+        let more = more.downgrade();
+        let strip = wrap.downgrade();
+        let selected = selected.clone();
+        Rc::new(move || {
+            if dirty.replace(true) {
+                return;
+            }
+            let (u, row, more, strip, selected, dirty) = (
+                u.clone(),
+                row.clone(),
+                more.clone(),
+                strip.clone(),
+                selected.clone(),
+                dirty.clone(),
+            );
+            glib::idle_add_local_once(move || {
+                dirty.set(false);
+                if let (Some(u), Some(row), Some(more), Some(strip)) =
+                    (u.upgrade(), row.upgrade(), more.upgrade(), strip.upgrade())
+                {
+                    arrange_ribbon(&row, &more, selected.get(), &u, strip.width())
+                }
+            });
+        })
+    };
+    let f = reflow.clone();
+    scroll.hadjustment().connect_page_size_notify(move |_| f());
     let mut group = None;
     for &(name, items) in TABS {
         let t = gtk::ToggleButton::with_label(tr(name));
@@ -936,10 +1104,13 @@ pub fn ribbon(u: &Rc<Ui>, root: &Row) {
         tabs.append(&t);
         let row = tools.clone();
         let weak = Rc::downgrade(u);
+        let selected = selected.clone();
+        let reflow = reflow.clone();
         t.connect_toggled(move |b| {
             if b.is_active()
                 && let Some(u) = weak.upgrade()
             {
+                selected.set(items);
                 u.editor.buttons.borrow_mut().clear();
                 while let Some(c) = row.first_child() {
                     row.remove(&c)
@@ -952,12 +1123,19 @@ pub fn ribbon(u: &Rc<Ui>, root: &Row) {
                     }
                 }
                 editor::sync(&u);
+                reflow();
             }
         });
         if name == "Inicio" {
             t.set_active(true)
         }
     }
+}
+#[test]
+fn ribbon_wraps_at_button_boundaries() {
+    assert_eq!(fit_actions(&[60, 60, 50], 123), 1);
+    assert_eq!(fit_actions(&[60, 60, 50], 124), 2);
+    assert_eq!(fit_actions(&[60], 12), 0)
 }
 pub fn context(u: &Rc<Ui>, x: f64, y: f64) {
     let p = gtk::Popover::new();
