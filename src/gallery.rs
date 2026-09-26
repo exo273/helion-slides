@@ -217,3 +217,103 @@ pub fn open(u: &Rc<Ui>, key: &'static str) {
         }
     })
 }
+
+fn chart_sample(n: usize) -> Obj {
+    let mut o = Obj::new(["column", "bar", "plot", "pie"][n], 0., 0., 720., 360.);
+    o.size = 20.;
+    o.sheet.axes = true;
+    o.sheet.legend = true;
+    o.text = "A\t25\nB\t50\nC\t40\nD\t70".into();
+    o
+}
+fn apply_style(o: &mut Obj, k: usize) {
+    o.size = [60., 42., 30., 32., 32.][k];
+    o.bold = k == 0 || k == 3;
+    o.shadow = k == 4;
+    o.ink = if k == 3 { "paper" } else { "ink" }.into();
+    o.fill = if k == 3 { "accent" } else { "" }.into();
+}
+pub fn samples(u: &Rc<Ui>, key: &str) {
+    let chart = key == "Gráfico";
+    let names: &[&str] = if chart {
+        &["Columnas", "Barras", "Líneas", "Circular"]
+    } else {
+        &["Título", "Subtítulo", "Texto", "Acento", "Sombra"]
+    };
+    let (win, col) = tools::dialog(u, key);
+    win.set_default_width(if chart { 476 } else { 512 });
+    let d = u.deck.borrow();
+    let style = Rc::new(
+        d.local_style(u.index.get())
+            .unwrap_or_else(|| d.style_only()),
+    );
+    drop(d);
+    let grid = gtk::Grid::builder()
+        .column_spacing(10)
+        .row_spacing(10)
+        .column_homogeneous(true)
+        .build();
+    col.append(&grid);
+    let cols = if chart { 2 } else { 3 };
+    for (i, name) in names.iter().enumerate() {
+        let weak = win.downgrade();
+        let b = btn(u, name, move |u| {
+            if let Some(w) = weak.upgrade() {
+                w.close()
+            }
+            if chart {
+                let mut o = chart_sample(i);
+                let d = u.deck.borrow();
+                let scale = (d.w / 1280.).min(d.h / 720.);
+                o.w *= scale;
+                o.h *= scale;
+                o.size *= scale;
+                o.x = (d.w - o.w) / 2.;
+                o.y = (d.h - o.h) / 2.;
+                drop(d);
+                u.insert(o);
+                tools::edit(u)
+            } else {
+                u.objects(|o| apply_style(o, i))
+            }
+        });
+        b.update_property(&[gtk::accessible::Property::Label(tr(name))]);
+        b.add_css_class("sample-tile");
+        let tile = Row::new(Vertical, 6);
+        let a = DrawingArea::builder()
+            .content_width(if chart { 160 } else { 110 })
+            .content_height(if chart { 108 } else { 74 })
+            .build();
+        let d = style.clone();
+        let mut sample = if chart {
+            chart_sample(i)
+        } else {
+            let mut o = Obj::text("Aa", 0., 0., 160., 90., 30., false);
+            apply_style(&mut o, i);
+            o.align = 1;
+            o
+        };
+        if !chart {
+            sample.h = sample.size * 1.4;
+        }
+        a.set_draw_func(move |_, c, w, h| {
+            let (w, h) = (w as f64, h as f64);
+            shapes::path(c, "roundRect", w, h);
+            render::color(c, d.color("paper"));
+            c.fill().unwrap();
+            let scale = if chart {
+                ((w - 10.) / sample.w).min((h - 8.) / sample.h)
+            } else {
+                (w / 205.).min(h / 102.)
+            };
+            c.translate((w - scale * sample.w) / 2., (h - scale * sample.h) / 2.);
+            c.scale(scale, scale);
+            render::draw(c, &d, &sample, 0);
+        });
+        tile.append(&a);
+        tile.append(&Label::new(Some(tr(name))));
+        b.set_child(Some(&tile));
+        grid.attach(&b, i as i32 % cols, i as i32 / cols, 1, 1);
+    }
+    win.present()
+}
