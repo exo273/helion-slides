@@ -53,11 +53,6 @@ pub fn title(o: &Obj, j: usize) -> String {
             .collect();
     }
     let name = match o.kind.as_str() {
-        "rect" => "Rectángulo",
-        "ellipse" => "Elipse",
-        "bubble" => "Bocadillo",
-        "arrow" => "Flecha",
-        "polygon" => "Polígono",
         "line" if o.connector.is_some() => "Conector",
         "line" => "Línea",
         "image" => "Imagen",
@@ -66,7 +61,7 @@ pub fn title(o: &Obj, j: usize) -> String {
         "media" => "Audio y vídeo",
         "bar" | "pie" | "column" | "plot" => "Gráfico",
         "text" => "Texto",
-        k => k,
+        k => shapes::lookup(k).map_or(k, |item| item.1),
     };
     format!("{} {}", tr(name), j + 1)
 }
