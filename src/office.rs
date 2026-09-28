@@ -49,14 +49,7 @@ fn fill(d: &Deck, s: &str) -> String {
     )
 }
 fn geom(k: &str) -> &str {
-    match k {
-        "ellipse" => "ellipse",
-        "line" => "line",
-        "polygon" => "hexagon",
-        "bubble" => "wedgeRectCallout",
-        "arrow" => "rightArrow",
-        _ => "rect",
-    }
+    crate::shapes::lookup(k).map_or("rect", |it| it.2)
 }
 fn raster(d: &Deck, o: &Obj, _i: usize) -> Res<Vec<u8>> {
     let mut tmp = d.style_only();
@@ -203,9 +196,13 @@ fn ppt(d: &Deck, z: &mut Archive) -> Res<()> {
             let pos = format!(
                 r#"<a:off x="{}" y="{}"/><a:ext cx="{}" cy="{}"/>"#,
                 em(o.x),
-                em(o.y),
+                em(if o.kind == "line" {
+                    o.y + o.h / 2.
+                } else {
+                    o.y
+                }),
                 em(o.w),
-                em(o.h)
+                if o.kind == "line" { 0 } else { em(o.h) }
             );
             let xfrm = format!(
                 r#"<a:xfrm rot="{}">{pos}</a:xfrm>"#,
@@ -328,9 +325,16 @@ fn ppt(d: &Deck, z: &mut Archive) -> Res<()> {
                 )
             } else {
                 items += &format!(
-                    r#"<p:sp><p:nvSpPr>{nv}<p:cNvSpPr txBox="{}"/><p:nvPr>{ph}</p:nvPr></p:nvSpPr><p:spPr>{xfrm}<a:prstGeom prst="{}"><a:avLst/></a:prstGeom>{}<a:ln w="{}">{}{}</a:ln>{}</p:spPr><p:txBody><a:bodyPr lIns="38100" tIns="0" rIns="38100" bIns="0" anchor="t" numCol="{}">{}</a:bodyPr><a:lstStyle/>{}</p:txBody></p:sp>"#,
+                    r#"<p:sp><p:nvSpPr>{nv}<p:cNvSpPr txBox="{}"/><p:nvPr>{ph}</p:nvPr></p:nvSpPr><p:spPr>{xfrm}<a:prstGeom prst="{}">{}</a:prstGeom>{}<a:ln w="{}">{}{}</a:ln>{}</p:spPr><p:txBody><a:bodyPr lIns="38100" tIns="0" rIns="38100" bIns="0" anchor="t" numCol="{}">{}</a:bodyPr><a:lstStyle/>{}</p:txBody></p:sp>"#,
                     (o.kind == "text") as u8,
                     geom(&o.kind),
+                    match o.kind.as_str() {
+                        "leftRightArrow" | "upDownArrow" =>
+                            r#"<a:avLst><a:gd name="adj1" fmla="val 36000"/><a:gd name="adj2" fmla="val 28000"/></a:avLst>"#,
+                        "arrow" | "upArrow" | "leftArrow" | "downArrow" =>
+                            r#"<a:avLst><a:gd name="adj1" fmla="val 30000"/><a:gd name="adj2" fmla="val 35000"/></a:avLst>"#,
+                        _ => "<a:avLst/>",
+                    },
                     shapes::paint(d, o),
                     em(o.stroke),
                     fill(d, &o.border),
@@ -829,16 +833,34 @@ fn read_ppt(z: &mut Z, report: &mut Report) -> Res<Deck> {
                             o.stroke = (num(l, "w") / 9525.).max(1.)
                         }
                         if let Some(geom) = find(props, "prstGeom") {
-                            o.kind = match attr(geom, "prst") {
-                                "ellipse" => "ellipse",
-                                "line" | "straightConnector1" => "line",
-                                "rightArrow" => "arrow",
-                                "hexagon" => "polygon",
-                                "wedgeRectCallout" => "bubble",
-                                _ if o.text.is_empty() => "rect",
-                                _ => "text",
+                            let preset = attr(geom, "prst");
+                            o.kind = match preset {
+                                "straightConnector1" => "line",
+                                "rect"
+                                    if !o.text.is_empty()
+                                        && find(n, "cNvSpPr").is_some_and(|v| {
+                                            matches!(attr(v, "txBox"), "1" | "true")
+                                        }) =>
+                                {
+                                    "text"
+                                }
+                                _ => crate::shapes::ITEMS
+                                    .iter()
+                                    .find(|it| it.2 == preset)
+                                    .map_or(
+                                        if o.text.is_empty() { "rect" } else { "text" },
+                                        |it| it.0,
+                                    ),
                             }
-                            .into()
+                            .into();
+                            if o.kind == "line"
+                                && transform
+                                    .and_then(|x| find(x, "ext"))
+                                    .is_some_and(|e| num(e, "cy") == 0.)
+                            {
+                                o.h = 24.;
+                                o.y -= o.h / 2.;
+                            }
                         }
                     }
                     if let Some(r) = find(n, "rPr").or_else(|| find(n, "defRPr")) {
@@ -1024,13 +1046,22 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
             let pos = format!(
                 r#"svg:x="{}pt" svg:y="{}pt" svg:width="{}pt" svg:height="{}pt" draw:style-name="{id}""#,
                 o.x * 0.75,
-                o.y * 0.75,
+                (o.y + crate::shapes::path_offset(o)) * 0.75,
                 o.w * 0.75,
                 o.h * 0.75
             );
+            let stroke = if o.border.is_empty() {
+                r#"draw:stroke="none""#.to_string()
+            } else {
+                format!(
+                    r##"draw:stroke="solid" svg:stroke-color="#{}" svg:stroke-width="{}pt""##,
+                    hex(d, &o.border),
+                    o.stroke * 0.75
+                )
+            };
             let family = esc(if o.font.is_empty() { &d.font } else { &o.font });
             styles += &format!(
-                r##"<style:style style:family="graphic" style:name="{id}"><style:graphic-properties draw:fill="{}" draw:fill-color="#{}" draw:stroke="none"/><style:text-properties fo:font-family="{family}" fo:font-size="{}pt" fo:font-weight="{}" fo:color="#{}"/></style:style>"##,
+                r##"<style:style style:family="graphic" style:name="{id}"><style:graphic-properties draw:fill="{}" draw:fill-color="#{}" {stroke}/><style:text-properties fo:font-family="{family}" fo:font-size="{}pt" fo:font-weight="{}" fo:color="#{}"/></style:style>"##,
                 if o.fill.is_empty() { "none" } else { "solid" },
                 hex(d, &o.fill),
                 o.size * 0.75,
@@ -1063,6 +1094,15 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
                 slides += &format!(
                     r#"<draw:frame {pos} {marker}><draw:image xlink:href="{k}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>"#
                 )
+            } else if crate::shapes::lookup(&o.kind).is_some()
+                && !matches!(o.kind.as_str(), "rect" | "ellipse")
+            {
+                let path = crate::shapes::odf_path(o)?;
+                slides += &format!(
+                    r#"<draw:path {pos} draw:name="Meridian.shape.{}" svg:viewBox="0 0 10000 10000" svg:d="{path}">{}</draw:path>"#,
+                    o.kind,
+                    odtext(&o.text)
+                );
             } else if o.kind == "text" {
                 slides += &format!(
                     "<draw:frame {pos}><draw:text-box>{}</draw:text-box></draw:frame>",
@@ -1180,6 +1220,13 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                     continue;
                 }
                 "ellipse" | "circle" => "ellipse",
+                "path"
+                    if let Some(item) = attr(n, "name")
+                        .strip_prefix("Meridian.shape.")
+                        .and_then(crate::shapes::lookup) =>
+                {
+                    item.0
+                }
                 "rect" | "custom-shape" => "rect",
                 "frame" => "text",
                 _ => {
@@ -1200,6 +1247,7 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                 unit(attr(n, "width")).max(1.),
                 unit(attr(n, "height")).max(1.),
             );
+            o.y -= crate::shapes::path_offset(&o);
             o.group = n
                 .ancestors()
                 .filter(|v| v.has_tag_name("g"))
@@ -1216,10 +1264,14 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                     o.bold = attr(t, "font-weight") == "bold";
                     o.ink = attr(t, "color").into()
                 }
-                if let Some(g) = find(*style, "graphic-properties")
-                    && attr(g, "fill") == "solid"
-                {
-                    o.fill = attr(g, "fill-color").into()
+                if let Some(g) = find(*style, "graphic-properties") {
+                    if attr(g, "fill") == "solid" {
+                        o.fill = attr(g, "fill-color").into()
+                    }
+                    if attr(g, "stroke") == "solid" {
+                        o.border = attr(g, "stroke-color").into();
+                        o.stroke = unit(attr(g, "stroke-width")).max(0.1)
+                    }
                 }
             }
             if let Some(span) = find(n, "span")
