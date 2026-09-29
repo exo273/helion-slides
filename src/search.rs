@@ -39,10 +39,8 @@ fn find(d: &Deck, q: &str, case: bool, notes: bool) -> Vec<Hit> {
         };
         for (j, o) in s.objects.iter().enumerate() {
             if !o.locked
-                && matches!(
-                    o.kind.as_str(),
-                    "text" | "rect" | "ellipse" | "bubble" | "arrow" | "polygon" | "table"
-                )
+                && (matches!(o.kind.as_str(), "text" | "table")
+                    || shapes::lookup(&o.kind).is_some())
             {
                 scan(Some(j), &o.text)
             }
