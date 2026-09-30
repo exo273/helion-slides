@@ -246,3 +246,168 @@ fn insert(u: &Rc<Ui>, kind: &str) {
     }
     u.insert(o)
 }
+pub fn open(u: &Rc<Ui>) {
+    let (win, col) = tools::dialog(u, "Forma");
+    win.set_default_width(522);
+    let body = Row::new(Vertical, 8);
+    let scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .propagate_natural_height(true)
+        .max_content_height(475)
+        .child(&body)
+        .build();
+    col.append(&scroll);
+    let grid = gtk::Grid::builder()
+        .column_homogeneous(true)
+        .column_spacing(6)
+        .row_spacing(7)
+        .build();
+    body.append(&grid);
+    for (i, &(kind, name, _)) in ITEMS.iter().enumerate() {
+        let y = (i / 7 * 2) as i32;
+        if i % 7 == 0 {
+            let title = label(
+                tr(["Básicas", "Geometría", "Flechas", "Símbolos"][i / 7]),
+                "heading",
+            );
+            title.set_margin_top(if i == 0 { 2 } else { 8 });
+            grid.attach(&title, 0, y, 7, 1);
+        }
+        let area = DrawingArea::builder()
+            .content_width(44)
+            .content_height(48)
+            .build();
+        area.set_draw_func(move |a, c, w, h| {
+            let r = ratio(kind);
+            let width = 36. * r.min(1.);
+            let height = 32. * (1. / r).min(1.);
+            c.translate((w as f64 - width) * 0.5, (h as f64 - height) * 0.5);
+            path(c, kind, width, height);
+            let color = a.color();
+            let ink = |alpha| {
+                c.set_source_rgba(
+                    color.red() as f64,
+                    color.green() as f64,
+                    color.blue() as f64,
+                    alpha,
+                )
+            };
+            ink(0.19);
+            c.fill_preserve().unwrap();
+            ink(1.);
+            c.set_line_join(cairo::LineJoin::Round);
+            c.set_line_cap(cairo::LineCap::Round);
+            c.set_line_width(if kind == "line" { 2.5 } else { 1.65 });
+            c.stroke().unwrap();
+        });
+        let weak = win.downgrade();
+        let b = btn(u, name, move |u| {
+            if let Some(w) = weak.upgrade() {
+                w.close()
+            }
+            insert(u, kind)
+        });
+        b.set_child(Some(&area));
+        b.set_tooltip_text(Some(tr(name)));
+        b.update_property(&[gtk::accessible::Property::Label(tr(name))]);
+        b.add_css_class("shape-tile");
+        grid.attach(&b, (i % 7) as i32, y + 1, 1, 1);
+    }
+    win.present()
+}
+
+// Impress anchors a path at the top of its painted bounds.
+pub fn path_offset(o: &Obj) -> f64 {
+    match o.kind.as_str() {
+        "line" => o.h * 0.5,
+        "minus" => o.h * 0.38,
+        _ => 0.,
+    }
+}
+
+// Use the same vector contours in OpenDocument, including curved segments.
+pub fn odf_path(o: &Obj) -> Res<String> {
+    use cairo::PathSegment::*;
+    let s = cairo::ImageSurface::create(cairo::Format::ARgb32, 1, 1).map_err(|e| e.to_string())?;
+    let c = Context::new(&s).map_err(|e| e.to_string())?;
+    let w = 10000.;
+    let h = (w * o.h / o.w).clamp(1., 100000.);
+    path(&c, &o.kind, w, h);
+    let point = |(x, y): (f64, f64)| format!("{:.0} {:.0}", x, y * 10000. / h);
+    let mut d = String::new();
+    for seg in c.copy_path().map_err(|e| e.to_string())?.iter() {
+        d += &match seg {
+            MoveTo(a) => format!("M{} ", point(a)),
+            LineTo(a) => format!("L{} ", point(a)),
+            CurveTo(a, b, c) => format!("C{} {} {} ", point(a), point(b), point(c)),
+            ClosePath => "Z ".into(),
+        };
+    }
+    if let Some((closed, _)) = d.rsplit_once("Z M") {
+        d = format!("{closed}Z")
+    }
+    Ok(d)
+}
+
+#[test]
+fn editable_shapes_roundtrip() {
+    let tmp = std::env::temp_dir().join(glib::uuid_string_random().as_str());
+    let dir = std::env::var_os("SLIDES_SHAPE_TEST")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| tmp.clone());
+    fs::create_dir_all(&dir).unwrap();
+    let mut deck = Deck::default();
+    let slide = &mut deck.slides[0];
+    slide.objects.clear();
+    for (i, &(kind, _, preset)) in ITEMS.iter().enumerate() {
+        assert!(
+            !ITEMS[..i]
+                .iter()
+                .any(|item| item.0 == kind || item.2 == preset)
+        );
+        let mut o = Obj::new(
+            kind,
+            42. + 180. * (i % 7) as f64,
+            32. + 178. * (i / 7) as f64,
+            117.,
+            106.,
+        );
+        if kind == "line" {
+            o.border = "accent".into();
+            o.stroke = 5.
+        } else {
+            o.fill = "accent".into()
+        }
+        slide.objects.push(o);
+    }
+    for ext in ["mslide", "pptx", "odp"] {
+        let p = dir.join(format!("Shapes.{ext}"));
+        if ext == "mslide" {
+            atomic(&p, &files::native(&deck).unwrap()).unwrap()
+        } else {
+            office::write(&deck, &p, ext == "odp").unwrap()
+        }
+        let read = office::read(&p).unwrap();
+        let objects = &read.slides[0].objects;
+        assert_eq!(objects.len(), ITEMS.len(), "{ext}");
+        for (o, item) in objects.iter().zip(ITEMS) {
+            assert_eq!(o.kind, item.0, "{ext}");
+            let original = deck.slides[0]
+                .objects
+                .iter()
+                .find(|a| a.kind == o.kind)
+                .unwrap();
+            assert!(
+                (o.center().1 - original.center().1).abs() < 0.1,
+                "{ext} {}",
+                o.kind
+            );
+            if o.kind == "line" {
+                assert!(!o.border.is_empty(), "{ext}")
+            }
+        }
+    }
+    if dir == tmp {
+        fs::remove_dir_all(tmp).unwrap()
+    }
+}
