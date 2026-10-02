@@ -2,7 +2,7 @@
 
 Punto de partida — [0.2.0](https://github.com/exo273/meridian-slides/commit/7d6abd47f1d845d29ac4422abc0c2aa0339aec16). Las versiones siguientes son propuestas. Cada casilla representa un resultado que se puede probar.
 
-La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, miniaturas, temas, diseños, notas, tablas, gráficos multiserie, herramientas de presentación y exportación. La 1.0 RC1 supera 35 pruebas generales y cinco específicas. La compatibilidad con PowerPoint de escritorio sigue pendiente de verificación.
+La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, miniaturas, temas, diseños, notas, tablas, gráficos multiserie, herramientas de presentación y exportación. La 1.0 RC2 supera 36 pruebas generales y cinco específicas. La compatibilidad con PowerPoint de escritorio sigue pendiente de verificación.
 
 ## 0.2.1 · Correcciones incluidas en 0.3.0
 
@@ -92,6 +92,12 @@ La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, 
 - [x] Comparar tres transiciones con [la prueba de composición](tests/gpu.sh) sobre la plantilla Datos. En la Radeon RX 580 con Wayland, 60 fotogramas de 1920 × 1080 fuera de pantalla con lectura de píxeles tardaron 1,13 s frente a 0,57 s al reutilizar texturas en Vulkan y 1,05 s frente a 0,52 s en OpenGL. Con Cairo tardaron 0,64 s frente a 0,79 s, por lo que se conserva el dibujo directo. Estas cifras incluyen preparar las texturas y no miden la frecuencia del monitor. La prueba compara también los píxeles a mitad de cada efecto.
 - [x] Repetir el intercambio con LibreOffice, la recuperación entre ventanas, la presentación en dos monitores virtuales y el ensayo con 100 diapositivas.
 - [ ] Antes de declarar estable la 1.0, revisar archivos en PowerPoint de escritorio y ensayar con un proyector físico. Queda pendiente la revisión con lector de pantalla y hablantes nativos.
+
+## 1.0.0-rc.2 · Galerías visuales
+
+- [x] Ampliar de 6 a 28 formas con previsualizaciones agrupadas y nombres accesibles en los 14 idiomas de la interfaz.
+- [x] Previsualizar los cuatro tipos de gráfico y los cinco estilos con la paleta de la diapositiva.
+- [x] Comprobar los 28 tipos y la posición vertical al reabrir MSLIDE, PPTX y ODP con `cargo test editable_shapes_roundtrip`. Con la variable SLIDES_SHAPE_TEST se puede indicar un directorio de salida vacío para inspeccionar los tres archivos. Se revisaron las exportaciones en LibreOffice Impress.
 
 ## Comprobaciones para cada entrega
 

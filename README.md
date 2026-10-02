@@ -2,7 +2,7 @@
 
 [Plan de mejoras y pruebas por versión](ROADMAP.md)
 
-Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 1.0.0-rc.1 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
+Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 1.0.0-rc.2 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
 
 ![Editor con la presentación de bienvenida](assets/editor.png)
 
@@ -13,6 +13,16 @@ Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La v
 3. Prueba los temas en **Diseño**. El tema claro u oscuro de la interfaz es independiente de los colores de la presentación.
 4. Añade notas bajo el lienzo y pulsa **F5** para presentar.
 5. Guarda el original en **.mslide**. Usa **Archivo → Exportar** para compartir copias.
+
+## Galerías visuales de la 1.0 RC2
+
+En **Inicio → Forma** o **Insertar → Forma**, elige una de las 28 siluetas. Pasa el puntero sobre una figura para ver su nombre. Al pulsarla aparece en el centro de la diapositiva, seleccionada para moverla, cambiar el tamaño o aplicar un estilo. Esc cierra la galería.
+
+![Galería de formas con una estrella resaltada](assets/formas.png)
+
+**Insertar → Gráfico** muestra cuatro gráficos de ejemplo con los colores del tema. Al elegir uno se abre su editor de datos. **Inicio → Estilos** permite comparar las cinco opciones antes de aplicar una a la selección.
+
+Las formas se guardan como figuras editables en PPTX. En ODP se usan rectángulos, elipses y trazados vectoriales. La geometría de los símbolos de PowerPoint puede variar ligeramente. Conserva el archivo .mslide como original.
 
 ## Rendimiento y controles de la 1.0 RC1
 
@@ -161,7 +171,7 @@ En Linux x86-64 con bibliotecas compatibles, extrae el paquete y ejecuta `./inst
 
 ### Paquete Flatpak
 
-El paquete x86-64 requiere GNOME Platform 51. Instala el paquete local con `flatpak install --user ./Meridian-Slides-1.0.0-rc.1-Linux-x86_64.flatpak`. Usa `flatpak run io.github.exo273.MeridianSlides` para abrirlo. El paquete usa los selectores de archivos del escritorio y tiene sus propios datos. Para el corrector puedes añadir los pares .aff y .dic en el subdirectorio dictionaries de los datos de la aplicación. Para empaquetarlo desde el binario compilado ejecuta `bash packaging/flatpak.sh` con la plataforma 51 instalada.
+El paquete x86-64 requiere GNOME Platform 51. Instala el paquete local con `flatpak install --user ./Meridian-Slides-1.0.0-rc.2-Linux-x86_64.flatpak`. Usa `flatpak run io.github.exo273.MeridianSlides` para abrirlo. El paquete usa los selectores de archivos del escritorio y tiene sus propios datos. Para el corrector puedes añadir los pares .aff y .dic en el subdirectorio dictionaries de los datos de la aplicación. Para empaquetarlo desde el binario compilado ejecuta `bash packaging/flatpak.sh` con la plataforma 51 instalada.
 
 ### Compilación
 
