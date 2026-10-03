@@ -308,6 +308,7 @@ pub fn align_dialog(u: &Rc<Ui>) {
                 }
             });
             b.remove_css_class("flat");
+            gallery::alignment(&b, name, axis, Some(mode));
             grid.attach(&b, mode as i32, axis as i32, 1, 1)
         }
     }
@@ -322,6 +323,7 @@ pub fn align_dialog(u: &Rc<Ui>) {
                 w.close()
             }
         });
+        gallery::alignment(&b, key, axis, None);
         b.set_hexpand(true);
         b.remove_css_class("flat");
         row.append(&b)
