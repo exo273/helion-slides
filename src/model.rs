@@ -25,6 +25,7 @@ pub const LAYOUTS: [&str; 8] = [
 pub struct Obj {
     pub slot: String,
     pub kind: String,
+    pub surface: surface::Finish,
     pub name: String,
     pub hidden: bool,
     pub framed: bool,
@@ -80,6 +81,7 @@ impl Default for Obj {
         Self {
             slot: String::new(),
             kind: "text".into(),
+            surface: Default::default(),
             name: String::new(),
             hidden: false,
             framed: false,
