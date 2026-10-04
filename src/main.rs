@@ -13,6 +13,7 @@ mod pictures;
 mod rich;
 mod sheet;
 mod sorter;
+mod surface;
 use rich::{Para, Run, Style};
 mod canvas;
 mod files;
@@ -662,7 +663,7 @@ fn build(app: &adw::Application) -> Rc<Ui> {
 }
 fn main() {
     if Path::new("/.flatpak-info").is_file() {
-        for name in ["Bienvenida", "Patron", "Ensayo", "Datos"] {
+        for name in ["Bienvenida", "Patron", "Ensayo", "Datos", "Materiales"] {
             let path = data().join("templates").join(format!("{name}.mslide"));
             if !path.exists()
                 && let Ok(bytes) = fs::read(format!("/app/share/meridian-slides/{name}.mslide"))
