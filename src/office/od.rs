@@ -103,6 +103,7 @@ pub(super) fn chart(
         r#"<manifest:file-entry manifest:full-path="{path}/" manifest:media-type="application/vnd.oasis.opendocument.chart"/><manifest:file-entry manifest:full-path="{path}/content.xml" manifest:media-type="text/xml"/>"#
     );
     let kind = match o.kind.as_str() {
+        "pie" if o.surface.ring => "ring",
         "pie" => "circle",
         "plot" => "line",
         _ => "bar",
@@ -156,7 +157,7 @@ pub(super) fn chart(
     } else {
         0
     }) {
-        let color = hex(d, render::series_color(j));
+        let color = hex(d, surface::series(o, j));
         let stroke = if kind == "line" { "solid" } else { "none" };
         series_styles += &format!(
             r##"<style:style style:name="series{j}" style:family="chart" style:data-style-name="unit"><style:chart-properties chart:data-label-number="{labels}" chart:link-data-style-to-source="false"/><style:graphic-properties draw:stroke="{stroke}" svg:stroke-width="1.5pt" svg:stroke-color="#{color}" draw:fill="solid" draw:fill-color="#{color}"/></style:style>"##
@@ -320,6 +321,10 @@ pub(super) fn read_chart(src: &str, o: &mut Obj) -> Res<()> {
         Some("bar") if opt(plot, "vertical") == "true" => "bar",
         Some("bar") => "column",
         Some("line") => "plot",
+        Some("ring") => {
+            o.surface.ring = true;
+            "pie"
+        }
         Some("circle") => "pie",
         _ => return Err(tr("Gráfico").into()),
     }
