@@ -300,3 +300,230 @@ fn tile(name: &str, child: &DrawingArea) -> gtk::ToggleButton {
     b.update_property(&[gtk::accessible::Property::Label(tr(name))]);
     b
 }
+pub fn open(u: &Rc<Ui>) {
+    let d = u.deck.borrow();
+    let Some(o) = u
+        .sel
+        .borrow()
+        .iter()
+        .rev()
+        .filter_map(|&j| d.slides[u.index.get()].objects.get(j))
+        .find(|o| supported(o))
+        .cloned()
+    else {
+        drop(d);
+        u.error(tr("Selecciona una forma o un gráfico"));
+        return;
+    };
+    let style = Rc::new(
+        d.local_style(u.index.get())
+            .unwrap_or_else(|| d.style_only()),
+    );
+    drop(d);
+    let (win, col) = tools::dialog(u, "Materiales y 3D");
+    win.set_default_width(630);
+    let body = Row::new(Vertical, 9);
+    col.append(
+        &gtk::ScrolledWindow::builder()
+            .child(&body)
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .propagate_natural_height(true)
+            .max_content_height(500)
+            .build(),
+    );
+    let state = Rc::new(Cell::new(o.surface));
+    let view = preview(style.clone(), o.clone(), state.clone(), 400, 186);
+    body.append(&view);
+    let refresh = Rc::new({
+        let state = state.clone();
+        let a = view.downgrade();
+        move |f: Finish| {
+            state.set(f);
+            if let Some(a) = a.upgrade() {
+                a.queue_draw()
+            }
+        }
+    });
+    let row = Row::new(Horizontal, 6);
+    row.set_homogeneous(true);
+    body.append(&row);
+    let mut group = None;
+    for (name, mat) in [
+        ("Plano", Flat),
+        ("Mate", Matte),
+        ("Cristal", Glass),
+        ("Metal", Metal),
+        ("Perla", Pearl),
+        ("Brillo", Gloss),
+    ] {
+        let mut item = Obj::new("roundRect", 0., 0., 100., 82.);
+        item.fill = if !chart(&o.kind) && !o.fill.is_empty() {
+            o.fill.clone()
+        } else {
+            "accent".into()
+        };
+        let sample = Finish {
+            material: mat,
+            depth: if mat == Flat { 0 } else { 60 },
+            ..Default::default()
+        };
+        let b = tile(
+            name,
+            &preview(style.clone(), item, Rc::new(Cell::new(sample)), 58, 48),
+        );
+        b.set_group(group.as_ref());
+        group.get_or_insert_with(|| b.clone());
+        b.set_active(mat == o.surface.material);
+        let set = refresh.clone();
+        let s = state.clone();
+        b.connect_toggled(move |b| {
+            if b.is_active() {
+                set(Finish {
+                    material: mat,
+                    ..s.get()
+                })
+            }
+        });
+        row.append(&b);
+    }
+    let grid = gtk::Grid::builder()
+        .column_spacing(12)
+        .row_spacing(2)
+        .build();
+    let mut sliders = vec![];
+    for (i, (name, lo, hi, value)) in [
+        ("Profundidad", 0., 100., o.surface.depth as f64),
+        ("Ángulo 3D", -180., 180., o.surface.angle as f64),
+        ("Iluminación", 0., 100., o.surface.light as f64),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let a = gtk::Scale::with_range(Horizontal, lo, hi, 1.);
+        a.set_hexpand(true);
+        a.set_draw_value(true);
+        a.set_value_pos(gtk::PositionType::Right);
+        a.set_digits(0);
+        a.set_value(value);
+        a.update_property(&[gtk::accessible::Property::Label(tr(name))]);
+        let set = refresh.clone();
+        let s = state.clone();
+        a.connect_value_changed(move |a| {
+            let mut f = s.get();
+            let v = a.value().round();
+            match i {
+                0 => f.depth = v as u8,
+                1 => f.angle = v as i16,
+                _ => f.light = v as u8,
+            }
+            set(f)
+        });
+        grid.attach(&label(tr(name), "section"), 0, i as i32, 1, 1);
+        grid.attach(&a, 1, i as i32, 1, 1);
+        sliders.push(a);
+    }
+    let drag = gtk::GestureDrag::new();
+    let angle = sliders[1].clone();
+    let start = Rc::new(Cell::new(0.));
+    let original = start.clone();
+    let slider = angle.clone();
+    drag.connect_drag_begin(move |_, _, _| original.set(slider.value()));
+    drag.connect_drag_update(move |_, dx, _| {
+        angle.set_value((start.get() + dx + 180.).rem_euclid(360.) - 180.)
+    });
+    view.add_controller(drag);
+    view.set_cursor_from_name(Some("ew-resize"));
+    view.set_tooltip_text(Some(tr("Ángulo 3D")));
+    let opts = Row::new(Horizontal, 10);
+    for (i, name) in ["Sombra", "Anillo"].iter().enumerate() {
+        if i == 1 && o.kind != "pie" {
+            continue;
+        }
+        let b = gtk::CheckButton::with_label(tr(name));
+        b.set_active(if i == 0 {
+            o.surface.shade
+        } else {
+            o.surface.ring
+        });
+        let set = refresh.clone();
+        let s = state.clone();
+        b.connect_toggled(move |b| {
+            let mut f = s.get();
+            if i == 0 {
+                f.shade = b.is_active()
+            } else {
+                f.ring = b.is_active()
+            }
+            set(f)
+        });
+        opts.append(&b);
+    }
+    for (name, value) in [("2D", 0.), ("3D", 65.)] {
+        let b = Button::with_label(name);
+        let a = sliders[0].clone();
+        b.connect_clicked(move |_| a.set_value(value));
+        opts.append(&b);
+    }
+    if chart(&o.kind) {
+        let mut group = None;
+        for i in 0..4 {
+            let a = DrawingArea::builder()
+                .content_width(57)
+                .content_height(20)
+                .build();
+            let d = style.clone();
+            let mut sample = Obj::default();
+            sample.surface.palette = i;
+            a.set_draw_func(move |_, c, _, _| {
+                for j in 0..4 {
+                    render::color(c, d.color(series(&sample, j)));
+                    c.arc(7. + j as f64 * 14., 10., 6., 0., TAU);
+                    c.fill().unwrap()
+                }
+            });
+            let b = gtk::ToggleButton::builder()
+                .child(&a)
+                .css_classes(["flat", "swatches"])
+                .build();
+            b.set_group(group.as_ref());
+            group.get_or_insert_with(|| b.clone());
+            b.set_active(o.surface.palette == i);
+            let name = format!("{} {}", tr("Paleta"), i + 1);
+            b.set_tooltip_text(Some(&name));
+            b.update_property(&[gtk::accessible::Property::Label(&name)]);
+            let set = refresh.clone();
+            let s = state.clone();
+            b.connect_toggled(move |b| {
+                if b.is_active() {
+                    set(Finish {
+                        palette: i,
+                        ..s.get()
+                    })
+                }
+            });
+            opts.append(&b);
+        }
+    }
+    body.append(&grid);
+    body.append(&opts);
+    tools::apply(u, &win, &col, move |u| {
+        u.objects(|o| {
+            if supported(o) {
+                let mut f = state.get();
+                if !chart(&o.kind) {
+                    f.palette = 0;
+                    if f.active() {
+                        o.gradient.clear()
+                    }
+                    if o.fill.is_empty() && f.active() {
+                        o.fill = "accent".into()
+                    }
+                }
+                if o.kind != "pie" {
+                    f.ring = false
+                }
+                o.surface = f;
+            }
+        })
+    })
+}
