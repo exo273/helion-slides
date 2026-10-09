@@ -338,5 +338,18 @@
   "Corazón": "Heart",
   "Rayo": "Lightning bolt",
   "Anillo": "Ring",
-  "Nube": "Cloud"
+  "Nube": "Cloud",
+  "Materiales y 3D": "Materials and 3D",
+  "Selecciona una forma o un gráfico": "Select a shape or chart",
+  "Plano": "Flat",
+  "Mate": "Matte",
+  "Cristal": "Glass",
+  "Metal": "Metal",
+  "Perla": "Pearl",
+  "Brillo": "Gloss",
+  "Profundidad": "Depth",
+  "Ángulo 3D": "3D angle",
+  "Iluminación": "Lighting",
+  "Columnas 3D": "3D columns",
+  "Anillo 3D": "3D doughnut"
 }

@@ -338,5 +338,18 @@
   "Corazón": "Hjärta",
   "Rayo": "Blixt",
   "Anillo": "Ring",
-  "Nube": "Moln"
+  "Nube": "Moln",
+  "Materiales y 3D": "Material och 3D",
+  "Selecciona una forma o un gráfico": "Välj en form eller ett diagram",
+  "Plano": "Platt",
+  "Mate": "Matt",
+  "Cristal": "Glas",
+  "Metal": "Metall",
+  "Perla": "Pärla",
+  "Brillo": "Glans",
+  "Profundidad": "Djup",
+  "Ángulo 3D": "3D-vinkel",
+  "Iluminación": "Belysning",
+  "Columnas 3D": "3D-kolumner",
+  "Anillo 3D": "3D-ring"
 }

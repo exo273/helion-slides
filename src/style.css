@@ -39,3 +39,5 @@ textview.inline text {caret-color:@accent_color;}
 button.shape-tile, button.sample-tile { padding:4px; border-radius:10px; background:alpha(currentColor,.05); }
 button.shape-tile:hover, button.shape-tile:focus-visible, button.sample-tile:hover {background:alpha(@accent_color,.14);color:@accent_color;box-shadow:inset 0 0 0 1px alpha(@accent_color,.55);}
 button.shape-tile:active {background:alpha(@accent_color,.25);}
+button.sample-tile:checked,button.swatches:checked {background:alpha(@accent_color,.16);box-shadow:inset 0 0 0 2px @accent_color;}
+button.swatches { padding:4px; border-radius:8px; }

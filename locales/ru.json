@@ -338,5 +338,18 @@
   "Corazón": "Сердце",
   "Rayo": "Молния",
   "Anillo": "Кольцо",
-  "Nube": "Облако"
+  "Nube": "Облако",
+  "Materiales y 3D": "Материалы и 3D",
+  "Selecciona una forma o un gráfico": "Выберите фигуру или диаграмму",
+  "Plano": "Плоский",
+  "Mate": "Матовый",
+  "Cristal": "Стекло",
+  "Metal": "Металл",
+  "Perla": "Жемчуг",
+  "Brillo": "Глянец",
+  "Profundidad": "Глубина",
+  "Ángulo 3D": "Угол 3D",
+  "Iluminación": "Освещение",
+  "Columnas 3D": "Столбцы 3D",
+  "Anillo 3D": "Кольцо 3D"
 }

@@ -2,7 +2,7 @@
 
 [Plan de mejoras y pruebas por versión](ROADMAP.md)
 
-Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 1.0.0-rc.2 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
+Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 1.0.0-rc.3 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
 
 ![Editor con la presentación de bienvenida](assets/editor.png)
 
@@ -13,6 +13,21 @@ Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La v
 3. Prueba los temas en **Diseño**. El tema claro u oscuro de la interfaz es independiente de los colores de la presentación.
 4. Añade notas bajo el lienzo y pulsa **F5** para presentar.
 5. Guarda el original en **.mslide**. Usa **Archivo → Exportar** para compartir copias.
+
+## Materiales y relieve en 1.0 RC3
+
+Abre la plantilla [Materiales](assets/Materiales.mslide) o elige **Insertar → Gráfico → Columnas 3D** o **Anillo 3D**. Los valores son de ejemplo y puedes editarlos con doble clic. La galería de degradados incluye nueve combinaciones y permite seleccionar un color personalizado.
+
+![Columnas y anillo con relieve y muestras de acabado](assets/materiales.png)
+
+1. Selecciona una figura rellenable o un gráfico y abre **Formato → Materiales y 3D**.
+2. Elige entre plano, mate, cristal, metal, perla y brillo. Ajusta la profundidad, la iluminación y la sombra. Arrastra horizontalmente la vista previa para cambiar el ángulo. Los botones **2D** y **3D** establecen la profundidad en 0 y 65.
+3. Para gráficos, selecciona una de las cuatro paletas. El botón **Anillo** cambia la forma de un gráfico circular. En los gráficos de líneas se aplica relieve a los marcadores.
+4. Pulsa **Aplicar** para actualizar la selección en un solo paso. Esc descarta la prueba. El degradado y los materiales son acabados alternativos para la misma figura.
+
+El relieve se dibuja mediante proyección y sombreado con Cairo. El ángulo modifica la proyección, sin rotación libre de cámara. El archivo nativo guarda los parámetros. PDF, SVG e imágenes conservan el aspecto. PPTX y ODP exportan gráficos editables, incluido el anillo, con una representación simplificada de los materiales y la perspectiva.
+
+En la cinta, pasa el puntero por las miniaturas de **Transiciones** o **Animaciones** para ver el movimiento. **Organizar → Alinear** ilustra las seis alineaciones y las dos distribuciones.
 
 ## Galerías visuales de la 1.0 RC2
 
@@ -171,7 +186,7 @@ En Linux x86-64 con bibliotecas compatibles, extrae el paquete y ejecuta `./inst
 
 ### Paquete Flatpak
 
-El paquete x86-64 requiere GNOME Platform 51. Instala el paquete local con `flatpak install --user ./Meridian-Slides-1.0.0-rc.2-Linux-x86_64.flatpak`. Usa `flatpak run io.github.exo273.MeridianSlides` para abrirlo. El paquete usa los selectores de archivos del escritorio y tiene sus propios datos. Para el corrector puedes añadir los pares .aff y .dic en el subdirectorio dictionaries de los datos de la aplicación. Para empaquetarlo desde el binario compilado ejecuta `bash packaging/flatpak.sh` con la plataforma 51 instalada.
+El paquete x86-64 requiere GNOME Platform 51. Instala el paquete local con `flatpak install --user ./Meridian-Slides-1.0.0-rc.3-Linux-x86_64.flatpak`. Usa `flatpak run io.github.exo273.MeridianSlides` para abrirlo. El paquete usa los selectores de archivos del escritorio y tiene sus propios datos. Para el corrector puedes añadir los pares .aff y .dic en el subdirectorio dictionaries de los datos de la aplicación. Para empaquetarlo desde el binario compilado ejecuta `bash packaging/flatpak.sh` con la plataforma 51 instalada.
 
 ### Compilación
 

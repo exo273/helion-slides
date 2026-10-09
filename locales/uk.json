@@ -338,5 +338,18 @@
   "Corazón": "Серце",
   "Rayo": "Блискавка",
   "Anillo": "Кільце",
-  "Nube": "Хмара"
+  "Nube": "Хмара",
+  "Materiales y 3D": "Матеріали та 3D",
+  "Selecciona una forma o un gráfico": "Виберіть фігуру або діаграму",
+  "Plano": "Плоский",
+  "Mate": "Матовий",
+  "Cristal": "Скло",
+  "Metal": "Метал",
+  "Perla": "Перли",
+  "Brillo": "Глянець",
+  "Profundidad": "Глибина",
+  "Ángulo 3D": "Кут 3D",
+  "Iluminación": "Освітлення",
+  "Columnas 3D": "Стовпці 3D",
+  "Anillo 3D": "Кільце 3D"
 }

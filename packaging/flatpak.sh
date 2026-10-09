@@ -16,7 +16,7 @@ install -Dm644 meridian-slides.svg "$base/share/icons/hicolor/scalable/apps/$id.
 install -Dm644 assets/LICENSE-python-pptx "$base/share/licenses/$id/python-pptx"
 mkdir -p "$base/bin/engines" "$base/share/meridian-slides" "$base/share/applications" "$base/share/mime/packages"
 cp -R engines/assets engines/licenses "$base/bin/engines/"
-cp assets/{Bienvenida,Patron,Ensayo,Datos}.mslide "$base/share/meridian-slides/"
+cp assets/{Bienvenida,Patron,Ensayo,Datos,Materiales}.mslide "$base/share/meridian-slides/"
 sed -n '/^\[Desktop Entry\]/,/^DESKTOP$/p' instalar.sh |sed -e '/^DESKTOP$/d' -e 's/^Exec=.*/Exec=meridian-slides %F/' -e "s/^Icon=.*/Icon=$id/" >"$base/share/applications/$id.desktop"
 sed -n '/^<?xml/,/<\/mime-info>/p' instalar.sh >"$base/share/mime/packages/$id.xml"
 desktop-file-validate "$base/share/applications/$id.desktop"

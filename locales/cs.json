@@ -338,5 +338,18 @@
   "Corazón": "Srdce",
   "Rayo": "Blesk",
   "Anillo": "Prstenec",
-  "Nube": "Mrak"
+  "Nube": "Mrak",
+  "Materiales y 3D": "Materiály a 3D",
+  "Selecciona una forma o un gráfico": "Vyberte tvar nebo graf",
+  "Plano": "Plochý",
+  "Mate": "Matný",
+  "Cristal": "Sklo",
+  "Metal": "Kov",
+  "Perla": "Perleť",
+  "Brillo": "Lesk",
+  "Profundidad": "Hloubka",
+  "Ángulo 3D": "Úhel 3D",
+  "Iluminación": "Osvětlení",
+  "Columnas 3D": "3D sloupce",
+  "Anillo 3D": "3D prstenec"
 }
