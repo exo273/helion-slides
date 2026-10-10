@@ -2,7 +2,7 @@
 
 [Plan de mejoras y pruebas por versión](ROADMAP.md)
 
-Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 1.0.0-rc.3 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
+Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 1.0.0-rc.4 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
 
 ![Editor con la presentación de bienvenida](assets/editor.png)
 
@@ -13,6 +13,17 @@ Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La v
 3. Prueba los temas en **Diseño**. El tema claro u oscuro de la interfaz es independiente de los colores de la presentación.
 4. Añade notas bajo el lienzo y pulsa **F5** para presentar.
 5. Guarda el original en **.mslide**. Usa **Archivo → Exportar** para compartir copias.
+
+## Transparencia y esquinas en 1.0 RC4
+
+En **Formato → Materiales y 3D**, escribe un porcentaje o mueve el deslizador. La cuadrícula de la vista previa solo sirve de referencia y se queda fuera de la presentación.
+
+![Controles de transparencia y redondeo](assets/transparencia.png)
+
+- **Transparencia** regula el material completo, incluido el relieve. El 0 % lo deja opaco y el 100 % permite ver el fondo por completo. Cristal comienza en 40 % si todavía no has fijado un valor. El texto y las etiquetas de datos siguen siendo legibles. Para atenuar el objeto entero utiliza **Propiedades → Opacidad**.
+- **Redondeo** suaviza las esquinas de rectángulos, polígonos, columnas, barras y sectores circulares. El valor máximo de un rectángulo corresponde a la mitad del lado menor. El control se oculta en curvas sin esquinas editables y gráficos de líneas.
+
+Prueba los valores en el [ejemplo editable con franjas de contraste](assets/Cristal.mslide). Para conservar los ajustes de material usa el formato nativo. En otros formatos editables algunos efectos se simplifican.
 
 ## Materiales y relieve en 1.0 RC3
 
@@ -186,7 +197,7 @@ En Linux x86-64 con bibliotecas compatibles, extrae el paquete y ejecuta `./inst
 
 ### Paquete Flatpak
 
-El paquete x86-64 requiere GNOME Platform 51. Instala el paquete local con `flatpak install --user ./Meridian-Slides-1.0.0-rc.3-Linux-x86_64.flatpak`. Usa `flatpak run io.github.exo273.MeridianSlides` para abrirlo. El paquete usa los selectores de archivos del escritorio y tiene sus propios datos. Para el corrector puedes añadir los pares .aff y .dic en el subdirectorio dictionaries de los datos de la aplicación. Para empaquetarlo desde el binario compilado ejecuta `bash packaging/flatpak.sh` con la plataforma 51 instalada.
+El paquete x86-64 requiere GNOME Platform 51. Instala el paquete local con `flatpak install --user ./Meridian-Slides-1.0.0-rc.4-Linux-x86_64.flatpak`. Usa `flatpak run io.github.exo273.MeridianSlides` para abrirlo. El paquete usa los selectores de archivos del escritorio y tiene sus propios datos. Para el corrector puedes añadir los pares .aff y .dic en el subdirectorio dictionaries de los datos de la aplicación. Para empaquetarlo desde el binario compilado ejecuta `bash packaging/flatpak.sh` con la plataforma 51 instalada.
 
 ### Compilación
 
