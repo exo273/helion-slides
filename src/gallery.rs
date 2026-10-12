@@ -621,7 +621,11 @@ pub fn gradients(u: &Rc<Ui>) {
                 if !o.locked {
                     o.fill = x.into();
                     o.gradient = y.into();
-                    o.surface = Default::default()
+                    o.surface = surface::Finish {
+                        rounding: o.surface.rounding,
+                        transparency: o.surface.transparency,
+                        ..Default::default()
+                    }
                 }
             });
         });
