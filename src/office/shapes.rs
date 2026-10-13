@@ -7,7 +7,7 @@ pub(super) fn paint(d: &Deck, o: &Obj) -> String {
         format!(
             r#"<a:srgbClr val="{}"><a:alpha val="{}"/></a:srgbClr>"#,
             hex(d, v),
-            (o.opacity.clamp(0., 1.) * 100000.) as i32
+            (o.opacity.clamp(0., 1.) * o.surface.alpha() * 100000.) as i32
         )
     };
     if o.gradient.is_empty() {
