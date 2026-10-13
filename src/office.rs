@@ -327,13 +327,21 @@ fn ppt(d: &Deck, z: &mut Archive) -> Res<()> {
                 items += &format!(
                     r#"<p:sp><p:nvSpPr>{nv}<p:cNvSpPr txBox="{}"/><p:nvPr>{ph}</p:nvPr></p:nvSpPr><p:spPr>{xfrm}<a:prstGeom prst="{}">{}</a:prstGeom>{}<a:ln w="{}">{}{}</a:ln>{}</p:spPr><p:txBody><a:bodyPr lIns="38100" tIns="0" rIns="38100" bIns="0" anchor="t" numCol="{}">{}</a:bodyPr><a:lstStyle/>{}</p:txBody></p:sp>"#,
                     (o.kind == "text") as u8,
-                    geom(&o.kind),
+                    if o.kind == "rect" && o.surface.round() > 0. {
+                        "roundRect"
+                    } else {
+                        geom(&o.kind)
+                    },
                     match o.kind.as_str() {
+                        "rect" | "roundRect" if o.surface.rounding.is_some() => format!(
+                            r#"<a:avLst><a:gd name="adj" fmla="val {:.0}"/></a:avLst>"#,
+                            o.surface.round() * 100000.
+                        ),
                         "leftRightArrow" | "upDownArrow" =>
-                            r#"<a:avLst><a:gd name="adj1" fmla="val 36000"/><a:gd name="adj2" fmla="val 28000"/></a:avLst>"#,
+                            r#"<a:avLst><a:gd name="adj1" fmla="val 36000"/><a:gd name="adj2" fmla="val 28000"/></a:avLst>"#.to_owned(),
                         "arrow" | "upArrow" | "leftArrow" | "downArrow" =>
-                            r#"<a:avLst><a:gd name="adj1" fmla="val 30000"/><a:gd name="adj2" fmla="val 35000"/></a:avLst>"#,
-                        _ => "<a:avLst/>",
+                            r#"<a:avLst><a:gd name="adj1" fmla="val 30000"/><a:gd name="adj2" fmla="val 35000"/></a:avLst>"#.to_owned(),
+                        _ => "<a:avLst/>".to_owned(),
                     },
                     shapes::paint(d, o),
                     em(o.stroke),
@@ -834,6 +842,13 @@ fn read_ppt(z: &mut Z, report: &mut Report) -> Res<Deck> {
                         }
                         if let Some(geom) = find(props, "prstGeom") {
                             let preset = attr(geom, "prst");
+                            if preset == "roundRect"
+                                && let Some(v) = find(geom, "gd")
+                                    .and_then(|g| attr(g, "fmla").strip_prefix("val "))
+                                    .and_then(|s| s.parse::<f64>().ok())
+                            {
+                                o.surface.rounding = Some((v / 500.).round().clamp(0., 100.) as u8);
+                            }
                             o.kind = match preset {
                                 "straightConnector1" => "line",
                                 "rect"
@@ -1061,9 +1076,10 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
             };
             let family = esc(if o.font.is_empty() { &d.font } else { &o.font });
             styles += &format!(
-                r##"<style:style style:family="graphic" style:name="{id}"><style:graphic-properties draw:fill="{}" draw:fill-color="#{}" {stroke}/><style:text-properties fo:font-family="{family}" fo:font-size="{}pt" fo:font-weight="{}" fo:color="#{}"/></style:style>"##,
+                r##"<style:style style:family="graphic" style:name="{id}"><style:graphic-properties draw:fill="{}" draw:fill-color="#{}" draw:opacity="{:.0}%" {stroke}/><style:text-properties fo:font-family="{family}" fo:font-size="{}pt" fo:font-weight="{}" fo:color="#{}"/></style:style>"##,
                 if o.fill.is_empty() { "none" } else { "solid" },
                 hex(d, &o.fill),
+                100. * o.surface.alpha() * o.opacity,
                 o.size * 0.75,
                 if o.bold { "bold" } else { "normal" },
                 hex(d, &o.ink)
@@ -1095,11 +1111,17 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
                     r#"<draw:frame {pos} {marker}><draw:image xlink:href="{k}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>"#
                 )
             } else if crate::shapes::lookup(&o.kind).is_some()
-                && !matches!(o.kind.as_str(), "rect" | "ellipse")
+                && (!matches!(o.kind.as_str(), "rect" | "ellipse")
+                    || o.kind == "rect" && o.surface.round() > 0.)
             {
                 let path = crate::shapes::odf_path(o)?;
+                let radius = o
+                    .surface
+                    .rounding
+                    .map(|r| format!(r#"draw:id="radius-{r}-{id}""#))
+                    .unwrap_or_default();
                 slides += &format!(
-                    r#"<draw:path {pos} draw:name="Meridian.shape.{}" svg:viewBox="0 0 10000 10000" svg:d="{path}">{}</draw:path>"#,
+                    r#"<draw:path {pos} {radius} draw:name="Meridian.shape.{}" svg:viewBox="0 0 10000 10000" svg:d="{path}">{}</draw:path>"#,
                     o.kind,
                     odtext(&o.text)
                 );
@@ -1247,6 +1269,11 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                 unit(attr(n, "width")).max(1.),
                 unit(attr(n, "height")).max(1.),
             );
+            if n.has_tag_name("path") && attr(n, "name").starts_with("Meridian.shape.") {
+                o.surface.rounding = attr(n, "id")
+                    .strip_prefix("radius-")
+                    .and_then(|s| s.split('-').next()?.parse().ok());
+            }
             o.y -= crate::shapes::path_offset(&o);
             o.group = n
                 .ancestors()
@@ -1265,6 +1292,12 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                     o.ink = attr(t, "color").into()
                 }
                 if let Some(g) = find(*style, "graphic-properties") {
+                    if let Some(percent) = attr(g, "opacity")
+                        .strip_suffix('%')
+                        .and_then(|s| s.parse::<u8>().ok())
+                    {
+                        o.surface.transparency = Some(100 - percent.min(100));
+                    }
                     if attr(g, "fill") == "solid" {
                         o.fill = attr(g, "fill-color").into()
                     }
