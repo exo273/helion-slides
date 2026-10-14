@@ -180,7 +180,7 @@ pub fn link_at(d: &Deck, o: &Obj, x: f64, y: f64) -> Option<String> {
         .find(|((a, b, w, h), _)| u >= *a && u < a + w && v >= *b && v < b + h)
         .map(|v| v.1)
 }
-use crate::shapes::path;
+
 thread_local! {static CACHE:RefCell<Vec<(std::sync::Weak<String>,Pixbuf)>>=const{RefCell::new(vec![])}}
 pub fn pix(data: &Arc<String>) -> Option<Pixbuf> {
     CACHE.with_borrow_mut(|cache| {
@@ -373,7 +373,11 @@ fn chart(c: &C, d: &Deck, o: &Obj) {
         for (i, v) in data.values.iter().enumerate() {
             let end = a + TAU * v[0] / sum;
             color(c, d.color(surface::series(o, i)));
-            if o.surface.active() || o.surface.ring {
+            if o.surface.active()
+                || o.surface.ring
+                || o.surface.round() > 0.
+                || o.surface.alpha() < 1.
+            {
                 o.surface
                     .sector(c, d.color(surface::series(o, i)), cx, h / 2., rad, a, end);
             } else {
@@ -545,20 +549,23 @@ fn chart(c: &C, d: &Deck, o: &Obj) {
             let center = origin + slot / 2.;
             if plot {
                 if let Some((x, y)) = last[j] {
+                    let (r, g, b0) = rgb(d.color(ink));
+                    c.set_source_rgba(r, g, b0, o.surface.alpha());
                     c.move_to(x, y);
                     c.line_to(center, b);
                     c.set_line_width(3.);
                     c.stroke().unwrap()
                 }
                 last[j] = Some((center, b));
-                if o.surface.active() {
+                if o.surface.active() || o.surface.alpha() < 1. {
                     c.arc(center, b, 6., 0., TAU);
-                    o.surface.shape(c, d.color(ink), 12., 12.);
+                    o.surface
+                        .layer(c, || o.surface.shape(c, d.color(ink), 12., 12.));
                     c.new_path();
                 } else {
                     c.arc(center, b, 4., 0., TAU)
                 }
-            } else if o.surface.active() {
+            } else if o.surface.active() || o.surface.round() > 0. || o.surface.alpha() < 1. {
                 if bar {
                     o.surface
                         .column(c, d.color(ink), a, p, b - a, thick * 0.97, true)
@@ -623,43 +630,59 @@ fn draw_live(c: &C, d: &Deck, o: &Obj, index: usize, live: Option<(&media::Playe
         c.push_group()
     }
     let kind = if o.oval { "ellipse" } else { &o.kind };
-    if o.shadow {
-        for i in 0..10 {
-            c.save().unwrap();
-            let f = i as f64;
-            c.translate(4. - f, 8. - f);
-            path(c, kind, w + 2. * f, h + 2. * f);
-            c.set_source_rgba(0., 0., 0., 0.023);
-            c.fill().unwrap();
-            c.restore().unwrap()
-        }
+    let shape = shapes::lookup(kind).is_some();
+    let path = |c: &C, k: &str, w: f64, h: f64| shapes::rounded(c, k, w, h, o.surface.rounding);
+    let finish = if shape {
+        o.surface
+    } else {
+        surface::Finish::default()
+    };
+    c.save().unwrap();
+    if finish.alpha() < 1. {
+        let pad = w.min(h) * 0.21 + o.stroke + 36.;
+        c.rectangle(-pad, -pad, w + 2. * pad, h + 2. * pad);
+        c.clip();
     }
-    if !o.fill.is_empty() || !o.border.is_empty() {
-        path(c, kind, w, h);
-        if !o.fill.is_empty() && o.surface.active() && shapes::lookup(kind).is_some() {
-            o.surface.shape(c, d.color(&o.fill), w, h)
-        } else if !o.fill.is_empty() {
-            color(c, d.color(&o.fill));
-            if !o.gradient.is_empty() {
-                let g = cairo::LinearGradient::new(0., 0., w, h);
-                for (i, s) in [(0., &o.fill), (1., &o.gradient)] {
-                    let (r, b, a) = rgb(d.color(s));
-                    g.add_color_stop_rgb(i, r, b, a)
+    finish.layer(c, || {
+        if o.shadow {
+            for i in 0..10 {
+                c.save().unwrap();
+                let f = i as f64;
+                c.translate(4. - f, 8. - f);
+                path(c, kind, w + 2. * f, h + 2. * f);
+                c.set_source_rgba(0., 0., 0., 0.023);
+                c.fill().unwrap();
+                c.restore().unwrap()
+            }
+        }
+        if !o.fill.is_empty() || !o.border.is_empty() {
+            path(c, kind, w, h);
+            if !o.fill.is_empty() && o.surface.active() && shapes::lookup(kind).is_some() {
+                o.surface.shape(c, d.color(&o.fill), w, h)
+            } else if !o.fill.is_empty() {
+                color(c, d.color(&o.fill));
+                if !o.gradient.is_empty() {
+                    let g = cairo::LinearGradient::new(0., 0., w, h);
+                    for (i, s) in [(0., &o.fill), (1., &o.gradient)] {
+                        let (r, b, a) = rgb(d.color(s));
+                        g.add_color_stop_rgb(i, r, b, a)
+                    }
+                    let _ = c.set_source(g);
                 }
-                let _ = c.set_source(g);
+                c.fill_preserve().unwrap()
             }
-            c.fill_preserve().unwrap()
-        }
-        if !o.border.is_empty() {
-            color(c, d.color(&o.border));
-            c.set_line_width(o.stroke);
-            if o.dashed {
-                c.set_dash(&[9., 6.], 0.)
+            if !o.border.is_empty() {
+                color(c, d.color(&o.border));
+                c.set_line_width(o.stroke);
+                if o.dashed {
+                    c.set_dash(&[9., 6.], 0.)
+                }
+                c.stroke().unwrap()
             }
-            c.stroke().unwrap()
+            c.new_path()
         }
-        c.new_path()
-    }
+    });
+    c.restore().unwrap();
     path(c, if kind == "line" { "rect" } else { kind }, w, h);
     c.clip();
     match o.kind.as_str() {
