@@ -167,7 +167,11 @@ pub fn paint(u: &Rc<Ui>, key: &'static str) {
                     if o.fill.is_empty() {
                         o.fill = "accent".into()
                     }
-                    o.surface = Default::default();
+                    o.surface = surface::Finish {
+                        rounding: o.surface.rounding,
+                        transparency: o.surface.transparency,
+                        ..Default::default()
+                    };
                     o.gradient = s.clone()
                 }
                 _ => {
