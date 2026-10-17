@@ -8,6 +8,7 @@ mod editor;
 mod gallery;
 mod geometry;
 mod layers;
+mod material_gpu;
 mod media;
 mod pictures;
 mod rich;
@@ -159,6 +160,8 @@ impl Ui {
             .and_then(|p| p.file_name())
             .map(|p| p.to_string_lossy().to_string())
             .unwrap_or_else(|| tr("Sin título").into());
+        self.title
+            .set_tooltip_text(Some(concat!("Meridian Slides ", env!("CARGO_PKG_VERSION"))));
         self.title.set_text(&format!(
             "{}{}   ·   Meridian Slides",
             if self.dirty.get() { "•  " } else { "" },
