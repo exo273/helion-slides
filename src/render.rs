@@ -369,22 +369,60 @@ fn chart(c: &C, d: &Deck, o: &Obj) {
         let show = opt.legend || !opt.hide_labels;
         let cx = w * if show { 0.28 } else { 0.5 };
         let rad = cx.min(h / 2.) * (0.96 - o.surface.amount() * 0.16);
+        // Draw the shadow under the whole ring, not on adjacent slices.
+        let mut finish = o.surface;
+        if finish.material == surface::Material::Frosted
+            && finish.shade
+            && rad > 0.
+            && finish.depth > 0
+        {
+            c.save().unwrap();
+            c.translate(cx, h / 2. + rad * finish.amount() * 0.25);
+            c.scale(rad, rad * (1. - finish.amount() * 0.32));
+            let g = cairo::RadialGradient::new(0., 0., 0., 0., 0., 1.24);
+            let alpha = finish.alpha();
+            if finish.ring {
+                g.add_color_stop_rgba(0.29, 0., 0., 0., 0.);
+            }
+            g.add_color_stop_rgba(0.62, 0.17, 0.10, 0.22, 0.22 * alpha);
+            g.add_color_stop_rgba(0.8, 0.17, 0.10, 0.22, 0.14 * alpha);
+            g.add_color_stop_rgba(1., 0.17, 0.10, 0.22, 0.);
+            c.set_source(&g).unwrap();
+            c.arc(0., 0., 1.24, 0., TAU);
+            c.fill().unwrap();
+            c.restore().unwrap();
+            finish.shade = false;
+        }
         let row = (h / n as f64).min(size * 1.75);
+        let mut sectors = Vec::with_capacity(n);
+        let angle = (finish.angle as f64).to_radians();
         for (i, v) in data.values.iter().enumerate() {
             let end = a + TAU * v[0] / sum;
+            let distance = ((a + end) * 0.5 - angle).cos();
+            sectors.push((i, a, end, distance));
+            a = end;
+        }
+        if finish.material == surface::Material::Frosted && finish.depth > 0 {
+            sectors.sort_by(|a, b| a.3.total_cmp(&b.3));
+        }
+        for (i, a, end, _) in sectors {
+            let v = &data.values[i];
             color(c, d.color(surface::series(o, i)));
-            if o.surface.active()
-                || o.surface.ring
-                || o.surface.round() > 0.
-                || o.surface.alpha() < 1.
-            {
-                o.surface
-                    .sector(c, d.color(surface::series(o, i)), cx, h / 2., rad, a, end);
+            if finish.active() || finish.ring || finish.round() > 0. || finish.alpha() < 1. {
+                finish.sector(
+                    c,
+                    d.color(surface::series(o, i)),
+                    cx,
+                    h / 2.,
+                    rad,
+                    a,
+                    end,
+                    n <= 32,
+                );
             } else {
                 c.move_to(cx, h / 2.);
                 c.arc(cx, h / 2., rad, a, end);
             }
-            a = end;
             let y = (h - row * n as f64) / 2. + row * i as f64;
             if show {
                 c.rectangle(w * 0.59, y + row * 0.3, row * 0.4, row * 0.4)
