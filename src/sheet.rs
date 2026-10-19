@@ -550,7 +550,7 @@ fn properties(u: &Rc<Ui>, j: usize, r: usize, k: usize) {
     })
 }
 struct Editor {
-    draft: RefCell<Obj>,
+    draft: Rc<RefCell<Obj>>,
     grid: gtk::Grid,
     selected: Cell<(usize, usize)>,
     error: Label,
@@ -644,10 +644,29 @@ pub fn edit(u: &Rc<Ui>, j: usize, o: Obj) {
             .column_spacing(4)
             .row_spacing(3)
             .build(),
-        draft: RefCell::new(o.clone()),
+        draft: Rc::new(RefCell::new(o.clone())),
         selected: Cell::new((0, 0)),
         error: label("", "error"),
     });
+    let root = col;
+    let (col, finish) = if table {
+        (root.clone(), None)
+    } else {
+        let pages = gtk::Stack::builder().vexpand(true).build();
+        let tabs = gtk::StackSwitcher::builder()
+            .stack(&pages)
+            .halign(gtk::Align::Center)
+            .build();
+        let data = Row::new(Vertical, 10);
+        let (panel, finish) = surface::panel(u, p.draft.clone());
+        pages.add_titled(&data, Some("data"), tr("Datos del gráfico"));
+        pages.add_titled(&panel, Some("finish"), tr("Materiales y 3D"));
+        pages.set_visible_child_name("data");
+        root.append(&tabs);
+        root.append(&pages);
+        w.set_default_size(760, 690);
+        (data, Some(finish))
+    };
     let buttons = Row::new(Horizontal, 5);
     for (name, key) in [
         ("+ Fila", "+ Fila"),
@@ -724,11 +743,14 @@ pub fn edit(u: &Rc<Ui>, j: usize, o: Obj) {
         opts.append(&unit);
         col.append(&opts)
     }
-    col.append(&p.error);
+    root.append(&p.error);
     p.refresh();
     let weak = w.downgrade();
     let save = btn(u, "Aplicar", move |u| {
-        let o = p.draft.borrow();
+        let mut o = p.draft.borrow().clone();
+        if let Some(f) = &finish {
+            o.surface = f.get()
+        }
         if !table && chart(&o).is_none() {
             p.error.set_text(tr("Datos no válidos"));
             return;
@@ -739,7 +761,7 @@ pub fn edit(u: &Rc<Ui>, j: usize, o: Obj) {
         }
     });
     save.set_css_classes(&["suggested-action"]);
-    col.append(&save);
+    root.append(&save);
     w.present()
 }
 
