@@ -8,6 +8,7 @@ pub enum Material {
     Flat,
     Matte,
     Glass,
+    Frosted,
     Metal,
     Pearl,
     Gloss,
@@ -22,6 +23,7 @@ pub struct Finish {
     pub depth: u8,
     pub angle: i16,
     pub light: u8,
+    pub roughness: u8,
     pub ring: bool,
     pub palette: u8,
     pub shade: bool,
@@ -35,6 +37,7 @@ impl Default for Finish {
             depth: 0,
             angle: 55,
             light: 65,
+            roughness: 45,
             ring: false,
             palette: 0,
             shade: false,
@@ -69,7 +72,11 @@ pub fn series(o: &Obj, i: usize) -> &'static str {
 impl Finish {
     pub fn transparency(self) -> u8 {
         self.transparency
-            .unwrap_or(if self.material == Glass { 40 } else { 0 })
+            .unwrap_or(match self.material {
+                Glass => 40,
+                Frosted => 18,
+                _ => 0,
+            })
             .min(100)
     }
     pub fn alpha(self) -> f64 {
@@ -109,9 +116,15 @@ impl Finish {
         let (r, g, b) = render::rgb(base);
         let (x, y, a, z) = c.path_extents().unwrap();
         let grad = cairo::LinearGradient::new(x, y, a.max(x + 0.01), z.max(y + 0.01));
+        let rough = self.roughness.min(100) as f64 / 100.;
         let stops: &[(f64, f64)] = match self.material {
             Flat => &[(0., 0.), (1., 0.)],
             Matte => &[(0., 0.35), (0.7, 0.), (1., -0.13)],
+            Frosted => &[
+                (0., 0.62 - rough * 0.4),
+                (0.32 + rough * 0.44, 0.1 * rough),
+                (1., 0.26),
+            ],
             Glass => &[
                 (0., 0.83),
                 (0.26, 0.16),
@@ -191,7 +204,17 @@ impl Finish {
         let t = w.min(h) * 0.2 * self.amount();
         self.face(c, base, x * t, y * t);
     }
-    pub fn sector(self, c: &C, base: &str, cx: f64, cy: f64, r: f64, start: f64, end: f64) {
+    pub fn sector(
+        self,
+        c: &C,
+        base: &str,
+        cx: f64,
+        cy: f64,
+        r: f64,
+        start: f64,
+        end: f64,
+        gpu: bool,
+    ) {
         if end <= start {
             return;
         }
@@ -236,7 +259,26 @@ impl Finish {
         c.line_to(a.cos() * (r - radius), a.sin() * (r - radius));
         corner(a, r, a + radius / r, r);
         c.close_path();
-        self.layer(c, || self.face(c, base, depth * dx, depth * dy / tilt));
+        let (vx, vy) = (depth * dx, depth * dy / tilt);
+        self.layer(c, || {
+            if gpu && self.material == Frosted && depth > 0.1 {
+                let half = r + vx.abs().max(vy.abs()) / 2. + 2.;
+                let path = c.copy_path().unwrap();
+                c.new_path();
+                if material_gpu::paint(
+                    c,
+                    self,
+                    base,
+                    [vx / 2. - half, vy / 2. - half, half * 2., half * 2.],
+                    [1., r, inner, depth],
+                    [a, b, vx, vy],
+                ) {
+                    return;
+                }
+                c.append_path(&path);
+            }
+            self.face(c, base, vx, vy)
+        });
         c.new_path();
         c.restore().unwrap()
     }
@@ -285,6 +327,23 @@ impl Finish {
                 c.set_source(&g).unwrap();
                 c.fill().unwrap();
                 c.restore().unwrap();
+            }
+            if self.material == Frosted && depth > 0.1 {
+                c.save().unwrap();
+                c.translate(0., h);
+                c.scale(1., -h.signum());
+                let done = material_gpu::paint(
+                    c,
+                    self,
+                    base,
+                    [0., 0., width, h.abs()],
+                    [0., rise.abs(), std::f64::consts::FRAC_PI_4 + dx * 0.44, 0.],
+                    [0.; 4],
+                );
+                c.restore().unwrap();
+                if done {
+                    return;
+                }
             }
             if self.round() > 0. {
                 c.new_path();
@@ -341,17 +400,17 @@ impl Finish {
     }
 }
 
-fn preview(d: Rc<Deck>, mut o: Obj, state: Rc<Cell<Finish>>, w: i32, h: i32) -> DrawingArea {
+fn preview(
+    d: Rc<Deck>,
+    draft: Rc<RefCell<Obj>>,
+    state: Rc<Cell<Finish>>,
+    w: i32,
+    h: i32,
+) -> DrawingArea {
     let a = DrawingArea::builder()
         .content_width(w)
         .content_height(h)
         .build();
-    o.x = 0.;
-    o.y = 0.;
-    o.angle = 0.;
-    if !chart(&o.kind) && o.fill.is_empty() {
-        o.fill = "accent".into()
-    }
     a.set_draw_func(move |_, c, w, h| {
         let (w, h) = (w as f64, h as f64);
         shapes::path(c, "roundRect", w, h);
@@ -369,10 +428,17 @@ fn preview(d: Rc<Deck>, mut o: Obj, state: Rc<Cell<Finish>>, w: i32, h: i32) -> 
             }
             c.fill().unwrap();
         }
+        let mut o = draft.borrow().clone();
+        o.x = 0.;
+        o.y = 0.;
+        o.angle = 0.;
+        if !chart(&o.kind) && o.fill.is_empty() {
+            o.fill = "accent".into()
+        }
         let z = (w / o.w).min(h / o.h) * if chart(&o.kind) { 0.92 } else { 0.72 };
         c.translate((w - o.w * z) / 2., (h - o.h * z) / 2.);
         c.scale(z, z);
-        let mut sample = o.clone();
+        let mut sample = o;
         sample.surface = state.get();
         render::draw(c, &d, &sample, 0);
     });
@@ -386,6 +452,8 @@ fn tile(name: &str, child: &DrawingArea) -> gtk::ToggleButton {
     col.append(child);
     let caption = Label::new(Some(tr(name)));
     caption.add_css_class("caption");
+    caption.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    b.set_tooltip_text(Some(tr(name)));
     col.append(&caption);
     b.set_child(Some(&col));
     b.update_property(&[gtk::accessible::Property::Label(tr(name))]);
@@ -406,24 +474,49 @@ pub fn open(u: &Rc<Ui>) {
         u.error(tr("Selecciona una forma o un gráfico"));
         return;
     };
+    drop(d);
+    let (win, col) = tools::dialog(u, "Materiales y 3D");
+    win.set_default_width(690);
+    let (widget, state) = panel(u, Rc::new(RefCell::new(o)));
+    col.append(&widget);
+    tools::apply(u, &win, &col, move |u| {
+        u.objects(|o| {
+            if supported(o) {
+                let mut f = state.get();
+                if !chart(&o.kind) {
+                    f.palette = 0;
+                    if f.active() {
+                        o.gradient.clear()
+                    }
+                    if o.fill.is_empty() && f.active() {
+                        o.fill = "accent".into()
+                    }
+                }
+                if o.kind != "pie" {
+                    f.ring = false
+                }
+                o.surface = f;
+            }
+        })
+    })
+}
+
+pub fn panel(u: &Ui, draft: Rc<RefCell<Obj>>) -> (gtk::ScrolledWindow, Rc<Cell<Finish>>) {
+    let d = u.deck.borrow();
     let style = Rc::new(
         d.local_style(u.index.get())
             .unwrap_or_else(|| d.style_only()),
     );
-    drop(d);
-    let (win, col) = tools::dialog(u, "Materiales y 3D");
-    win.set_default_width(630);
+    let o = draft.borrow().clone();
     let body = Row::new(Vertical, 9);
-    col.append(
-        &gtk::ScrolledWindow::builder()
-            .child(&body)
-            .hscrollbar_policy(gtk::PolicyType::Never)
-            .propagate_natural_height(true)
-            .max_content_height(570)
-            .build(),
-    );
+    let scroll = gtk::ScrolledWindow::builder()
+        .child(&body)
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .propagate_natural_height(true)
+        .max_content_height(600)
+        .build();
     let state = Rc::new(Cell::new(o.surface));
-    let view = preview(style.clone(), o.clone(), state.clone(), 400, 154);
+    let view = preview(style.clone(), draft, state.clone(), 400, 154);
     body.append(&view);
     let refresh = Rc::new({
         let state = state.clone();
@@ -439,15 +532,21 @@ pub fn open(u: &Rc<Ui>) {
     row.set_homogeneous(true);
     body.append(&row);
     let opacity = gtk::Adjustment::new(o.surface.transparency() as f64, 0., 100., 1., 10., 0.);
+    let relief = gtk::Adjustment::new(o.surface.depth as f64, 0., 100., 1., 10., 0.);
+    let mut frost_button = None;
     let mut group = None;
     for (name, mat) in [
         ("Plano", Flat),
         ("Mate", Matte),
         ("Cristal", Glass),
+        ("Cristal mate", Frosted),
         ("Metal", Metal),
         ("Perla", Pearl),
         ("Brillo", Gloss),
     ] {
+        if mat == Frosted && !matches!(o.kind.as_str(), "column" | "bar" | "pie") {
+            continue;
+        }
         let mut item = Obj::new("roundRect", 0., 0., 100., 82.);
         item.fill = if !chart(&o.kind) && !o.fill.is_empty() {
             o.fill.clone()
@@ -461,14 +560,24 @@ pub fn open(u: &Rc<Ui>) {
         };
         let b = tile(
             name,
-            &preview(style.clone(), item, Rc::new(Cell::new(sample)), 58, 48),
+            &preview(
+                style.clone(),
+                Rc::new(RefCell::new(item)),
+                Rc::new(Cell::new(sample)),
+                58,
+                48,
+            ),
         );
         b.set_group(group.as_ref());
         group.get_or_insert_with(|| b.clone());
         b.set_active(mat == o.surface.material);
+        if mat == Frosted {
+            frost_button = Some(b.clone());
+        }
         let set = refresh.clone();
         let s = state.clone();
         let adj = opacity.clone();
+        let depth = relief.clone();
         b.connect_toggled(move |b| {
             if b.is_active() {
                 let f = Finish {
@@ -477,6 +586,9 @@ pub fn open(u: &Rc<Ui>) {
                 };
                 set(f);
                 adj.set_value(f.transparency() as f64);
+                if mat == Frosted && f.depth == 0 {
+                    depth.set_value(68.)
+                }
             }
         });
         row.append(&b);
@@ -499,10 +611,14 @@ pub fn open(u: &Rc<Ui>) {
                 .rounding
                 .unwrap_or(if o.kind == "roundRect" { 33 } else { 0 }) as f64,
         ),
+        ("Rugosidad", 0., 100., o.surface.roughness as f64),
     ]
     .into_iter()
     .enumerate()
     {
+        if i == 5 && !matches!(o.kind.as_str(), "bar" | "column" | "pie") {
+            continue;
+        }
         if i == 4
             && matches!(
                 o.kind.as_str(),
@@ -512,6 +628,9 @@ pub fn open(u: &Rc<Ui>) {
             continue;
         }
         let a = gtk::Scale::with_range(Horizontal, lo, hi, 1.);
+        if i == 0 {
+            a.set_adjustment(&relief)
+        }
         if i == 3 {
             a.set_adjustment(&opacity)
         }
@@ -521,6 +640,18 @@ pub fn open(u: &Rc<Ui>) {
         spin.set_numeric(true);
         spin.set_width_chars(4);
         spin.update_property(&[gtk::accessible::Property::Label(tr(name))]);
+        if i == 5 {
+            if let Some(b) = &frost_button {
+                for slider in [
+                    spin.upcast_ref::<gtk::Widget>(),
+                    a.upcast_ref::<gtk::Widget>(),
+                ] {
+                    b.bind_property("active", slider, "sensitive")
+                        .sync_create()
+                        .build();
+                }
+            }
+        }
         grid.attach(&spin, 2, i as i32, 1, 1);
         grid.attach(
             &Label::new(Some(if i == 1 { "°" } else { "%" })),
@@ -546,7 +677,8 @@ pub fn open(u: &Rc<Ui>) {
                         f.transparency = Some(v as u8)
                     }
                 }
-                _ => f.rounding = Some(v as u8),
+                4 => f.rounding = Some(v as u8),
+                _ => f.roughness = v as u8,
             }
             set(f)
         });
@@ -638,28 +770,8 @@ pub fn open(u: &Rc<Ui>) {
     }
     body.append(&grid);
     body.append(&opts);
-    tools::apply(u, &win, &col, move |u| {
-        u.objects(|o| {
-            if supported(o) {
-                let mut f = state.get();
-                if !chart(&o.kind) {
-                    f.palette = 0;
-                    if f.active() {
-                        o.gradient.clear()
-                    }
-                    if o.fill.is_empty() && f.active() {
-                        o.fill = "accent".into()
-                    }
-                }
-                if o.kind != "pie" {
-                    f.ring = false
-                }
-                o.surface = f;
-            }
-        })
-    })
+    (scroll, state)
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -735,7 +847,7 @@ mod tests {
                     match i {
                         0 => f.column(&c, "#dd4488", 30., 178., 72., -134., false),
                         1 => f.column(&c, "#dd4488", 182., 30., -140., 70., true),
-                        _ => f.sector(&c, "#dd4488", 110., 110., 83., 0., 2.9),
+                        _ => f.sector(&c, "#dd4488", 110., 110., 83., 0., 2.9, true),
                     }
                 }
                 let peak = s
