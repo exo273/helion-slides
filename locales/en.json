@@ -353,5 +353,7 @@
   "Columnas 3D": "3D columns",
   "Anillo 3D": "3D doughnut",
   "Transparencia": "Transparency",
-  "Redondeo": "Corner rounding"
+  "Redondeo": "Corner rounding",
+  "Cristal mate": "Frosted glass",
+  "Rugosidad": "Roughness"
 }

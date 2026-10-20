@@ -112,6 +112,12 @@ La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, 
 - [x] Ajustar el redondeo en la vista previa, permitir entrada numérica y guardar las preferencias en el objeto.
 - [x] Verificar los extremos de transparencia sobre un fondo de contraste y reabrir un rectángulo redondeado desde MSLIDE, PPTX y ODP.
 
+## 1.0.0-rc.5 · Cristal mate y editor integrado
+
+- [x] Incluir datos y materiales en el mismo diálogo y guardar los cambios en una operación.
+- [x] Probar en Radeon RX 580 el sombreado GLSL, el cambio de rugosidad y la transparencia exterior del prisma.
+- [x] Comprobar el ejemplo de columnas y anillo con aceleración y con Cairo. Verificar la persistencia de los ajustes en MSLIDE.
+
 ## Comprobaciones para cada entrega
 
 1. Ejecutar `cargo fmt --check` y `cargo test --locked`. Añadir una prueba de regresión por cada fallo corregido cuando sea automatizable.
