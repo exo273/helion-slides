@@ -355,5 +355,6 @@
   "Transparencia": "Transparency",
   "Redondeo": "Corner rounding",
   "Cristal mate": "Frosted glass",
-  "Rugosidad": "Roughness"
+  "Rugosidad": "Roughness",
+  "Cada fila es una categoría. Cada serie añade una columna de valores.": "One category per row. Each series adds a column of values."
 }
