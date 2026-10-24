@@ -400,12 +400,13 @@ impl Finish {
     }
 }
 
-fn preview(
+pub fn preview(
     d: Rc<Deck>,
     draft: Rc<RefCell<Obj>>,
     state: Rc<Cell<Finish>>,
     w: i32,
     h: i32,
+    checker: bool,
 ) -> DrawingArea {
     let a = DrawingArea::builder()
         .content_width(w)
@@ -418,7 +419,7 @@ fn preview(
         c.fill_preserve().unwrap();
         c.clip();
         // A checkerboard in the inspector only makes the transmitted light visible.
-        if h > 80. && state.get().transparency() > 0 {
+        if checker && state.get().transparency() > 0 {
             let (r, g, b) = render::rgb(d.color("ink"));
             c.set_source_rgba(r, g, b, 0.14);
             for row in 0..(h / 18.).ceil() as i32 {
@@ -476,7 +477,7 @@ pub fn open(u: &Rc<Ui>) {
     };
     drop(d);
     let (win, col) = tools::dialog(u, "Materiales y 3D");
-    win.set_default_width(690);
+    win.set_default_size(860, 460);
     let (widget, state) = panel(u, Rc::new(RefCell::new(o)));
     col.append(&widget);
     tools::apply(u, &win, &col, move |u| {
@@ -501,7 +502,7 @@ pub fn open(u: &Rc<Ui>) {
     })
 }
 
-pub fn panel(u: &Ui, draft: Rc<RefCell<Obj>>) -> (gtk::ScrolledWindow, Rc<Cell<Finish>>) {
+pub fn panel(u: &Ui, draft: Rc<RefCell<Obj>>) -> (Row, Rc<Cell<Finish>>) {
     let d = u.deck.borrow();
     let style = Rc::new(
         d.local_style(u.index.get())
@@ -509,15 +510,11 @@ pub fn panel(u: &Ui, draft: Rc<RefCell<Obj>>) -> (gtk::ScrolledWindow, Rc<Cell<F
     );
     let o = draft.borrow().clone();
     let body = Row::new(Vertical, 9);
-    let scroll = gtk::ScrolledWindow::builder()
-        .child(&body)
-        .hscrollbar_policy(gtk::PolicyType::Never)
-        .propagate_natural_height(true)
-        .max_content_height(600)
-        .build();
     let state = Rc::new(Cell::new(o.surface));
-    let view = preview(style.clone(), draft, state.clone(), 400, 154);
-    body.append(&view);
+    let view = preview(style.clone(), draft, state.clone(), 255, 144, true);
+    view.set_hexpand(true);
+    view.set_vexpand(true);
+    view.connect_map(|v| v.queue_draw());
     let refresh = Rc::new({
         let state = state.clone();
         let a = view.downgrade();
@@ -566,6 +563,7 @@ pub fn panel(u: &Ui, draft: Rc<RefCell<Obj>>) -> (gtk::ScrolledWindow, Rc<Cell<F
                 Rc::new(Cell::new(sample)),
                 58,
                 48,
+                false,
             ),
         );
         b.set_group(group.as_ref());
@@ -634,7 +632,7 @@ pub fn panel(u: &Ui, draft: Rc<RefCell<Obj>>) -> (gtk::ScrolledWindow, Rc<Cell<F
         if i == 3 {
             a.set_adjustment(&opacity)
         }
-        a.set_hexpand(true);
+        a.set_width_request(130);
         a.set_draw_value(false);
         let spin = gtk::SpinButton::new(Some(&a.adjustment()), 1., 0);
         spin.set_numeric(true);
@@ -729,6 +727,10 @@ pub fn panel(u: &Ui, draft: Rc<RefCell<Obj>>) -> (gtk::ScrolledWindow, Rc<Cell<F
         opts.append(&b);
     }
     if chart(&o.kind) {
+        let pal = label(tr("Paleta"), "dim-label");
+        pal.set_hexpand(true);
+        pal.set_xalign(1.);
+        opts.append(&pal);
         let mut group = None;
         for i in 0..4 {
             let a = DrawingArea::builder()
@@ -768,9 +770,13 @@ pub fn panel(u: &Ui, draft: Rc<RefCell<Obj>>) -> (gtk::ScrolledWindow, Rc<Cell<F
             opts.append(&b);
         }
     }
-    body.append(&grid);
+    let middle = Row::new(Horizontal, 20);
+    grid.set_valign(gtk::Align::Center);
+    middle.append(&grid);
+    middle.append(&view);
+    body.append(&middle);
     body.append(&opts);
-    (scroll, state)
+    (body, state)
 }
 #[cfg(test)]
 mod tests {
