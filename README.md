@@ -2,7 +2,7 @@
 
 [Plan de mejoras y pruebas por versión](ROADMAP.md)
 
-Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 1.0.0-rc.6 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
+Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 1.0.0-rc.7 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
 
 ![Editor con la presentación de bienvenida](assets/editor.png)
 
@@ -14,7 +14,20 @@ Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La v
 4. Añade notas bajo el lienzo y pulsa **F5** para presentar.
 5. Guarda el original en **.mslide**. Usa **Archivo → Exportar** para compartir copias.
 
-## Editor de gráficos en 1.0 RC6
+## Tablas y gráficos de anillo en 1.0 RC7
+
+Haz doble clic en una celda para abrir la tabla en esa posición. La cuadrícula de la izquierda permite editar los valores originales, incluso dentro de una combinación. A la derecha, la vista previa muestra las celdas combinadas y el formato final. Haz clic en ella para seleccionar otra celda. El contorno azul indica la selección y solo aparece en el editor.
+
+![Editor de tablas con selección en la vista previa](assets/tablas-rc7.png)
+
+- Pulsa Intro para bajar una fila. Usa **Pegar** o Ctrl+V para insertar un rango desde la celda seleccionada.
+- Añade filas y columnas con los botones superiores. La cruz de cada encabezado elimina esa columna y la de cada fila elimina esa fila.
+- Cambia el ancho y el alto relativos junto a la vista previa. **Formato** permite combinar celdas y elegir el fondo y los bordes. Al aplicar el formato vuelves al borrador.
+- Pulsa **Aplicar** en el editor principal para confirmar toda la tabla de una vez o Esc para cancelar.
+
+Los sectores de los gráficos circulares comparten centro y proyección. La transparencia se aplica al conjunto para evitar solapamientos oscuros en los cortes del anillo 3D.
+
+## Editor de gráficos
 
 En **Datos del gráfico** escribe las categorías a la izquierda y los valores a la derecha. El color de cada fila o serie coincide con la vista previa. Pulsa Intro para bajar a la celda siguiente. Puedes usar coma o punto decimal. Las celdas numéricas inválidas se marcan en rojo.
 
@@ -105,7 +118,7 @@ Abre **Archivo → Abrir plantilla → Datos** o descarga [Datos.mslide](assets/
 ![Producción mensual de dos plantas en columnas apiladas](assets/datos.png)
 
 - **Gráficos.** Haz doble clic en el gráfico de la segunda diapositiva. Puedes pegar un rango de Calc con las categorías a la izquierda y una columna por serie. Para nombrar las series, incluye una primera fila de texto. Activa la leyenda, los ejes y las etiquetas, cambia la unidad o apila barras y columnas. El gráfico circular admite una sola serie.
-- **Tablas.** En la tercera diapositiva, haz doble clic en una celda y pulsa Intro para guardar. Pega un rango con Ctrl+V desde una celda. En **Celda** puedes combinar filas y columnas, ajustar sus proporciones y elegir el fondo y cada borde. El editor avisa si los datos superan 80 filas o 32 columnas.
+- **Tablas.** En la tercera diapositiva, haz doble clic en una celda y pulsa Intro para pasar a la siguiente fila. Pega un rango con Ctrl+V desde una celda. En **Formato** puedes combinar filas y columnas, ajustar sus proporciones y elegir el fondo y cada borde. El editor avisa si los datos superan 80 filas o 32 columnas.
 - **Multimedia.** Pulsa F5 y Fin para ver el vídeo en la última diapositiva. Haz clic sobre el clip para pausarlo o reanudarlo. En **Insertar → Audio y vídeo**, elige entre enlazar un archivo o incluirlo en el .mslide (hasta 256 MB por archivo). Puedes activar el inicio automático. Para reparar un enlace roto, haz doble clic en el objeto y usa **Reemplazar archivo**.
 
 La reproducción integrada se conserva en **.mslide**. Para comprobar los códecs del equipo de destino, prueba el vídeo antes de presentar.
@@ -219,7 +232,7 @@ En Linux x86-64 con bibliotecas compatibles, extrae el paquete y ejecuta `./inst
 
 ### Paquete Flatpak
 
-El paquete x86-64 requiere GNOME Platform 51. Instala el paquete local con `flatpak install --user ./Meridian-Slides-1.0.0-rc.6-Linux-x86_64.flatpak`. Usa `flatpak run io.github.exo273.MeridianSlides` para abrirlo. El paquete usa los selectores de archivos del escritorio y tiene sus propios datos. Para el corrector puedes añadir los pares .aff y .dic en el subdirectorio dictionaries de los datos de la aplicación. Para empaquetarlo desde el binario compilado ejecuta `bash packaging/flatpak.sh` con la plataforma 51 instalada.
+El paquete x86-64 requiere GNOME Platform 51. Instala el paquete local con `flatpak install --user ./Meridian-Slides-1.0.0-rc.7-Linux-x86_64.flatpak`. Usa `flatpak run io.github.exo273.MeridianSlides` para abrirlo. El paquete usa los selectores de archivos del escritorio y tiene sus propios datos. Para el corrector puedes añadir los pares .aff y .dic en el subdirectorio dictionaries de los datos de la aplicación. Para empaquetarlo desde el binario compilado ejecuta `bash packaging/flatpak.sh` con la plataforma 51 instalada.
 
 ### Compilación
 
