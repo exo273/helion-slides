@@ -380,7 +380,7 @@ pub fn paste_selected(u: &Rc<Ui>, cb: &gdk::Clipboard) -> bool {
     });
     true
 }
-pub fn direct(u: &Rc<Ui>, j: usize, x: f64, y: f64, a: f64, b: f64) {
+pub fn direct(u: &Rc<Ui>, j: usize, a: f64, b: f64) {
     let o = u.deck.borrow().slides[u.index.get()].objects[j].clone();
     let (cx, cy) = o.center();
     let (dx, dy) = geometry::turn(a - cx, b - cy, -o.angle);
@@ -393,53 +393,11 @@ pub fn direct(u: &Rc<Ui>, j: usize, x: f64, y: f64, a: f64, b: f64) {
         return;
     };
     let (r, k) = (cell.r, cell.k);
-    let pop = gtk::Popover::new();
-    pop.set_parent(&u.canvas);
-    pop.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
-    let body = Row::new(Horizontal, 5);
-    let field = gtk::Entry::builder()
-        .text(rows[r].get(k).cloned().unwrap_or_default())
-        .width_chars(22)
-        .build();
-    body.append(&field);
-    let save = Rc::new({
-        let weak = Rc::downgrade(u);
-        let pop = pop.downgrade();
-        move |t: &str, style: bool| {
-            let (Some(u), Some(pop)) = (weak.upgrade(), pop.upgrade()) else {
-                return;
-            };
-            let mut obj = o.clone();
-            if let Err(e) = paste(&mut obj, r, k, t) {
-                u.error(&e);
-                return;
-            }
-            pop.popdown();
-            u.change(|d, i| d.slides[i].objects[j] = obj);
-            if style {
-                properties(&u, j, r, k)
-            }
-        }
-    });
-    for (sym, tip, style) in [
-        ("emblem-ok-symbolic", "Aplicar", false),
-        ("preferences-system-symbolic", "Celda", true),
-    ] {
-        let save = save.clone();
-        let field = field.clone();
-        body.append(&icon(u, sym, tip, move |_| save(&field.text(), style)))
-    }
-    let action = save.clone();
-    field.connect_activate(move |e| action(&e.text(), false));
-    on_paste(&field, move |t| save(t, false));
-    pop.set_child(Some(&body));
-    pop.connect_closed(|p| p.unparent());
-    pop.popup();
-    field.grab_focus();
-    field.select_region(0, -1)
+    edit_at(u, j, o, (r, k))
 }
-fn properties(u: &Rc<Ui>, j: usize, r: usize, k: usize) {
-    let o = u.deck.borrow().slides[u.index.get()].objects[j].clone();
+fn properties(u: &Rc<Ui>, parent: &gtk::Window, editor: Rc<Editor>) {
+    let (r, k) = editor.selected.get();
+    let o = editor.draft.borrow().clone();
     let rows = o.rows();
     let n = rows.len();
     let m = rows.iter().map(Vec::len).max().unwrap_or(1);
@@ -449,6 +407,7 @@ fn properties(u: &Rc<Ui>, j: usize, r: usize, k: usize) {
     };
     let (r, k) = (c.r, c.k);
     let (win, col) = tools::dialog(u, "Celda");
+    win.set_transient_for(Some(parent));
     col.append(&label(
         &format!("{} {}   ·   {} {}", tr("Fila"), r + 1, tr("Columna"), k + 1),
         "heading",
@@ -510,7 +469,7 @@ fn properties(u: &Rc<Ui>, j: usize, r: usize, k: usize) {
         col.append(&line);
         colors.push((check, picker.clone(), v.clone(), picker.rgba()))
     }
-    tools::apply(u, &win, &col, move |u| {
+    tools::apply(u, &win, &col, move |_| {
         let h = spins[0].value_as_int() as usize;
         let w = spins[1].value_as_int() as usize;
         let get = |i: usize| {
@@ -529,8 +488,8 @@ fn properties(u: &Rc<Ui>, j: usize, r: usize, k: usize) {
                 v.r == a && v.k == b && a < r + h && a + v.h > r && b < k + w && b + v.w > k
             })
         };
-        u.change(|d, i| {
-            let o = &mut d.slides[i].objects[j];
+        {
+            let mut o = editor.draft.borrow_mut();
             o.cells.retain(|v| !overlap(v.0, v.1));
             o.sheet.vertical.retain(|v| !overlap(v.0, v.1));
             o.cells.push((r, k, w, get(0)));
@@ -546,8 +505,74 @@ fn properties(u: &Rc<Ui>, j: usize, r: usize, k: usize) {
             o.sheet.widths.resize(m, 1.);
             o.sheet.heights[r] = spins[2].value();
             o.sheet.widths[k] = spins[3].value()
-        })
+        }
+        editor.select(r, k);
     })
+}
+fn column_name(i: usize) -> String {
+    let letter = (b'A' + (i % 26) as u8) as char;
+    if i < 26 {
+        letter.to_string()
+    } else {
+        format!("A{letter}")
+    }
+}
+// Rebuild styles from visible spans so removing an anchor keeps the
+// surviving part of a merged cell and shifts custom borders with it.
+fn remove_table_item(o: &mut Obj, row: Option<usize>, col: usize) {
+    let mut rows = rectangular(o.rows());
+    let (vertical, index, len) = match row {
+        Some(r) => (true, r, rows.len()),
+        None => (false, col, rows[0].len()),
+    };
+    if len <= 1 || index >= len {
+        return;
+    }
+    let cells = boxes(o, &rows);
+    let sizes = if vertical {
+        rows.remove(index);
+        &mut o.sheet.heights
+    } else {
+        for line in &mut rows {
+            line.remove(index);
+        }
+        &mut o.sheet.widths
+    };
+    if index < sizes.len() {
+        sizes.remove(index);
+    }
+    o.cells.clear();
+    o.sheet.edges.clear();
+    o.sheet.vertical.clear();
+    for mut cell in cells {
+        let (start, span) = if vertical {
+            (&mut cell.r, &mut cell.h)
+        } else {
+            (&mut cell.k, &mut cell.w)
+        };
+        if index < *start {
+            *start -= 1;
+        } else if index < *start + *span {
+            *span -= 1;
+            if *span == 0 {
+                continue;
+            }
+        }
+        if cell.w > 1 || !cell.bg.is_empty() {
+            o.cells.push((cell.r, cell.k, cell.w, cell.bg));
+        }
+        if cell.h > 1 {
+            o.sheet.vertical.push((cell.r, cell.k, cell.h));
+        }
+        if let Some(edges) = cell.edges {
+            o.sheet.edges.push((cell.r, cell.k, edges));
+        }
+    }
+    set(o, rows).expect("removing a dimension cannot increase the table size");
+}
+fn fit(o: &Obj, w: f64, h: f64) -> (f64, f64, f64) {
+    let z = (w / o.w).min(h / o.h) * 0.94;
+    ((w - o.w * z) / 2., (h - o.h * z) / 2., z)
 }
 // Remove the chosen dimension, keeping custom series names aligned with values.
 fn remove_chart_item(o: &mut Obj, row: Option<usize>, col: usize) {
@@ -569,6 +594,8 @@ fn remove_chart_item(o: &mut Obj, row: Option<usize>, col: usize) {
     let _ = set(o, rows);
 }
 struct Editor {
+    dimensions: Option<[gtk::SpinButton; 2]>,
+    address: Label,
     view: DrawingArea,
     legend: gtk::CheckButton,
     style: Rc<Deck>,
@@ -580,9 +607,77 @@ struct Editor {
     error: Label,
 }
 impl Editor {
+    fn select(&self, r: usize, k: usize) {
+        self.selected.set((r, k));
+        if let Some(spins) = &self.dimensions {
+            let o = self.draft.borrow();
+            spins[0].set_value(o.sheet.widths.get(k).copied().unwrap_or(1.));
+            spins[1].set_value(o.sheet.heights.get(r).copied().unwrap_or(1.));
+        }
+        self.address
+            .set_text(&format!("{}  {}{}", tr("Celda"), column_name(k), r + 1));
+        self.view.queue_draw();
+    }
+    fn focus(&self, r: usize, k: usize) {
+        if let Some(e) = self
+            .grid
+            .child_at(k as i32 + 1, r as i32 + 1)
+            .and_then(|w| w.downcast::<gtk::Entry>().ok())
+        {
+            e.grab_focus();
+            e.select_region(0, -1);
+        }
+    }
+    fn table_preview(self: &Rc<Self>) {
+        let weak = Rc::downgrade(self);
+        self.view.set_draw_func(move |_, c, w, h| {
+            let Some(p) = weak.upgrade() else { return };
+            let mut o = p.draft.borrow().clone();
+            o.x = 0.;
+            o.y = 0.;
+            o.angle = 0.;
+            let (x, y, z) = fit(&o, w as f64, h as f64);
+            shapes::path(c, "roundRect", w as f64, h as f64);
+            render::color(c, p.style.color("paper"));
+            c.fill().unwrap();
+            c.translate(x, y);
+            c.scale(z, z);
+            render::draw(c, &p.style, &o, 0);
+            let (r, k) = p.selected.get();
+            if let Some(cell) = boxes(&o, &o.rows()).iter().find(|v| v.contains(r, k)) {
+                let [l, t, w, h] = cell.xywh;
+                c.rectangle(l, t, w, h);
+                c.set_source_rgba(0.1, 0.5, 1., 0.14);
+                c.fill_preserve().unwrap();
+                c.set_source_rgb(0.1, 0.5, 1.);
+                c.set_line_width(2. / z);
+                c.stroke().unwrap();
+            }
+        });
+        let weak = Rc::downgrade(self);
+        let tap = gtk::GestureClick::new();
+        tap.connect_pressed(move |_, _, x, y| {
+            let Some(p) = weak.upgrade() else { return };
+            let o = p.draft.borrow();
+            let (dx, dy, z) = fit(&o, p.view.width() as f64, p.view.height() as f64);
+            let (a, b) = ((x - dx) / z, (y - dy) / z);
+            if let Some(cell) = boxes(&o, &o.rows()).into_iter().find(|v| {
+                let [l, t, w, h] = v.xywh;
+                a >= l && a < l + w && b >= t && b < t + h
+            }) {
+                p.focus(cell.r, cell.k);
+            }
+        });
+        self.view.add_controller(tap);
+        self.view.set_cursor_from_name(Some("pointer"));
+    }
+
     fn remove(self: &Rc<Self>, row: Option<usize>, col: usize) -> Button {
+        let table = self.draft.borrow().kind == "table";
         let tip = tr(if row.is_some() {
             "− Fila"
+        } else if table {
+            "− Columna"
         } else {
             "− Serie"
         });
@@ -594,7 +689,11 @@ impl Editor {
         let weak = Rc::downgrade(self);
         b.connect_clicked(move |_| {
             if let Some(p) = weak.upgrade() {
-                remove_chart_item(&mut p.draft.borrow_mut(), row, col);
+                if table {
+                    remove_table_item(&mut p.draft.borrow_mut(), row, col);
+                } else {
+                    remove_chart_item(&mut p.draft.borrow_mut(), row, col);
+                }
                 p.refresh();
             }
         });
@@ -633,16 +732,24 @@ impl Editor {
         let count = rows[0].len();
         let by_row =
             o.kind == "pie" || count == 2 && o.kind != "plot" && self.finish.get().palette != 0;
+        if table {
+            let (r, k) = self.selected.get();
+            self.select(r.min(rows.len() - 1), k.min(count - 1));
+        }
         for j in 0..count {
-            let col = (j + 1).to_string();
+            let col = column_name(j);
             if j == 0 || table {
-                self.grid.attach(
-                    &label(if table { &col } else { tr("Categoría") }, "heading"),
-                    j as i32 + 1,
-                    0,
-                    1,
-                    1,
-                )
+                let header = Row::new(Horizontal, 4);
+                let title = label(if table { &col } else { tr("Categoría") }, "heading");
+                title.set_hexpand(true);
+                if table {
+                    title.set_xalign(0.5);
+                }
+                header.append(&title);
+                if table && count > 1 {
+                    header.append(&self.remove(None, j));
+                }
+                self.grid.attach(&header, j as i32 + 1, 0, 1, 1)
             } else {
                 let name = gtk::Entry::builder()
                     .text(series_name(&o, j - 1))
@@ -679,7 +786,7 @@ impl Editor {
                 idx.append(&self.marker(r));
             }
             self.grid.attach(&idx, 0, r as i32 + 1, 1, 1);
-            if !table && rows.len() > 1 {
+            if rows.len() > 1 {
                 self.grid.attach(
                     &self.remove(Some(r), 0),
                     count as i32 + 1,
@@ -691,10 +798,19 @@ impl Editor {
             for (k, value) in line.iter().enumerate() {
                 let e = gtk::Entry::builder()
                     .text(value)
-                    .width_chars(if table { 13 } else { 7 })
-                    .hexpand(!table)
+                    .width_chars(7)
+                    .hexpand(true)
                     .build();
-                if !table {
+                if table {
+                    e.update_property(&[gtk::accessible::Property::Label(&format!(
+                        "{}{}",
+                        column_name(k),
+                        r + 1
+                    ))]);
+                    if r == 0 {
+                        e.add_css_class("heading");
+                    }
+                } else {
                     e.update_property(&[gtk::accessible::Property::Label(&format!(
                         "{} {}",
                         if k == 0 {
@@ -721,15 +837,13 @@ impl Editor {
                         validate(&e);
                         e.connect_changed(validate);
                     }
-                    let weak = Rc::downgrade(self);
-                    e.connect_activate(move |_| {
-                        if let Some(p) = weak.upgrade() {
-                            if let Some(next) = p.grid.child_at(k as i32 + 1, r as i32 + 2) {
-                                next.grab_focus();
-                            }
-                        }
-                    });
                 }
+                let weak = Rc::downgrade(self);
+                e.connect_activate(move |_| {
+                    if let Some(p) = weak.upgrade() {
+                        p.focus(r + 1, k)
+                    }
+                });
                 let weak = Rc::downgrade(self);
                 e.connect_changed(move |e| {
                     if let Some(p) = weak.upgrade() {
@@ -745,7 +859,7 @@ impl Editor {
                 let focus = gtk::EventControllerFocus::new();
                 focus.connect_enter(move |_| {
                     if let Some(p) = weak.upgrade() {
-                        p.selected.set((r, k))
+                        p.select(r, k)
                     }
                 });
                 e.add_controller(focus);
@@ -765,9 +879,12 @@ impl Editor {
     }
 }
 pub fn edit(u: &Rc<Ui>, j: usize, o: Obj) {
+    edit_at(u, j, o, (0, 0))
+}
+fn edit_at(u: &Rc<Ui>, j: usize, o: Obj, initial: (usize, usize)) {
     let table = o.kind == "table";
     let (w, col) = tools::dialog(u, if table { "Tabla" } else { "Datos del gráfico" });
-    w.set_default_size(745, 485);
+    w.set_default_size(1030, 510);
     let draft = Rc::new(RefCell::new(o.clone()));
     let style = Rc::new({
         let d = u.deck.borrow();
@@ -799,13 +916,75 @@ pub fn edit(u: &Rc<Ui>, j: usize, o: Obj) {
             .row_spacing(3)
             .build(),
         draft,
-        selected: Cell::new((0, 0)),
+        selected: Cell::new(initial),
+        dimensions: table
+            .then(|| std::array::from_fn(|_| gtk::SpinButton::with_range(0.1, 100., 0.1))),
+        address: label("", "heading"),
         error: label("", "error"),
     });
     let root = col;
     let aside = Row::new(Vertical, 10);
     let (col, finish) = if table {
-        (root.clone(), None)
+        let split = Row::new(Horizontal, 20);
+        let data = Row::new(Vertical, 10);
+        data.set_hexpand(true);
+        aside.set_hexpand(false);
+        aside.set_width_request(410);
+        aside.append(&label(tr("Vista previa"), "heading"));
+        aside.append(&p.view);
+        p.table_preview();
+        let controls = Row::new(Horizontal, 8);
+        p.address.set_hexpand(true);
+        controls.append(&p.address);
+        let weak = w.downgrade();
+        let editor = p.clone();
+        let b = btn(u, "Celda", move |u| {
+            if let Some(parent) = weak.upgrade() {
+                properties(u, &parent, editor.clone())
+            }
+        });
+        b.set_label(tr("Formato"));
+        b.set_tooltip_text(Some(tr("Celda")));
+        controls.append(&b);
+        aside.append(&controls);
+        for (i, spin) in p.dimensions.as_ref().unwrap().iter().enumerate() {
+            let line = Row::new(Horizontal, 8);
+            let title = label(
+                tr(if i == 0 {
+                    "Ancho de columna"
+                } else {
+                    "Altura de fila"
+                }),
+                "dim-label",
+            );
+            title.set_hexpand(true);
+            line.append(&title);
+            line.append(spin);
+            let weak = Rc::downgrade(&p);
+            spin.connect_value_changed(move |b| {
+                let Some(p) = weak.upgrade() else { return };
+                // During selection the displayed values are being read from the draft.
+                let Ok(mut o) = p.draft.try_borrow_mut() else {
+                    return;
+                };
+                let (r, k) = p.selected.get();
+                let (sizes, index) = if i == 0 {
+                    (&mut o.sheet.widths, k)
+                } else {
+                    (&mut o.sheet.heights, r)
+                };
+                if sizes.len() <= index {
+                    sizes.resize(index + 1, 1.);
+                }
+                sizes[index] = b.value();
+                p.view.queue_draw();
+            });
+            aside.append(&line);
+        }
+        split.append(&data);
+        split.append(&aside);
+        root.append(&split);
+        (data, None)
     } else {
         let pages = gtk::Stack::builder().vexpand(true).build();
         let tabs = gtk::StackSwitcher::builder()
@@ -843,7 +1022,7 @@ pub fn edit(u: &Rc<Ui>, j: usize, o: Obj) {
         (if table { "+ Columna" } else { "+ Serie" }, "+ Columna"),
         (if table { "− Columna" } else { "− Serie" }, "− Columna"),
     ] {
-        if (!table && key.starts_with('−')) || (o.kind == "pie" && key.ends_with("Columna")) {
+        if key.starts_with('−') || (o.kind == "pie" && key.ends_with("Columna")) {
             continue;
         }
         let p = p.clone();
@@ -853,12 +1032,12 @@ pub fn edit(u: &Rc<Ui>, j: usize, o: Obj) {
                 Err(s) => p.error.set_text(&s),
                 Ok(()) => {
                     p.refresh();
-                    if !table {
+                    {
                         let rows = p.draft.borrow().rows();
                         let (x, y) = if key == "+ Fila" {
                             (1, rows.len() as i32)
                         } else {
-                            (rows[0].len() as i32, 0)
+                            (rows[0].len() as i32, if table { 1 } else { 0 })
                         };
                         if let Some(cell) = p.grid.child_at(x, y) {
                             let entry = if y == 0 {
@@ -878,19 +1057,7 @@ pub fn edit(u: &Rc<Ui>, j: usize, o: Obj) {
             }
         }))
     }
-    if table {
-        let p = p.clone();
-        let weak = w.downgrade();
-        buttons.append(&btn(u, "Celda", move |u| {
-            let (r, k) = p.selected.get();
-            u.change(|d, i| d.slides[i].objects[j] = p.draft.borrow().clone());
-            if let Some(w) = weak.upgrade() {
-                w.close()
-            }
-            properties(u, j, r, k)
-        }))
-    }
-    if !table {
+    {
         let weak = Rc::downgrade(&p);
         let paste_btn = Button::with_label(tr("Pegar"));
         paste_btn.add_css_class("flat");
@@ -903,11 +1070,12 @@ pub fn edit(u: &Rc<Ui>, j: usize, o: Obj) {
                             p.error.set_text(tr("Datos no válidos"));
                             return;
                         };
-                        if !text.contains('\t') {
+                        if !table && !text.contains('\t') {
                             p.error.set_text(tr("Datos no válidos"));
                             return;
                         }
-                        let result = paste(&mut p.draft.borrow_mut(), 0, 0, &text);
+                        let (r, k) = if table { p.selected.get() } else { (0, 0) };
+                        let result = paste(&mut p.draft.borrow_mut(), r, k, &text);
                         match result {
                             Ok(()) => p.refresh(),
                             Err(s) => p.error.set_text(&s),
@@ -989,6 +1157,9 @@ pub fn edit(u: &Rc<Ui>, j: usize, o: Obj) {
     }
     root.append(&p.error);
     p.refresh();
+    if table {
+        p.focus(initial.0, initial.1);
+    }
     let weak = w.downgrade();
     let save = btn(u, "Aplicar", move |u| {
         let mut o = p.draft.borrow().clone();
@@ -1012,6 +1183,29 @@ pub fn edit(u: &Rc<Ui>, j: usize, o: Obj) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn table_removal_preserves_spans_and_dimensions() {
+        let mut o = Obj::new("table", 0., 0., 500., 300.);
+        o.text = "a\tb\tc\nd\te\tf\ng\th\ti".into();
+        o.cells.push((0, 0, 2, "accent".into()));
+        o.sheet.vertical.push((0, 0, 2));
+        o.sheet
+            .edges
+            .push((2, 2, std::array::from_fn(|_| "ink".into())));
+        o.sheet.widths = vec![1., 2., 3.];
+        o.sheet.heights = vec![4., 5., 6.];
+        remove_table_item(&mut o, Some(0), 0);
+        remove_table_item(&mut o, None, 1);
+        assert_eq!(o.text, "d\tf\ng\ti");
+        assert_eq!(o.cells, [(0, 0, 1, "accent".into())]);
+        assert!(o.sheet.vertical.is_empty());
+        assert_eq!(o.sheet.widths, [1., 3.]);
+        assert_eq!(o.sheet.heights, [5., 6.]);
+        assert_eq!(o.sheet.edges[0].0, 1);
+        assert_eq!(o.sheet.edges[0].1, 1);
+        assert_eq!(column_name(26), "AA");
+        assert_eq!(column_name(31), "AF");
+    }
     #[test]
     fn chart_removes_selected_row_and_series() {
         let mut o = Obj::new("column", 0., 0., 400., 200.);
