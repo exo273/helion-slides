@@ -219,19 +219,16 @@ impl Finish {
             return;
         }
         let depth = self.amount() * r * 0.32;
-        let mid = (end + start) / 2.;
+
         let gap = if end - start < TAU - 0.0001 {
-            (end - start).min(0.09) * 0.25
+            (end - start).min(if self.ring { 0.045 } else { 0.09 }) * 0.25
         } else {
             0.
         };
         let tilt = 1. - self.amount() * 0.32;
         let (dx, dy) = self.dir();
         c.save().unwrap();
-        c.translate(
-            cx + mid.cos() * gap * r - depth * dx / 2.,
-            cy + mid.sin() * gap * r - depth * dy / 2.,
-        );
+        c.translate(cx - depth * dx / 2., cy - depth * dy / 2.);
         c.scale(1., tilt);
         c.new_path();
         let (a, b) = (start + gap, end - gap);
@@ -790,6 +787,30 @@ mod tests {
         let i = y * s.stride() as usize + 4 * x;
         let data = s.data().unwrap();
         u32::from_ne_bytes(data[i..i + 4].try_into().unwrap()).to_be_bytes()[0]
+    }
+    #[test]
+    fn translucent_ring_has_one_opacity_across_seams() {
+        let mut o = Obj::new("pie", 0., 0., 320., 320.);
+        o.text = "Q1\t15\nQ2\t22\nQ3\t28\nQ4\t35".into();
+        o.sheet.hide_labels = true;
+        o.sheet.legend = false;
+        o.surface = Finish {
+            material: Frosted,
+            ring: true,
+            depth: 72,
+            angle: 77,
+            transparency: Some(50),
+            ..Default::default()
+        };
+        for angle in [0, 77, 135, -90] {
+            o.surface.angle = angle;
+            let mut s = cairo::ImageSurface::create(cairo::Format::ARgb32, 320, 320).unwrap();
+            render::draw(&C::new(&s).unwrap(), &Deck::default(), &o, 0);
+            let data = s.data().unwrap();
+            let alpha = |p: &[u8]| u32::from_ne_bytes(p.try_into().unwrap()).to_be_bytes()[0];
+            assert_eq!(alpha(&data[4 * (320 * 160 + 160)..][..4]), 0);
+            assert!(data.chunks_exact(4).map(alpha).max().unwrap().abs_diff(128) <= 1);
+        }
     }
     #[test]
     fn volume_alpha_applies_once() {
