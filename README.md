@@ -2,7 +2,7 @@
 
 [Plan de mejoras y pruebas por versión](ROADMAP.md)
 
-Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 1.0.0-rc.7 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
+Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 1.0.0-rc.8 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
 
 ![Editor con la presentación de bienvenida](assets/editor.png)
 
@@ -14,7 +14,20 @@ Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La v
 4. Añade notas bajo el lienzo y pulsa **F5** para presentar.
 5. Guarda el original en **.mslide**. Usa **Archivo → Exportar** para compartir copias.
 
-## Tablas y gráficos de anillo en 1.0 RC7
+## Estilos de tabla en 1.0 RC8
+
+Haz doble clic en cualquier celda y abre **Estilos**. Las nueve miniaturas muestran el encabezado, las líneas y el patrón de color de cada diseño. La vista previa usa tus datos y conserva las combinaciones de celdas.
+
+![Galería de estilos y vista previa de Boreal](assets/estilos-rc8.png)
+
+- Elige **Original** para recuperar el estilo del tema o prueba Nord, Salvia, Lino, Coral, Iris, Grafito, Boreal y Eclipse.
+- Activa o desactiva el encabezado, las filas alternas y el énfasis en la primera columna o la última fila. **Fila de totales** destaca la última fila sin calcular valores.
+- Desactiva **Fondos de celda** para ver la paleta completa del estilo. Los colores manuales quedan guardados y los bordes personalizados conservan prioridad.
+- Cambia entre **Datos** y **Estilos** sin perder el borrador. **Aplicar** confirma todo en una operación y Esc descarta los cambios.
+
+El archivo nativo guarda el diseño y sus opciones. PPTX y ODP reciben el formato de las celdas, sin vínculo con el diseño de Meridian.
+
+## Tablas y gráficos de anillo
 
 Haz doble clic en una celda para abrir la tabla en esa posición. La cuadrícula de la izquierda permite editar los valores originales, incluso dentro de una combinación. A la derecha, la vista previa muestra las celdas combinadas y el formato final. Haz clic en ella para seleccionar otra celda. El contorno azul indica la selección y solo aparece en el editor.
 
@@ -232,7 +245,7 @@ En Linux x86-64 con bibliotecas compatibles, extrae el paquete y ejecuta `./inst
 
 ### Paquete Flatpak
 
-El paquete x86-64 requiere GNOME Platform 51. Instala el paquete local con `flatpak install --user ./Meridian-Slides-1.0.0-rc.7-Linux-x86_64.flatpak`. Usa `flatpak run io.github.exo273.MeridianSlides` para abrirlo. El paquete usa los selectores de archivos del escritorio y tiene sus propios datos. Para el corrector puedes añadir los pares .aff y .dic en el subdirectorio dictionaries de los datos de la aplicación. Para empaquetarlo desde el binario compilado ejecuta `bash packaging/flatpak.sh` con la plataforma 51 instalada.
+El paquete x86-64 requiere GNOME Platform 51. Instala el paquete local con `flatpak install --user ./Meridian-Slides-1.0.0-rc.8-Linux-x86_64.flatpak`. Usa `flatpak run io.github.exo273.MeridianSlides` para abrirlo. El paquete usa los selectores de archivos del escritorio y tiene sus propios datos. Para el corrector puedes añadir los pares .aff y .dic en el subdirectorio dictionaries de los datos de la aplicación. Para empaquetarlo desde el binario compilado ejecuta `bash packaging/flatpak.sh` con la plataforma 51 instalada.
 
 ### Compilación
 
