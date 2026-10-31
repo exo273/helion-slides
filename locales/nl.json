@@ -356,5 +356,11 @@
   "Redondeo": "Hoekafronding",
   "Cristal mate": "Matglas",
   "Rugosidad": "Ruwheid",
-  "Cada fila es una categoría. Cada serie añade una columna de valores.": "Eén categorie per rij. Elke reeks voegt een kolom met waarden toe."
+  "Cada fila es una categoría. Cada serie añade una columna de valores.": "Eén categorie per rij. Elke reeks voegt een kolom met waarden toe.",
+  "Datos": "Gegevens",
+  "Encabezado": "Koprij",
+  "Filas alternas": "Afwisselende rijen",
+  "Primera columna": "Eerste kolom",
+  "Fila de totales": "Totaalrij",
+  "Fondos de celda": "Celachtergronden"
 }

@@ -356,5 +356,11 @@
   "Redondeo": "Zaoblení rohů",
   "Cristal mate": "Matné sklo",
   "Rugosidad": "Drsnost",
-  "Cada fila es una categoría. Cada serie añade una columna de valores.": "Každý řádek je kategorie. Každá řada přidá sloupec hodnot."
+  "Cada fila es una categoría. Cada serie añade una columna de valores.": "Každý řádek je kategorie. Každá řada přidá sloupec hodnot.",
+  "Datos": "Data",
+  "Encabezado": "Záhlaví",
+  "Filas alternas": "Střídavé řádky",
+  "Primera columna": "První sloupec",
+  "Fila de totales": "Řádek souhrnů",
+  "Fondos de celda": "Pozadí buněk"
 }

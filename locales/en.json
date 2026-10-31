@@ -356,5 +356,11 @@
   "Redondeo": "Corner rounding",
   "Cristal mate": "Frosted glass",
   "Rugosidad": "Roughness",
-  "Cada fila es una categoría. Cada serie añade una columna de valores.": "One category per row. Each series adds a column of values."
+  "Cada fila es una categoría. Cada serie añade una columna de valores.": "One category per row. Each series adds a column of values.",
+  "Datos": "Data",
+  "Encabezado": "Header",
+  "Filas alternas": "Banded rows",
+  "Primera columna": "First column",
+  "Fila de totales": "Total row",
+  "Fondos de celda": "Cell backgrounds"
 }

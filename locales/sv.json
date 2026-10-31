@@ -356,5 +356,11 @@
   "Redondeo": "Hörnrundning",
   "Cristal mate": "Frostat glas",
   "Rugosidad": "Grovhet",
-  "Cada fila es una categoría. Cada serie añade una columna de valores.": "En kategori per rad. Varje serie lägger till en kolumn med värden."
+  "Cada fila es una categoría. Cada serie añade una columna de valores.": "En kategori per rad. Varje serie lägger till en kolumn med värden.",
+  "Datos": "Data",
+  "Encabezado": "Rubrikrad",
+  "Filas alternas": "Randiga rader",
+  "Primera columna": "Första kolumnen",
+  "Fila de totales": "Summarad",
+  "Fondos de celda": "Cellbakgrunder"
 }
