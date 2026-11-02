@@ -25,14 +25,9 @@ pub(super) fn table(d: &Deck, o: &Obj, id: &str, styles: &mut String) -> String 
                 body += "<table:covered-table-cell/>";
                 continue;
             };
-            let bg = if !c.bg.is_empty() {
-                &c.bg
-            } else if r == 0 {
-                "accent"
-            } else {
-                "paper"
-            };
-            let ink = if r == 0 { "paper" } else { &o.ink };
+            let paint = o.sheet.look.paint(d, r, k, rows.len(), &c.bg);
+            let (ink, bg) = (paint.ink, paint.bg);
+            let weight = if paint.bold { "bold" } else { "normal" };
             let prefix = if c.edges.is_none() {
                 "MeridianGrid"
             } else {
@@ -41,14 +36,10 @@ pub(super) fn table(d: &Deck, o: &Obj, id: &str, styles: &mut String) -> String 
             let key = format!("{prefix}{id}x{r}_{k}");
             let mut border = String::new();
             for (i, side) in ["top", "right", "bottom", "left"].iter().enumerate() {
-                let v = c.edges.as_ref().map_or(
-                    if o.border.is_empty() {
-                        "ink"
-                    } else {
-                        &o.border
-                    },
-                    |e| e[i].as_str(),
-                );
+                let v = c
+                    .edges
+                    .as_ref()
+                    .map_or(o.sheet.look.line(&o.border, i), |e| e[i].as_str());
                 let line = if v.is_empty() {
                     "none".into()
                 } else {
@@ -57,13 +48,13 @@ pub(super) fn table(d: &Deck, o: &Obj, id: &str, styles: &mut String) -> String 
                 border += &format!(r#" fo:border-{side}="{line}""#)
             }
             *styles += &format!(
-                r##"<style:style style:name="{key}" style:family="table-cell"><style:table-cell-properties fo:background-color="#{}" {border} draw:textarea-vertical-align="middle"/><style:text-properties fo:color="#{}" fo:font-size="{}pt"/></style:style>"##,
+                r##"<style:style style:name="{key}" style:family="table-cell"><style:table-cell-properties fo:background-color="#{}" {border} draw:textarea-vertical-align="middle"/><style:text-properties fo:font-weight="{weight}" fo:color="#{}" fo:font-size="{}pt"/></style:style>"##,
                 hex(d, bg),
                 hex(d, ink),
                 o.size * 0.75
             );
             *styles += &format!(
-                r##"<style:style style:family="text" style:name="ink{key}"><style:text-properties fo:color="#{}" fo:font-size="{}pt"/></style:style>"##,
+                r##"<style:style style:family="text" style:name="ink{key}"><style:text-properties fo:font-weight="{weight}" fo:color="#{}" fo:font-size="{}pt"/></style:style>"##,
                 hex(d, ink),
                 o.size * 0.75
             );
