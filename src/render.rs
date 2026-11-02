@@ -216,13 +216,8 @@ fn table(c: &C, d: &Deck, o: &Obj) {
     let cells = sheet::boxes(o, &rows);
     for cell in &cells {
         let [x, y, w, h] = cell.xywh;
-        let bg = if !cell.bg.is_empty() {
-            &cell.bg
-        } else if cell.r == 0 {
-            "accent"
-        } else {
-            "paper"
-        };
+        let paint = o.sheet.look.paint(d, cell.r, cell.k, rows.len(), &cell.bg);
+        let bg = paint.bg;
         c.save().unwrap();
         c.rectangle(x, y, w, h);
         c.clip();
@@ -235,12 +230,10 @@ fn table(c: &C, d: &Deck, o: &Obj) {
             (w - 5.).max(1.),
             (h - 4.).max(1.),
             o.size,
-            cell.r == 0,
+            paint.bold,
         );
         t.font = o.font.clone();
-        if cell.r == 0 {
-            t.ink = "paper".into()
-        }
+        t.ink = paint.ink.into();
         c.translate(x + 2., y + 2.);
         text(c, d, &t, &cell.content(&rows));
         c.restore().unwrap()
@@ -276,11 +269,7 @@ fn table(c: &C, d: &Deck, o: &Obj) {
         .into_iter()
         .enumerate()
         {
-            let default = if o.border.is_empty() {
-                "ink"
-            } else {
-                &o.border
-            };
+            let default = o.sheet.look.line(&o.border, i);
             let ink = cell.edges.as_ref().map_or(default, |e| e[i].as_str());
             if ink.is_empty() {
                 continue;
