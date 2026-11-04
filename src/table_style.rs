@@ -224,3 +224,155 @@ fn miniature(style: Rc<Deck>, look: Look) -> DrawingArea {
     });
     area
 }
+
+pub fn gallery(
+    style: Rc<Deck>,
+    draft: Rc<RefCell<Obj>>,
+    view: &DrawingArea,
+    keep: &gtk::CheckButton,
+) -> Row {
+    let panel = Row::new(Vertical, 10);
+    let tiles = gtk::Grid::builder()
+        .column_homogeneous(true)
+        .column_spacing(8)
+        .row_spacing(8)
+        .build();
+    panel.append(&tiles);
+    let options = gtk::Grid::builder()
+        .column_homogeneous(true)
+        .column_spacing(6)
+        .build();
+    panel.append(&options);
+    let initial = draft.borrow().sheet.look;
+    let mut checks = vec![];
+    for (i, (title, on)) in [
+        ("Encabezado", initial.header),
+        ("Filas alternas", initial.stripes),
+        ("Primera columna", initial.first),
+        ("Fila de totales", initial.total),
+        ("Fondos de celda", initial.keep_colors),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let check = if i == 4 {
+            keep.clone()
+        } else {
+            gtk::CheckButton::with_label(tr(title))
+        };
+        check.set_active(on);
+        let obj = draft.clone();
+        let area = view.downgrade();
+        check.connect_toggled(move |b| {
+            let look = &mut obj.borrow_mut().sheet.look;
+            let v = b.is_active();
+            match i {
+                0 => look.header = v,
+                1 => look.stripes = v,
+                2 => look.first = v,
+                3 => look.total = v,
+                _ => look.keep_colors = v,
+            }
+            if let Some(a) = area.upgrade() {
+                a.queue_draw()
+            }
+        });
+        options.attach(&check, i as i32 % 2, i as i32 / 2, 1, 1);
+        checks.push(check);
+    }
+    let mut group = None;
+    for (i, theme) in THEMES.iter().enumerate() {
+        let look = Look::new(i as u8);
+        let b = gtk::ToggleButton::builder()
+            .css_classes(["flat", "sample-tile"])
+            .build();
+        let tile = Row::new(Vertical, 4);
+        tile.append(&miniature(style.clone(), look));
+        tile.append(&Label::new(Some(tr(theme.name))));
+        b.set_child(Some(&tile));
+        b.update_property(&[gtk::accessible::Property::Label(tr(theme.name))]);
+        b.set_group(group.as_ref());
+        group.get_or_insert_with(|| b.clone());
+        b.set_active(initial.preset == i as u8);
+        let obj = draft.clone();
+        let area = view.downgrade();
+        let checks = checks.clone();
+        b.connect_clicked(move |b| {
+            let mut look = look;
+            if i != 0 {
+                look.keep_colors = obj.borrow().sheet.look.keep_colors;
+            }
+            b.set_active(true);
+            obj.borrow_mut().sheet.look = look;
+            for (check, v) in checks.iter().zip([
+                look.header,
+                look.stripes,
+                look.first,
+                look.total,
+                look.keep_colors,
+            ]) {
+                check.set_active(v)
+            }
+            if let Some(a) = area.upgrade() {
+                a.queue_draw()
+            }
+        });
+        tiles.attach(&b, i as i32 % 3, i as i32 / 3, 1, 1);
+    }
+    panel
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn legacy_and_overrides() {
+        let d = Deck::default();
+        let original: sheet::Style = serde_json::from_str("{}").unwrap();
+        assert!(original.look.original());
+        assert_eq!(original.look.paint(&d, 0, 0, 4, "").bg, "accent");
+        for id in 0..THEMES.len() {
+            let mut look = Look::new(id as u8);
+            assert_eq!(look.paint(&d, 1, 0, 4, "#abcdef").bg, "#abcdef");
+            look.keep_colors = false;
+            assert_ne!(look.paint(&d, 1, 0, 4, "#abcdef").bg, "#abcdef");
+            look.first = false;
+            look.total = true;
+            look.stripes = true;
+            assert_ne!(
+                look.paint(&d, 1, 1, 4, "").bg,
+                look.paint(&d, 2, 1, 4, "").bg
+            );
+            assert!(look.paint(&d, 3, 1, 4, "").bold);
+            assert!(!look.paint(&d, 3, 1, 5, "").bold);
+        }
+    }
+    #[test]
+    fn styled_table_files() {
+        let mut d = Deck::default();
+        let mut o = Obj::new("table", 0., 0., 600., 240.);
+        o.text = "A\tB\nQ1\t34\nQ2\t41".into();
+        o.sheet.look = Look::new(7);
+        d.slides[0].objects = vec![o];
+        let dir = std::env::temp_dir().join(glib::uuid_string_random().as_str());
+        fs::create_dir(&dir).unwrap();
+        let native = dir.join("test.mslide");
+        fs::write(&native, files::native(&d).unwrap()).unwrap();
+        assert_eq!(office::read(&native).unwrap(), d);
+        for od in [false, true] {
+            let file = dir.join(if od { "test.odp" } else { "test.pptx" });
+            office::write(&d, &file, od).unwrap();
+            let back = office::read(&file).unwrap();
+            let obj = &back.slides[0].objects[0];
+            assert_eq!(obj.text, d.slides[0].objects[0].text);
+            assert!(
+                obj.cells
+                    .iter()
+                    .any(|v| v.3.eq_ignore_ascii_case("#84e3dd")),
+                "{:?}",
+                obj.cells
+            );
+        }
+        fs::remove_dir_all(dir).unwrap();
+    }
+}
