@@ -2,7 +2,7 @@
 
 [Plan de mejoras y pruebas por versión](ROADMAP.md)
 
-Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 1.0.0-rc.8 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
+Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 1.0.0-rc.9 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
 
 ![Editor con la presentación de bienvenida](assets/editor.png)
 
@@ -14,7 +14,20 @@ Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La v
 4. Añade notas bajo el lienzo y pulsa **F5** para presentar.
 5. Guarda el original en **.mslide**. Usa **Archivo → Exportar** para compartir copias.
 
-## Estilos de tabla en 1.0 RC8
+## Estilos personalizados en 1.0 RC9
+
+Haz doble clic en una tabla y abre **Estilos → + Personalizar**. Puedes ajustar el encabezado, las filas pares e impares, la primera columna y la fila de totales. Cada muestra marcada **Tema** sigue la paleta de la diapositiva. Al elegir un color manual, aparece su valor hexadecimal. Pulsa la flecha junto a él para recuperar el color del tema.
+
+![Personalizar la tabla con el estilo Aurora](assets/aurora-rc9.png)
+
+1. Prueba los colores en la vista previa. Si una celda tiene su propio fondo, desactiva **Fondos de celda** para mostrar el del estilo.
+2. Para reutilizar el diseño, escribe un nombre único y pulsa **Guardar estilo**. Puedes dejar el nombre vacío para personalizar solo la tabla actual.
+3. Pulsa **Aplicar** para confirmar la tabla y los estilos añadidos. Esc descarta el borrador completo. Guarda la presentación como **.mslide**.
+4. En otra tabla de la presentación, abre **Estilos → Mis estilos** y elige una miniatura. Cada tabla recibe una copia independiente. Para guardar una variante, usa un nombre nuevo.
+
+**Archivo → Plantilla** guarda la colección junto a la paleta, el patrón y todas las diapositivas de la presentación. Para compartir un modelo corporativo, usa una copia con el contenido que quieras distribuir. Los archivos PPTX y ODP conservan el formato aplicado a las celdas, sin la colección de estilos de Meridian.
+
+## Estilos de tabla
 
 Haz doble clic en cualquier celda y abre **Estilos**. Las nueve miniaturas muestran el encabezado, las líneas y el patrón de color de cada diseño. La vista previa usa tus datos y conserva las combinaciones de celdas.
 
@@ -245,7 +258,7 @@ En Linux x86-64 con bibliotecas compatibles, extrae el paquete y ejecuta `./inst
 
 ### Paquete Flatpak
 
-El paquete x86-64 requiere GNOME Platform 51. Instala el paquete local con `flatpak install --user ./Meridian-Slides-1.0.0-rc.8-Linux-x86_64.flatpak`. Usa `flatpak run io.github.exo273.MeridianSlides` para abrirlo. El paquete usa los selectores de archivos del escritorio y tiene sus propios datos. Para el corrector puedes añadir los pares .aff y .dic en el subdirectorio dictionaries de los datos de la aplicación. Para empaquetarlo desde el binario compilado ejecuta `bash packaging/flatpak.sh` con la plataforma 51 instalada.
+El paquete x86-64 requiere GNOME Platform 51. Instala el paquete local con `flatpak install --user ./Meridian-Slides-1.0.0-rc.9-Linux-x86_64.flatpak`. Usa `flatpak run io.github.exo273.MeridianSlides` para abrirlo. El paquete usa los selectores de archivos del escritorio y tiene sus propios datos. Para el corrector puedes añadir los pares .aff y .dic en el subdirectorio dictionaries de los datos de la aplicación. Para empaquetarlo desde el binario compilado ejecuta `bash packaging/flatpak.sh` con la plataforma 51 instalada.
 
 ### Compilación
 

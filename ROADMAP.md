@@ -137,6 +137,12 @@ La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, 
 - [x] Permitir ocultar los fondos personalizados de forma reversible.
 - [x] Comprobar la persistencia del diseño nativo y los fondos de las tablas editables en PPTX y ODP.
 
+## 1.0.0-rc.9 · Estilos personalizados
+
+- [x] Vincular los cinco colores de tabla a la paleta y permitir sustituir cada uno individualmente.
+- [x] Guardar estilos por nombre en la presentación y las plantillas nativas.
+- [x] Comprobar la reutilización tras reabrir el documento y la herencia de diapositivas independientes.
+
 ## Comprobaciones para cada entrega
 
 1. Ejecutar `cargo fmt --check` y `cargo test --locked`. Añadir una prueba de regresión por cada fallo corregido cuando sea automatizable.
