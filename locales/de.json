@@ -362,5 +362,14 @@
   "Filas alternas": "Gebänderte Zeilen",
   "Primera columna": "Erste Spalte",
   "Fila de totales": "Ergebniszeile",
-  "Fondos de celda": "Zellhintergründe"
+  "Fondos de celda": "Zellhintergründe",
+  "Personalizar": "Anpassen",
+  "Filas pares": "Gerade Zeilen",
+  "Filas impares": "Ungerade Zeilen",
+  "Usar color del tema": "Designfarbe verwenden",
+  "Tema": "Design",
+  "Nombre del estilo": "Stilname",
+  "Guardar estilo": "Stil speichern",
+  "Mis estilos": "Meine Stile",
+  "Sin estilos guardados": "Keine gespeicherten Stile"
 }

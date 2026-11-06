@@ -362,5 +362,14 @@
   "Filas alternas": "Rânduri alternative",
   "Primera columna": "Prima coloană",
   "Fila de totales": "Rând de totaluri",
-  "Fondos de celda": "Fundaluri de celule"
+  "Fondos de celda": "Fundaluri de celule",
+  "Personalizar": "Personalizare",
+  "Filas pares": "Rânduri pare",
+  "Filas impares": "Rânduri impare",
+  "Usar color del tema": "Folosește culoarea temei",
+  "Tema": "Temă",
+  "Nombre del estilo": "Numele stilului",
+  "Guardar estilo": "Salvează stilul",
+  "Mis estilos": "Stilurile mele",
+  "Sin estilos guardados": "Nu există stiluri salvate"
 }

@@ -362,5 +362,14 @@
   "Filas alternas": "Εναλλαγή γραμμών",
   "Primera columna": "Πρώτη στήλη",
   "Fila de totales": "Γραμμή συνόλων",
-  "Fondos de celda": "Φόντο κελιών"
+  "Fondos de celda": "Φόντο κελιών",
+  "Personalizar": "Προσαρμογή",
+  "Filas pares": "Ζυγές γραμμές",
+  "Filas impares": "Μονές γραμμές",
+  "Usar color del tema": "Χρήση χρώματος θέματος",
+  "Tema": "Θέμα",
+  "Nombre del estilo": "Όνομα στυλ",
+  "Guardar estilo": "Αποθήκευση στυλ",
+  "Mis estilos": "Τα στυλ μου",
+  "Sin estilos guardados": "Δεν υπάρχουν αποθηκευμένα στυλ"
 }
