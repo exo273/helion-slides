@@ -57,6 +57,7 @@ impl Deck {
             w: self.w,
             h: self.h,
             slides: vec![],
+            table_styles: self.table_styles.clone(),
             frames: self.frames.clone(),
             font: self.font.clone(),
             palette: self.palette.clone(),
@@ -79,6 +80,7 @@ impl Deck {
         let b = self.slides[i].local.as_ref()?;
         Some(Self {
             slides: vec![],
+            table_styles: self.table_styles.clone(),
             w: self.w,
             h: self.h,
             frames: b.frames.clone(),
