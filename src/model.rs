@@ -303,6 +303,8 @@ impl Slide {
 #[derive(Clone, Serialize, Deserialize, PartialEq, Debug)]
 #[serde(default)]
 pub struct Deck {
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub table_styles: table_style::Library,
     pub frames: design::Frames,
     pub slides: Vec<Slide>,
     pub w: f64,
@@ -316,6 +318,7 @@ pub struct Deck {
 impl Default for Deck {
     fn default() -> Self {
         Self {
+            table_styles: Default::default(),
             frames: Default::default(),
             slides: vec![Slide::layout(0)],
             w: 1280.,
