@@ -26,7 +26,7 @@ pub(super) fn table(d: &Deck, o: &Obj, id: &str, styles: &mut String) -> String 
                 continue;
             };
             let paint = o.sheet.look.paint(d, r, k, rows.len(), &c.bg);
-            let (ink, bg) = (paint.ink, paint.bg);
+            let (ink, bg) = (paint.ink, &paint.bg);
             let weight = if paint.bold { "bold" } else { "normal" };
             let prefix = if c.edges.is_none() {
                 "MeridianGrid"
