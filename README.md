@@ -2,7 +2,7 @@
 
 [Plan de mejoras y pruebas por versión](ROADMAP.md)
 
-Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 1.0.0-rc.9 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
+Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 1.0.0-rc.10 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
 
 ![Editor con la presentación de bienvenida](assets/editor.png)
 
@@ -14,7 +14,17 @@ Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La v
 4. Añade notas bajo el lienzo y pulsa **F5** para presentar.
 5. Guarda el original en **.mslide**. Usa **Archivo → Exportar** para compartir copias.
 
-## Estilos personalizados en 1.0 RC9
+## Color de texto en tablas en 1.0 RC10
+
+Abre **Estilos → + Personalizar**. Pulsa **Texto de toda la tabla** para elegir un color común. Después puedes pulsar **Aa** en el encabezado, las filas pares o impares, la primera columna o la fila de totales. Cada muestra combina el texto con su fondo y la vista previa muestra la tabla completa.
+
+![Texto blanco y encabezado amarillo sobre el estilo Eclipse](assets/tinta-rc10.png)
+
+La flecha junto a **Aa** recupera el contraste automático de esa zona. La flecha junto a **Texto de toda la tabla** lo recupera en todas. En modo automático, Meridian evalúa el fondo de cada celda, incluidos los fondos manuales. Los colores elegidos explícitamente se respetan incluso si tienen poco contraste.
+
+**Guardar estilo** incluye los colores del texto en la colección de la presentación. Pulsa **Aplicar** para confirmar. PPTX y ODP reciben los colores visibles. Para seguir editando las reglas por zona, conserva el original en .mslide.
+
+## Estilos personalizados
 
 Haz doble clic en una tabla y abre **Estilos → + Personalizar**. Puedes ajustar el encabezado, las filas pares e impares, la primera columna y la fila de totales. Cada muestra marcada **Tema** sigue la paleta de la diapositiva. Al elegir un color manual, aparece su valor hexadecimal. Pulsa la flecha junto a él para recuperar el color del tema.
 
@@ -258,7 +268,7 @@ En Linux x86-64 con bibliotecas compatibles, extrae el paquete y ejecuta `./inst
 
 ### Paquete Flatpak
 
-El paquete x86-64 requiere GNOME Platform 51. Instala el paquete local con `flatpak install --user ./Meridian-Slides-1.0.0-rc.9-Linux-x86_64.flatpak`. Usa `flatpak run io.github.exo273.MeridianSlides` para abrirlo. El paquete usa los selectores de archivos del escritorio y tiene sus propios datos. Para el corrector puedes añadir los pares .aff y .dic en el subdirectorio dictionaries de los datos de la aplicación. Para empaquetarlo desde el binario compilado ejecuta `bash packaging/flatpak.sh` con la plataforma 51 instalada.
+El paquete x86-64 requiere GNOME Platform 51. Instala el paquete local con `flatpak install --user ./Meridian-Slides-1.0.0-rc.10-Linux-x86_64.flatpak`. Usa `flatpak run io.github.exo273.MeridianSlides` para abrirlo. El paquete usa los selectores de archivos del escritorio y tiene sus propios datos. Para el corrector puedes añadir los pares .aff y .dic en el subdirectorio dictionaries de los datos de la aplicación. Para empaquetarlo desde el binario compilado ejecuta `bash packaging/flatpak.sh` con la plataforma 51 instalada.
 
 ### Compilación
 
