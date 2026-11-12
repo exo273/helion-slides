@@ -371,5 +371,7 @@
   "Nombre del estilo": "Название стиля",
   "Guardar estilo": "Сохранить стиль",
   "Mis estilos": "Мои стили",
-  "Sin estilos guardados": "Нет сохранённых стилей"
+  "Sin estilos guardados": "Нет сохранённых стилей",
+  "Texto de toda la tabla": "Текст всей таблицы",
+  "Contraste automático": "Автоконтраст"
 }
