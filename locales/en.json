@@ -373,5 +373,22 @@
   "Mis estilos": "My styles",
   "Sin estilos guardados": "No saved styles",
   "Texto de toda la tabla": "Text for entire table",
-  "Contraste automático": "Automatic contrast"
+  "Contraste automático": "Automatic contrast",
+  "Atajos de teclado": "Keyboard shortcuts",
+  "Imprimir": "Print",
+  "Cinta": "Ribbon",
+  "Acercar": "Zoom in",
+  "Alejar": "Zoom out",
+  "Ajustar a la ventana": "Fit to window",
+  "Aumentar fuente": "Increase font size",
+  "Reducir fuente": "Decrease font size",
+  "Copiar formato": "Copy formatting",
+  "Pegar formato": "Paste formatting",
+  "Pantalla negra": "Black screen",
+  "Pantalla blanca": "White screen",
+  "Lápiz": "Pen",
+  "Láser": "Laser pointer",
+  "Cursor": "Pointer",
+  "Borrar trazos": "Clear ink",
+  "Borrador": "Eraser"
 }

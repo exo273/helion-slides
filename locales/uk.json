@@ -373,5 +373,22 @@
   "Mis estilos": "Мої стилі",
   "Sin estilos guardados": "Немає збережених стилів",
   "Texto de toda la tabla": "Текст усієї таблиці",
-  "Contraste automático": "Автоматичний контраст"
+  "Contraste automático": "Автоматичний контраст",
+  "Atajos de teclado": "Сполучення клавіш",
+  "Imprimir": "Друк",
+  "Cinta": "Стрічка",
+  "Acercar": "Збільшити",
+  "Alejar": "Зменшити",
+  "Ajustar a la ventana": "За розміром вікна",
+  "Aumentar fuente": "Збільшити шрифт",
+  "Reducir fuente": "Зменшити шрифт",
+  "Copiar formato": "Копіювати формат",
+  "Pegar formato": "Вставити формат",
+  "Pantalla negra": "Чорний екран",
+  "Pantalla blanca": "Білий екран",
+  "Lápiz": "Перо",
+  "Láser": "Лазерна указка",
+  "Cursor": "Вказівник",
+  "Borrar trazos": "Видалити штрихи",
+  "Borrador": "Гумка"
 }
