@@ -408,61 +408,13 @@ pub fn wire(u: &Rc<Ui>) {
             return glib::Propagation::Proceed;
         };
         use gdk::Key as K;
-        let ctrl = mods.contains(gdk::ModifierType::CONTROL_MASK);
-        let shift = mods.contains(gdk::ModifierType::SHIFT_MASK);
-        if ctrl {
-            match k {
-                K::s | K::S => files::save(&u, shift),
-                K::f | K::h => search::show(&u),
-                K::w => u.win.close(),
-                K::r => library::list(&u, 0),
-                K::o => files::open(&u),
-                K::n => files::new(&u),
-                K::m => u.add(Some(1)),
-                K::z => u.history(false),
-                K::y => u.history(true),
-                K::p => files::export(&u),
-                _ => return glib::Propagation::Proceed,
-            }
-        } else if k == K::F5 {
-            show::start(&u, if shift { u.index.get() } else { 0 }, false)
-        } else {
+        if mods.intersects(gdk::ModifierType::ALT_MASK | gdk::ModifierType::SUPER_MASK)
+            || (mods.contains(gdk::ModifierType::CONTROL_MASK)
+                && !matches!(k, K::Left | K::Right | K::Up | K::Down))
+        {
             return glib::Propagation::Proceed;
         }
-        glib::Propagation::Stop
-    });
-    u.win.add_controller(key);
-    let key = gtk::EventControllerKey::new();
-    let weak = Rc::downgrade(u);
-    key.connect_key_pressed(move |_, k, _, mods| {
-        let Some(u) = weak.upgrade() else {
-            return glib::Propagation::Proceed;
-        };
-        use gdk::Key as K;
-        if mods.contains(gdk::ModifierType::CONTROL_MASK) {
-            match k {
-                K::b => tools::command(&u, "Negrita"),
-                K::i => tools::command(&u, "Cursiva"),
-                K::u => tools::command(&u, "Subrayado"),
-                K::k => tools::command(&u, "Enlace"),
-                K::c => tools::command(&u, "Copiar"),
-                K::x => tools::command(&u, "Cortar"),
-                K::v => tools::command(&u, "Pegar"),
-                K::d => tools::command(&u, "Duplicar"),
-                K::a => {
-                    let n = u.deck.borrow().slides[u.index.get()].objects.len();
-                    u.sel.replace(
-                        (0..n)
-                            .filter(|&j| !u.deck.borrow().slides[u.index.get()].objects[j].hidden)
-                            .collect(),
-                    );
-                    layers::refresh(&u);
-                    editor::sync(&u);
-                    u.canvas.queue_draw()
-                }
-                _ => return glib::Propagation::Proceed,
-            }
-        } else {
+        {
             match k {
                 K::Delete | K::BackSpace => tools::command(&u, "Eliminar"),
                 K::Return => tools::edit(&u),
@@ -486,7 +438,9 @@ pub fn wire(u: &Rc<Ui>) {
                 K::Page_Down => u.go(u.index.get() + 1),
                 K::Page_Up => u.go(u.index.get().saturating_sub(1)),
                 K::Left | K::Right | K::Up | K::Down => {
-                    let n = if mods.contains(gdk::ModifierType::SHIFT_MASK) {
+                    let n = if mods.contains(gdk::ModifierType::CONTROL_MASK) {
+                        0.25
+                    } else if mods.contains(gdk::ModifierType::SHIFT_MASK) {
                         10.
                     } else {
                         1.
