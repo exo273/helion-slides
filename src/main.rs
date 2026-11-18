@@ -1,6 +1,7 @@
 mod export;
 mod library;
 mod search;
+mod shortcuts;
 use std::sync::Arc;
 mod animation;
 mod design;
@@ -73,7 +74,7 @@ fn btn(u: &Rc<Ui>, title: &str, f: impl Fn(&Rc<Ui>) + 'static) -> Button {
 fn icon(u: &Rc<Ui>, img: &str, tip: &str, f: impl Fn(&Rc<Ui>) + 'static) -> Button {
     let b = Button::builder()
         .icon_name(img)
-        .tooltip_text(tr(tip))
+        .tooltip_text(shortcuts::tip(tip))
         .css_classes(["flat"])
         .build();
     b.update_property(&[gtk::accessible::Property::Label(tr(tip))]);
@@ -101,6 +102,7 @@ struct Ui {
     writing: Cell<bool>,
     layers: Row,
     layer_rows: Row,
+    ribbon: Row,
     rail: Row,
     canvas: DrawingArea,
     note_styles: RefCell<Vec<Button>>,
@@ -243,6 +245,15 @@ impl Ui {
             s.section.clear();
             d.slides.insert(i + 1, s);
             self.index.set(i + 1);
+            self.sel.take();
+            self.collapsed.take();
+        })
+    }
+    fn move_slide(self: &Rc<Self>, from: usize, to: usize) {
+        self.change(|d, _| {
+            let s = d.slides.remove(from);
+            d.slides.insert(to, s);
+            self.index.set(to);
             self.sel.take();
             self.collapsed.take();
         })
@@ -415,13 +426,7 @@ impl Ui {
                     && let Ok(from) = pos.parse::<usize>()
                     && from < u.deck.borrow().slides.len()
                 {
-                    u.change(|d, _| {
-                        let s = d.slides.remove(from as usize);
-                        d.slides.insert(n, s);
-                        u.index.set(n);
-                        u.sel.take();
-                        u.collapsed.take();
-                    });
+                    u.move_slide(from, n);
                     true
                 } else {
                     false
@@ -474,6 +479,7 @@ fn build(app: &adw::Application) -> Rc<Ui> {
         writing: Cell::new(false),
         layers: Row::new(Vertical, 8),
         layer_rows: Row::new(Vertical, 3),
+        ribbon: Row::new(Horizontal, 0),
         rail: Row::new(Vertical, 6),
         canvas,
         editor,
@@ -556,7 +562,9 @@ fn build(app: &adw::Application) -> Rc<Ui> {
         icon(&u, "list-add-symbolic", "Nueva diapositiva", |u| {
             u.add(Some(1))
         }),
-        icon(&u, "edit-copy-symbolic", "Duplicar", |u| u.add(None)),
+        icon(&u, "edit-copy-symbolic", "Duplicar diapositiva", |u| {
+            u.add(None)
+        }),
         icon(&u, "view-conceal-symbolic", "Ocultar", |u| {
             u.change(|d, i| d.slides[i].hidden ^= true)
         }),
@@ -629,6 +637,7 @@ fn build(app: &adw::Application) -> Rc<Ui> {
     });
     wheel.set_propagation_phase(gtk::PropagationPhase::Capture);
     u.viewbox.add_controller(wheel);
+    shortcuts::wire(&u, &z);
     foot.append(&z);
     root.append(&foot);
     let weak = Rc::downgrade(&u);
