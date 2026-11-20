@@ -200,3 +200,70 @@ pub fn help(parent: &impl IsA<gtk::Window>, show: bool) {
     w.add_controller(key);
     w.present();
 }
+
+fn print(u: &Rc<Ui>) {
+    editor::finish(u, false);
+    let deck = u.deck.borrow().clone();
+    let op = gtk::PrintOperation::new();
+    let page = gtk::PageSetup::new();
+    if deck.w > deck.h {
+        page.set_orientation(gtk::PageOrientation::Landscape)
+    }
+    op.set_default_page_setup(Some(&page));
+    op.set_n_pages(deck.slides.len() as i32);
+    op.set_current_page(u.index.get() as i32);
+    op.connect_draw_page(move |_, ctx, i| {
+        let cr = ctx.cairo_context();
+        canvas::fit(&cr, &deck, ctx.width() as i32, ctx.height() as i32, 0.);
+        render::scene(&cr, &deck, i as usize, None)
+    });
+    if let Err(e) = op.run(gtk::PrintOperationAction::PrintDialog, Some(&u.win)) {
+        u.error(&e.to_string())
+    }
+}
+fn apply_format(src: &Obj, dst: &mut Obj) {
+    if dst.locked {
+        return;
+    }
+    dst.surface = src.surface.clone();
+    dst.fill.clone_from(&src.fill);
+    dst.border.clone_from(&src.border);
+    dst.gradient.clone_from(&src.gradient);
+    dst.stroke = src.stroke;
+    dst.opacity = src.opacity;
+    dst.shadow = src.shadow;
+    dst.dashed = src.dashed;
+    dst.font.clone_from(&src.font);
+    dst.size = src.size;
+    dst.ink.clone_from(&src.ink);
+    dst.bold = src.bold;
+    dst.italic = src.italic;
+    dst.underline = src.underline;
+    dst.align = src.align;
+}
+fn cycle(u: &Rc<Ui>, back: bool) {
+    let d = u.deck.borrow();
+    let slide = &d.slides[u.index.get()];
+    let mut ids = vec![];
+    let mut groups = std::collections::HashSet::new();
+    for (i, o) in slide.objects.iter().enumerate() {
+        if slide.visible(o) && (o.group == 0 || groups.insert(o.group)) {
+            ids.push(i)
+        }
+    }
+    if ids.is_empty() {
+        return;
+    }
+    if back {
+        ids.reverse()
+    }
+    let pos = ids
+        .iter()
+        .position(|j| u.sel.borrow().contains(j))
+        .map_or(0, |n| (n + 1) % ids.len());
+    u.sel.replace(slide.group_ids(ids[pos]));
+    drop(d);
+    layers::refresh(u);
+    editor::sync(u);
+    u.canvas.queue_draw();
+}
