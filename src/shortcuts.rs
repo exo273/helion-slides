@@ -267,3 +267,247 @@ fn cycle(u: &Rc<Ui>, back: bool) {
     editor::sync(u);
     u.canvas.queue_draw();
 }
+pub fn wire(u: &Rc<Ui>, scale: &gtk::Scale) {
+    let key = gtk::EventControllerKey::new();
+    key.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let weak = Rc::downgrade(u);
+    let scale = scale.clone();
+    let format_clip = RefCell::new(None);
+    let slide_clip: RefCell<Option<(gdk::ContentProvider, Slide)>> = Default::default();
+    key.connect_key_pressed(move |_, k, _, flags| {
+        let Some(u) = weak.upgrade() else {
+            return Proceed;
+        };
+        if flags.intersects(M::SUPER_MASK | M::META_MASK | M::HYPER_MASK) {
+            return Proceed;
+        }
+        let focus = gtk::prelude::GtkWindowExt::focus(&u.win);
+        if focus.as_ref().is_some_and(|w| {
+            w.ancestor(gtk::Popover::static_type()).is_some() || w.is::<gtk::Text>()
+        }) {
+            return Proceed;
+        }
+        let m = mods(flags);
+        let inline = u.editor.view.has_focus();
+        let canvas = u.canvas.has_focus();
+        let i = u.index.get();
+        let end = u.deck.borrow().slides.len() - 1;
+        if k == K::F6 && matches!(m, 0 | S) {
+            let mut panes = vec![
+                u.canvas.clone().upcast::<gtk::Widget>(),
+                u.view.clone().upcast(),
+                u.ribbon.clone().upcast(),
+                u.rail.clone().upcast(),
+            ];
+            if m == S {
+                panes.reverse()
+            }
+            let start = panes
+                .iter()
+                .position(|p| focus.as_ref().is_some_and(|f| f == p || f.is_ancestor(p)))
+                .unwrap_or(3);
+            if inline {
+                editor::finish(&u, false)
+            }
+            for step in 1..=4 {
+                let pane = &panes[(start + step) % 4];
+                if pane.is_visible()
+                    && (pane.grab_focus() || pane.child_focus(gtk::DirectionType::TabForward))
+                {
+                    break;
+                }
+            }
+            return Stop;
+        }
+        if let Some(cmd) = lookup(GLOBAL, m, k) {
+            if matches!(cmd, "Deshacer" | "Rehacer") && (inline || u.view.has_focus()) {
+                return Proceed;
+            }
+            match cmd {
+                "Nueva presentación" => files::new(&u),
+                "Abrir" => files::open(&u),
+                "Guardar" => files::save(&u, false),
+                "Cerrar" => u.win.close(),
+                "Salir" => {
+                    if let Some(app) = u.win.application() {
+                        for win in app.windows() {
+                            if win.is::<ApplicationWindow>() {
+                                win.close()
+                            }
+                        }
+                    }
+                }
+                "Imprimir" => print(&u),
+                "Deshacer" | "Rehacer" => u.history(cmd == "Rehacer"),
+                "Nueva diapositiva" => u.add(Some(1)),
+                "Acercar" => scale.set_value(scale.value() + 10.),
+                "Alejar" => scale.set_value(scale.value() - 10.),
+                "Ajustar a la ventana" => scale.set_value(100.),
+                "Cinta" => u.ribbon.set_visible(!u.ribbon.is_visible()),
+                "Atajos de teclado" => help(&u.win, false),
+                _ => tools::command(&u, cmd),
+            }
+            return Stop;
+        }
+        let k = k.to_lower();
+        let k = match (m, k) {
+            (3, K::comma) => K::less,
+            (3, K::period) => K::greater,
+            (3, K::braceleft) => K::bracketleft,
+            (3, K::braceright) => K::bracketright,
+            _ => k,
+        };
+        if canvas
+            && u.sel.borrow().is_empty()
+            && ((m == C && k == K::equal) || (m == (C | S) && k == K::plus))
+        {
+            scale.set_value(scale.value() + 10.);
+            return Stop;
+        }
+        if canvas && m == C && k == K::r && u.sel.borrow().is_empty() {
+            library::list(&u, 0);
+            return Stop;
+        }
+        if (inline || canvas || (!u.sel.borrow().is_empty() && !u.view.has_focus()))
+            && let Some(cmd) = lookup(TEXT, m, k)
+        {
+            if cmd == "Aumentar fuente" || cmd == "Reducir fuente" {
+                let delta = if cmd == "Aumentar fuente" { 2. } else { -2. };
+                if editor::active(&u) {
+                    editor::format(&u, cmd, "")
+                } else {
+                    u.objects(|o| {
+                        if !o.locked {
+                            o.size = (o.size + delta).clamp(6., 400.);
+                            for run in &mut o.runs {
+                                if let Some(v) = &mut run.style.size {
+                                    *v = (*v + delta).clamp(6., 400.)
+                                }
+                            }
+                        }
+                    })
+                }
+            } else {
+                tools::command(&u, cmd)
+            }
+            return Stop;
+        }
+        if canvas && u.sel.borrow().is_empty() && m == C {
+            let cb = gtk::prelude::WidgetExt::clipboard(&u.win);
+            if matches!(k, K::c | K::x) {
+                let s = u.deck.borrow().slides[i].clone();
+                let text = s
+                    .objects
+                    .iter()
+                    .filter(|o| o.kind == "text")
+                    .map(|o| o.text.as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                let owner = gdk::ContentProvider::for_value(&text.to_value());
+                if cb.set_content(Some(&owner)).is_ok() {
+                    slide_clip.replace(Some((owner, s)));
+                    if k == K::x {
+                        u.remove()
+                    }
+                }
+                return Stop;
+            }
+            if k == K::v
+                && let Some((owner, s)) = slide_clip.borrow().as_ref()
+                && cb.content().as_ref() == Some(owner)
+            {
+                u.change(|d, i| {
+                    let mut s = s.clone();
+                    s.section.clear();
+                    d.slides.insert(i + 1, s);
+                    u.index.set(i + 1);
+                    u.collapsed.take();
+                });
+                return Stop;
+            }
+        }
+        if !canvas {
+            return Proceed;
+        }
+        if m == C || m == (C | S) {
+            if matches!(k, K::Up | K::Down) && u.sel.borrow().is_empty() {
+                let to = match (m == C, k == K::Up) {
+                    (true, true) => i.saturating_sub(1),
+                    (true, false) => (i + 1).min(end),
+                    (false, true) => 0,
+                    _ => end,
+                };
+                if to != i {
+                    u.move_slide(i, to)
+                }
+                return Stop;
+            }
+            if m == C
+                && matches!(k, K::Left | K::Right | K::Up | K::Down)
+                && !u.sel.borrow().is_empty()
+            {
+                return Proceed;
+            }
+        }
+        if let Some(cmd) = lookup(OBJECT, m, k) {
+            match cmd {
+                "Seleccionar todo" => {
+                    let d = u.deck.borrow();
+                    u.sel.replace(
+                        d.slides[i]
+                            .objects
+                            .iter()
+                            .enumerate()
+                            .filter_map(|(j, o)| (!o.hidden).then_some(j))
+                            .collect(),
+                    );
+                    drop(d);
+                    layers::refresh(&u);
+                    editor::sync(&u);
+                    u.canvas.queue_draw()
+                }
+                "Duplicar" if u.sel.borrow().is_empty() => u.add(None),
+                "Copiar formato" => {
+                    format_clip.replace(tools::selected(&u).map(|(_, o)| o));
+                }
+                "Pegar formato" => {
+                    if let Some(src) = format_clip.borrow().as_ref() {
+                        u.objects(|o| apply_format(src, o))
+                    }
+                }
+                _ => tools::command(&u, cmd),
+            }
+            return Stop;
+        }
+        match (m, k) {
+            (0 | 2, K::Tab | K::ISO_Left_Tab) => cycle(&u, m == S),
+            (0, K::Home) => u.go(0),
+            (0, K::End) => u.go(end),
+            (0, K::Up | K::Left) if u.sel.borrow().is_empty() => u.go(i.saturating_sub(1)),
+            (0, K::Down | K::Right) if u.sel.borrow().is_empty() => u.go(i + 1),
+            _ => return Proceed,
+        }
+        Stop
+    });
+    u.win.add_controller(key);
+}
+#[test]
+fn unique_shortcuts() {
+    let mut used = std::collections::HashSet::new();
+    for &(m, k, cmd) in GLOBAL.iter().chain(TEXT).chain(OBJECT) {
+        assert!(used.insert((m, k)), "{cmd}");
+    }
+}
+#[test]
+fn format_does_not_overwrite_content() {
+    let src = Obj::text("Otro", 10., 10., 300., 100., 60., true);
+    let mut dst = Obj::text("Título", 0., 0., 250., 120., 20., false);
+    apply_format(&src, &mut dst);
+    assert_eq!((dst.size, dst.bold), (60., true));
+    assert_eq!(dst.text, "Título");
+    assert_eq!(dst.w, 250.);
+    dst.locked = true;
+    dst.size = 25.;
+    apply_format(&src, &mut dst);
+    assert_eq!(dst.size, 25.);
+}
