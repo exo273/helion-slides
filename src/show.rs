@@ -15,6 +15,7 @@ struct Run {
     mask: Cell<u8>,
     tool: Cell<u8>,
     laser: Cell<Option<(f64, f64)>>,
+    hide_ink: Cell<bool>,
     ink: RefCell<Vec<Stroke>>,
     digits: RefCell<String>,
     preview: DrawingArea,
@@ -72,7 +73,7 @@ impl Run {
         self.elapsed.borrow_mut()[self.index.get()] += t - self.previous_time.replace(t)
     }
     fn go(&self, i: usize) {
-        if !self.deck.slides.get(i).is_some_and(|s| !s.hidden) {
+        if i >= self.deck.slides.len() {
             return;
         }
         self.players.stop();
@@ -82,6 +83,7 @@ impl Run {
         self.step.set(0);
         self.final_frame.set(false);
         self.ink.take();
+        self.hide_ink.set(false);
         self.laser.take();
         self.mask.set(0);
         self.digits.take();
@@ -178,7 +180,7 @@ impl Run {
         c.restore().unwrap();
         c.save().unwrap();
         canvas::fit(c, &self.deck, w, h, 0.);
-        for (tool, points) in self.ink.borrow().iter() {
+        for (tool, points) in self.ink.borrow().iter().filter(|_| !self.hide_ink.get()) {
             if *tool == 2 {
                 c.set_source_rgba(1., 0.8, 0., 0.4);
                 c.set_line_width(22.)
@@ -208,58 +210,168 @@ impl Run {
             canvas::transform(&self.deck, self.area.width(), self.area.height(), 0.);
         ((x - left) / z, (y - top) / z)
     }
+    fn picker(self: &Rc<Self>, parent: &gtk::Window) {
+        let win = gtk::Window::builder()
+            .title(tr("Diapositivas"))
+            .modal(true)
+            .transient_for(parent)
+            .default_width(690)
+            .default_height(450)
+            .build();
+        let grid = gtk::Grid::builder()
+            .row_spacing(8)
+            .column_spacing(8)
+            .halign(gtk::Align::Center)
+            .build();
+        win.set_child(Some(&scroll(&grid)));
+        let deck = Rc::new(self.deck.clone());
+        for (i, slide) in deck.slides.iter().enumerate() {
+            let cell = Row::new(Vertical, 4);
+            cell.append(&gallery::thumb(deck.clone(), i, 180));
+            cell.append(&label(
+                &format!("{}{}", i + 1, if slide.hidden { " ×" } else { "" }),
+                "dim-label",
+            ));
+            let b = Button::new();
+            b.set_child(Some(&cell));
+            let weak = Rc::downgrade(self);
+            let dialog = win.downgrade();
+            b.connect_clicked(move |_| {
+                if let (Some(r), Some(w)) = (weak.upgrade(), dialog.upgrade()) {
+                    w.close();
+                    r.go(i)
+                }
+            });
+            grid.attach(&b, (i % 3) as i32, (i / 3) as i32, 1, 1);
+            if i == self.index.get() {
+                b.add_css_class("suggested-action");
+                gtk::prelude::GtkWindowExt::set_focus(&win, Some(&b))
+            }
+        }
+        let key = gtk::EventControllerKey::new();
+        let weak = win.downgrade();
+        key.connect_key_pressed(move |_, k, _, _| {
+            if k == gdk::Key::Escape
+                && let Some(w) = weak.upgrade()
+            {
+                w.close();
+                return glib::Propagation::Stop;
+            }
+            glib::Propagation::Proceed
+        });
+        win.add_controller(key);
+        win.present();
+    }
     fn keys(self: &Rc<Self>, win: &gtk::Window) {
         let key = gtk::EventControllerKey::new();
         let weak = Rc::downgrade(self);
-        key.connect_key_pressed(move |_, k, _, _| {
+        let parent = win.downgrade();
+        key.connect_key_pressed(move |_, k, _, flags| {
             let Some(r) = weak.upgrade() else {
                 return glib::Propagation::Proceed;
             };
             use gdk::Key as K;
-            match k {
-                K::Escape => r.exit(),
-                K::t => r.toggle_clock(),
-                K::s => r.swap(),
-                K::b | K::w => {
-                    let v = if k == K::b { 1 } else { 2 };
-                    r.mask.set(if v == r.mask.get() { 0 } else { v })
-                }
-                K::p | K::h | K::l | K::a => r.tool.set(match k {
-                    K::p => 1,
-                    K::h => 2,
-                    K::l => 3,
-                    _ => 0,
-                }),
-                K::e => {
-                    r.ink.take();
-                }
-                K::Home => {
-                    if let Some(i) = r.deck.slides.iter().position(|s| !s.hidden) {
-                        r.go(i)
+            if flags.intersects(gdk::ModifierType::SUPER_MASK | gdk::ModifierType::META_MASK) {
+                return glib::Propagation::Proceed;
+            }
+            let k = k.to_lower();
+            use shortcuts::{A, C, S};
+            const AS: u8 = A | S;
+            match (shortcuts::mods(flags), k) {
+                (A, K::Up | K::Down | K::q | K::u)
+                | (AS, K::Left | K::Right | K::Page_Up | K::Page_Down) => r.players.control(k),
+                (C, K::s) => {
+                    if let Some(w) = parent.upgrade() {
+                        r.picker(&w)
                     }
                 }
-                K::End => {
-                    if let Some(i) = r.deck.slides.iter().rposition(|s| !s.hidden) {
-                        r.go(i)
+                (C, K::p | K::l | K::a | K::h | K::e) => {
+                    r.tool.set(match k {
+                        K::p => 1,
+                        K::e => 4,
+                        K::l => 3,
+                        _ => 0,
+                    });
+                    r.area
+                        .set_cursor_from_name(Some(if k == K::h { "none" } else { "default" }));
+                    if k == K::p {
+                        r.hide_ink.set(false)
                     }
                 }
-                K::Return if !r.digits.borrow().is_empty() => {
-                    let num = r.digits.take();
-                    if let Ok(n) = num.parse::<usize>() {
-                        r.go(n.saturating_sub(1))
+                (C, K::m) => r.hide_ink.set(!r.hide_ink.get()),
+                (C, K::space) | (A, K::p) => {
+                    let frame = r.frame();
+                    let slide = &r.deck.slides[r.index.get()];
+                    if let Some((j, o)) = slide.objects.iter().enumerate().find(|(j, o)| {
+                        o.kind == "media" && slide.visible(o) && frame[*j].alpha > 0.
+                    }) {
+                        r.players.toggle(j, o, &[&r.area, &r.preview])
                     }
                 }
-                K::space | K::Right | K::Down | K::Page_Down | K::Return => r.advance(),
-                K::Left | K::Up | K::Page_Up | K::BackSpace => r.back(),
-                _ => {
-                    if let Some(ch) = k.to_unicode()
-                        && ch.is_ascii_digit()
+                (0, K::F1) => {
+                    if let Some(w) = parent.upgrade() {
+                        shortcuts::help(&w, true)
+                    }
+                }
+                (0, _) => match k {
+                    K::Escape => r.exit(),
+                    K::t => r.toggle_clock(),
+                    K::s => r.swap(),
+                    K::b | K::w | K::period | K::comma => {
+                        let v = if matches!(k, K::b | K::period) { 1 } else { 2 };
+                        r.mask.set(if v == r.mask.get() { 0 } else { v })
+                    }
+                    K::h if r
+                        .deck
+                        .slides
+                        .get(r.index.get() + 1)
+                        .is_some_and(|s| s.hidden) =>
                     {
-                        r.digits.borrow_mut().push(ch)
-                    } else {
-                        return glib::Propagation::Proceed;
+                        r.go(r.index.get() + 1)
                     }
-                }
+                    K::h | K::l | K::a => r.tool.set(match k {
+                        K::h => 2,
+                        K::l => 3,
+                        _ => 0,
+                    }),
+                    K::e => {
+                        r.ink.take();
+                    }
+                    K::Home => {
+                        if let Some(i) = r.deck.slides.iter().position(|s| !s.hidden) {
+                            r.go(i)
+                        }
+                    }
+                    K::End => {
+                        if let Some(i) = r.deck.slides.iter().rposition(|s| !s.hidden) {
+                            r.go(i)
+                        }
+                    }
+                    K::Return | K::KP_Enter if !r.digits.borrow().is_empty() => {
+                        let num = r.digits.take();
+                        if let Ok(n) = num.parse::<usize>() {
+                            r.go(n.saturating_sub(1))
+                        }
+                    }
+                    K::n
+                    | K::KP_Enter
+                    | K::space
+                    | K::Right
+                    | K::Down
+                    | K::Page_Down
+                    | K::Return => r.advance(),
+                    K::p | K::Left | K::Up | K::Page_Up | K::BackSpace => r.back(),
+                    _ => {
+                        if let Some(ch) = k.to_unicode()
+                            && ch.is_ascii_digit()
+                        {
+                            r.digits.borrow_mut().push(ch)
+                        } else {
+                            return glib::Propagation::Proceed;
+                        }
+                    }
+                },
+                _ => return glib::Propagation::Proceed,
             }
             r.area.queue_draw();
             r.preview.queue_draw();
@@ -321,6 +433,7 @@ fn launch(
         mask: Cell::new(0),
         tool: Cell::new(0),
         laser: Cell::new(None),
+        hide_ink: Default::default(),
         ink: Default::default(),
         digits: Default::default(),
         preview: DrawingArea::new(),
@@ -353,6 +466,18 @@ fn launch(
     click.set_button(0);
     click.connect_pressed(move |g, _, x, y| {
         if let Some(r) = weak.upgrade() {
+            if r.tool.get() == 4 {
+                let (x, y) = r.coords(x, y);
+                let mut ink = r.ink.borrow_mut();
+                if let Some(j) = ink.iter().rposition(|(_, points)| {
+                    points.iter().any(|&(a, b)| (x - a).hypot(y - b) < 14.)
+                }) {
+                    ink.remove(j);
+                }
+                r.area.queue_draw();
+                r.preview.queue_draw();
+                return;
+            }
             if r.tool.get() == 1 || r.tool.get() == 2 {
                 return;
             }
