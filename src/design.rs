@@ -326,7 +326,11 @@ pub fn master(u: &Rc<Ui>) {
         .build();
     let num = gtk::CheckButton::with_label(tr("Numeración"));
     num.set_active(draft.borrow().numbers);
-    top.append(&layouts);
+    top.append(&picker::menu(&layouts, &LAYOUTS, 3, |b, j| {
+        let mut t = draft.borrow().style_only();
+        t.slides.push(t.layout(j));
+        gallery::illustrate(b, LAYOUTS[j], &gallery::thumb(Rc::new(t), 0, 124))
+    }));
     top.append(&font);
     top.append(&footer);
     top.append(&num);
