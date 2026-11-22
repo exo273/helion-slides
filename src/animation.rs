@@ -375,7 +375,28 @@ impl Panel {
                         p.stop()
                     }
                 });
-                row.append(&menu)
+                row.append(&picker::menu(&menu, names, 3, |b, i| {
+                    if kind {
+                        gallery::motion_tile(b, NAMES[i + 1])
+                    } else {
+                        picker::card(b, names[i], false, move |c, w, _| {
+                            let x = w / 2. - 36.;
+                            c.set_source_rgba(0.55, 0.59, 0.65, 0.75);
+                            c.rectangle(x, 10., 34., 11.);
+                            let _ = c.fill();
+                            c.set_source_rgb(0.96, 0.4, 0.2);
+                            c.rectangle(x + [18., 0., 38.][i], 29., 34., 11.);
+                            let _ = c.fill();
+                            if i == 0 {
+                                c.move_to(x + 18., 18.);
+                                c.line_to(x + 18., 47.);
+                                c.line_to(x + 30., 36.);
+                                c.set_source_rgb(0.5, 0.56, 0.7);
+                                let _ = c.fill();
+                            }
+                        })
+                    }
+                }))
             }
             for (dur, name, value) in [(true, "Duración", e.duration), (false, "Retraso", e.delay)]
             {
@@ -497,7 +518,9 @@ pub fn panel(u: &Rc<Ui>, auto: bool) {
     side.append(&object);
     let kind = gtk::DropDown::from_strings(&NAMES.map(tr)[1..]);
     kind.set_selected(1);
-    side.append(&kind);
+    side.append(&picker::menu(&kind, &NAMES[1..], 3, |b, i| {
+        gallery::motion_tile(b, NAMES[i + 1])
+    }));
     let weak = Rc::downgrade(&p);
     let add = btn(u, "Añadir efecto", move |_| {
         if let Some(p) = weak.upgrade() {
