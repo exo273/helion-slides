@@ -143,3 +143,151 @@ fn cell(x: f64, y: f64, w: i32, h: i32) -> (i32, i32) {
         ((y * 8. / h.max(1) as f64) as i32 + 1).clamp(1, 8),
     )
 }
+pub fn table(win: &gtk::Window, body: &Row, insert: impl Fn(String) + 'static) {
+    win.set_default_size(490, -1);
+    let row = Row::new(Horizontal, 20);
+    let area = DrawingArea::builder()
+        .content_width(250)
+        .content_height(200)
+        .hexpand(true)
+        .focusable(true)
+        .build();
+    area.set_cursor_from_name(Some("pointer"));
+    let side = Row::new(Vertical, 5);
+    let title = Label::new(None);
+    title.add_css_class("title-3");
+    side.append(&title);
+    let preview = DrawingArea::builder()
+        .content_height(60)
+        .vexpand(true)
+        .build();
+    side.append(&preview);
+    let field = |name: &str, max| {
+        let l = Label::new(Some(tr(name)));
+        l.set_xalign(0.);
+        side.append(&l);
+        let s = gtk::SpinButton::with_range(1., max, 1.);
+        s.set_value(3.);
+        s.set_numeric(true);
+        l.set_mnemonic_widget(Some(&s));
+        side.append(&s);
+        s
+    };
+    let cols = field("Columnas", 32.);
+    let rows = field("Filas", 80.);
+    row.append(&area);
+    row.append(&side);
+    body.append(&row);
+    let go = Button::with_label(tr("Insertar"));
+    go.add_css_class("suggested-action");
+    body.append(&go);
+    win.set_default_widget(Some(&go));
+    let selected = Rc::new(Cell::new((3, 3)));
+    for (a, full) in [(&area, false), (&preview, true)] {
+        let selected = selected.clone();
+        a.set_draw_func(move |_, c, w, h| {
+            let (nx, ny) = selected.get();
+            let (mx, my) = if full { (nx, ny) } else { (10, 8) };
+            let dx = w as f64 / mx as f64;
+            let dy = h as f64 / my as f64;
+            let pad = if full { 0.9f64.min(dy * 0.13) } else { 2. };
+            for y in 0..my {
+                for x in 0..mx {
+                    if x < nx && y < ny {
+                        c.set_source_rgba(0.23, 0.53, 0.98, if y == 0 { 1. } else { 0.48 });
+                    } else {
+                        c.set_source_rgba(0.5, 0.54, 0.61, 0.22)
+                    }
+                    c.rectangle(
+                        x as f64 * dx + pad,
+                        y as f64 * dy + pad,
+                        dx - 2. * pad,
+                        dy - 2. * pad,
+                    );
+                    let _ = c.fill();
+                }
+            }
+        });
+    }
+    let update = Rc::new({
+        let a = area.downgrade();
+        move |dims: (i32, i32)| {
+            selected.set(dims);
+            title.set_text(&format!("{} × {}", dims.0, dims.1));
+            preview.queue_draw();
+            if let Some(a) = a.upgrade() {
+                a.queue_draw()
+            }
+        }
+    });
+    update((3, 3));
+    let manual = Rc::new({
+        let (x, y) = (cols.downgrade(), rows.downgrade());
+        let update = update.clone();
+        move || {
+            if let (Some(x), Some(y)) = (x.upgrade(), y.upgrade()) {
+                update((x.value_as_int(), y.value_as_int()))
+            }
+        }
+    });
+    for spin in [&cols, &rows] {
+        let manual = manual.clone();
+        spin.connect_value_changed(move |_| manual());
+    }
+    let pointer = gtk::EventControllerMotion::new();
+    let (hover_cols, hover_rows) = (cols.clone(), rows.clone());
+    pointer.connect_motion(move |m, x, y| {
+        if let Some(a) = m.widget() {
+            let (nx, ny) = cell(x, y, a.width(), a.height());
+            hover_cols.set_value(nx as f64);
+            hover_rows.set_value(ny as f64);
+        }
+    });
+    area.add_controller(pointer);
+    let click = gtk::GestureClick::new();
+    click.set_button(1);
+    let activate = go.downgrade();
+    let (xspin, yspin) = (cols.clone(), rows.clone());
+    click.connect_released(move |m, _, x, y| {
+        if let Some(a) = m.widget()
+            && a.contains(x, y)
+            && let Some(b) = activate.upgrade()
+        {
+            let (nx, ny) = cell(x, y, a.width(), a.height());
+            xspin.set_value(nx as f64);
+            yspin.set_value(ny as f64);
+            b.emit_clicked()
+        }
+    });
+    area.add_controller(click);
+    let keys = gtk::EventControllerKey::new();
+    let (x, y) = (cols.clone(), rows.clone());
+    let activate = go.downgrade();
+    keys.connect_key_pressed(move |_, key, _, _| {
+        match key {
+            gdk::Key::Left => x.set_value(x.value() - 1.),
+            gdk::Key::Right => x.set_value(x.value() + 1.),
+            gdk::Key::Up => y.set_value(y.value() - 1.),
+            gdk::Key::Down => y.set_value(y.value() + 1.),
+            gdk::Key::Return | gdk::Key::space | gdk::Key::KP_Enter => {
+                if let Some(b) = activate.upgrade() {
+                    b.emit_clicked()
+                }
+            }
+            _ => return glib::Propagation::Proceed,
+        }
+        glib::Propagation::Stop
+    });
+    area.add_controller(keys);
+    let weak = win.downgrade();
+    go.connect_clicked(move |_| {
+        cols.update();
+        rows.update();
+        if let Some(w) = weak.upgrade() {
+            w.close();
+            insert(blank(cols.value_as_int(), rows.value_as_int()))
+        }
+    });
+    win.present();
+    area.grab_focus();
+}
