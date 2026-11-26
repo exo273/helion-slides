@@ -291,3 +291,114 @@ pub fn table(win: &gtk::Window, body: &Row, insert: impl Fn(String) + 'static) {
     win.present();
     area.grab_focus();
 }
+#[test]
+fn table_dimensions() {
+    assert_eq!(cell(0., 0., 250, 200), (1, 1));
+    assert_eq!(cell(249., 199., 250, 200), (10, 8));
+    assert_eq!(cell(79., 38., 250, 200), (4, 2));
+    for (x, y) in [(1, 1), (4, 2), (32, 80)] {
+        let t = blank(x, y);
+        assert_eq!(t.split('\n').count(), y as usize);
+        assert!(t.split('\n').all(|r| r.split('\t').count() == x as usize));
+    }
+}
+
+#[test]
+#[ignore = "isolated GTK display"]
+fn picker_smoke() {
+    adw::init().unwrap();
+    let css = gtk::CssProvider::new();
+    css.load_from_string(include_str!("style.css"));
+    gtk::style_context_add_provider_for_display(
+        &gdk::Display::default().unwrap(),
+        &css,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+    );
+    let app = adw::Application::builder()
+        .application_id("io.github.exo273.SlidesVisualTest")
+        .flags(gio::ApplicationFlags::NON_UNIQUE)
+        .build();
+    app.register(gio::Cancellable::NONE).unwrap();
+    let u = build(&app);
+    let folder = std::path::PathBuf::from(
+        std::env::var_os("DOCS_SHOTS").unwrap_or_else(|| std::env::temp_dir().into_os_string()),
+    );
+    let ctx = glib::MainContext::default();
+    let settle = || {
+        for _ in 0..35 {
+            while ctx.pending() {
+                ctx.iteration(false);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    };
+    let snap = |win: &gtk::Window, name: &str| {
+        let widget = gtk::WidgetPaintable::new(Some(win));
+        let snapshot = gtk::Snapshot::new();
+        widget.snapshot(&snapshot, win.width() as f64, win.height() as f64);
+        let node = snapshot.to_node().unwrap();
+        let tex = win.renderer().unwrap().render_texture(&node, None);
+        tex.save_to_png(folder.join(format!("{name}.png"))).unwrap();
+    };
+    adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceDark);
+    settle();
+    let open = |key: &'static str| {
+        eprintln!("Opening {key}");
+        tools::command(&u, key);
+        settle();
+        let w = gtk::Window::list_toplevels()
+            .into_iter()
+            .filter_map(|v| v.downcast::<gtk::Window>().ok())
+            .find(|w| w.is_visible() && w.is_modal())
+            .unwrap();
+        assert!(w.height() < 720 && w.width() < 1200);
+        snap(&w, &format!("{}-{key}", env!("CARGO_PKG_NAME")));
+        w
+    };
+    let w = open("Tabla");
+    let area = w
+        .child()
+        .unwrap()
+        .first_child()
+        .unwrap()
+        .first_child()
+        .unwrap()
+        .downcast::<DrawingArea>()
+        .unwrap();
+    let pointer = area
+        .observe_controllers()
+        .iter::<glib::Object>()
+        .filter_map(|r| r.ok())
+        .find_map(|v| v.downcast::<gtk::EventControllerMotion>().ok())
+        .unwrap();
+    pointer.emit_by_name::<()>(
+        "motion",
+        &[
+            &(area.width() as f64 * 0.35),
+            &(area.height() as f64 * 0.18),
+        ],
+    );
+    let go = w.default_widget().unwrap().downcast::<Button>().unwrap();
+    go.emit_clicked();
+    settle();
+    let o = u.deck.borrow().slides[0].objects.last().unwrap().clone();
+    assert_eq!(o.kind, "table");
+    assert_eq!(o.text, blank(4, 2));
+    for key in ["Tamaño", "Paleta", "Exportar", "Patrón", "Temas"] {
+        open(key).close();
+        settle();
+    }
+}
+
+#[test]
+fn empty_table_structure() {
+    for (cols, rows) in [(1, 1), (4, 2), (32, 80)] {
+        let mut o = Obj::new("table", 180., 180., 800., 320.);
+        o.text = blank(cols, rows);
+        sheet::check(&o.text).unwrap();
+        let cells = o.rows();
+        assert_eq!(cells.len(), rows as usize);
+        assert!(cells.iter().all(|r| r.len() == cols as usize));
+        assert_eq!(sheet::boxes(&o, &cells).len(), (cols * rows) as usize);
+    }
+}
