@@ -955,7 +955,25 @@ pub fn choose(u: &Rc<Ui>) {
             .position(|m| Some(m) == default.as_ref())
             .unwrap_or(0) as u32,
     );
-    col.append(&pick);
+    col.append(&picker::menu(
+        &pick,
+        &names.iter().map(String::as_str).collect::<Vec<_>>(),
+        2,
+        |b, i| {
+            let g = list[i].geometry();
+            let scale = (72. / g.width() as f64).min(44. / g.height() as f64);
+            let (width, height) = (scale * g.width() as f64, scale * g.height() as f64);
+            picker::card(b, &names[i], false, move |c, w, _| {
+                c.set_source_rgb(0.28, 0.48, 0.83);
+                c.rectangle((w - width) / 2., (54. - height) / 2., width, height);
+                let _ = c.fill();
+                c.set_source_rgb(1., 1., 1.);
+                c.set_font_size(16.);
+                c.move_to(w / 2. - 5., 32.);
+                let _ = c.show_text(&(i + 1).to_string());
+            })
+        },
+    ));
     let notes = gtk::CheckButton::with_label(tr("Vista del presentador"));
     notes.set_active(list.len() > 1);
     notes.set_sensitive(list.len() > 1);
