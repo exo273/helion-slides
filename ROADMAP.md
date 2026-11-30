@@ -161,6 +161,10 @@ La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, 
 - [x] Cuadrícula de inserción de tablas y tamaños de letra compartidos con Docs.
 - [x] Vistas previas de exportación, patrón, variantes, animaciones y pantalla.
 
+## 1.0 RC13 · Menús contextuales
+
+- [x] Acciones con iconos y atajos para objetos, selección múltiple, fondo y miniaturas.
+
 ## Comprobaciones para cada entrega
 
 1. Ejecutar `cargo fmt --check` y `cargo test --locked`. Añadir una prueba de regresión por cada fallo corregido cuando sea automatizable.
