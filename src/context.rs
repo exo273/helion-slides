@@ -134,3 +134,173 @@ pub fn thumbnail(u: &Rc<Ui>, row: &Row, i: usize) {
     });
     row.add_controller(keys);
 }
+pub fn canvas(u: &Rc<Ui>, point: Option<(f64, f64)>) {
+    let d = u.deck.borrow();
+    let slide = &d.slides[u.index.get()];
+    let sel = u.sel.borrow();
+    let mut items = vec![];
+    let mut point = point;
+    if let Some(o) = sel.last().and_then(|&i| slide.objects.get(i)) {
+        let (x, y, z) = canvas::transform(&d, u.canvas.width(), u.canvas.height(), 30.);
+        point.get_or_insert((x + z * (o.x + o.w / 2.), y + z * (o.y + o.h / 2.)));
+        let locked = sel.iter().any(|&j| slide.objects[j].locked);
+        if !locked {
+            items.push(("Cortar", "edit-cut-symbolic"))
+        }
+        items.extend([
+            ("Copiar", "edit-copy-symbolic"),
+            ("Pegar", "edit-paste-symbolic"),
+            ("Duplicar", "edit-copy-symbolic"),
+            SEP,
+        ]);
+        if !locked {
+            if sel.len() == 1 {
+                match o.kind.as_str() {
+                    "image" => items.push(("Recortar", "edit-cut-symbolic")),
+                    "table" => items.extend([
+                        ("Editar", "document-edit-symbolic"),
+                        ("+ Fila", "list-add-symbolic"),
+                        ("+ Columna", "list-add-symbolic"),
+                    ]),
+                    "text" => items.extend([
+                        ("Editar", "document-edit-symbolic"),
+                        ("Fuente", "font-x-generic-symbolic"),
+                        ("Enlace", "insert-link-symbolic"),
+                    ]),
+                    _ => items.push(("Editar", "document-edit-symbolic")),
+                }
+                if surface::supported(o) {
+                    items.push(("Materiales y 3D", "applications-graphics-symbolic"))
+                }
+                items.push(("Propiedades", "preferences-system-symbolic"));
+            } else {
+                items.extend([
+                    ("Alinear", "format-justify-left-symbolic"),
+                    ("Agrupar", "list-add-symbolic"),
+                ]);
+            }
+            if sel.iter().any(|&j| slide.objects[j].group != 0) {
+                items.push(("Desagrupar", "list-remove-symbolic"))
+            }
+            items.extend([
+                ("Al frente", "go-top-symbolic"),
+                ("Al fondo", "go-bottom-symbolic"),
+            ]);
+        }
+        items.extend([
+            ("Capas", "view-list-symbolic"),
+            (
+                if sel.iter().all(|&j| slide.objects[j].locked) {
+                    "Desbloquear"
+                } else {
+                    "Bloquear"
+                },
+                "changes-prevent-symbolic",
+            ),
+        ]);
+        if !locked {
+            items.extend([SEP, ("Eliminar", "user-trash-symbolic")])
+        }
+    } else {
+        items.extend([("Pegar", "edit-paste-symbolic"), SEP]);
+        items.extend(slide_items(u, u.index.get()));
+    }
+    drop(sel);
+    drop(d);
+    let weak = Rc::downgrade(u);
+    let point = point.unwrap_or((u.canvas.width() as f64 / 2., u.canvas.height() as f64 / 2.));
+    popup(&u.canvas, point, items, move |cmd| {
+        if let Some(u) = weak.upgrade() {
+            u.canvas.grab_focus();
+            dispatch(&u, cmd)
+        }
+    })
+}
+
+#[test]
+#[ignore = "isolated GTK display"]
+fn context_smoke() {
+    adw::init().unwrap();
+    let css = gtk::CssProvider::new();
+    css.load_from_string(include_str!("style.css"));
+    gtk::style_context_add_provider_for_display(
+        &gdk::Display::default().unwrap(),
+        &css,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+    );
+    let app = adw::Application::builder()
+        .application_id("io.github.exo273.SlidesVisualTest")
+        .flags(gio::ApplicationFlags::NON_UNIQUE)
+        .build();
+    app.register(gio::Cancellable::NONE).unwrap();
+    let u = build(&app);
+    let folder = std::path::PathBuf::from(
+        std::env::var_os("DOCS_SHOTS").unwrap_or_else(|| std::env::temp_dir().into_os_string()),
+    );
+    let ctx = glib::MainContext::default();
+    let settle = || {
+        for _ in 0..35 {
+            while ctx.pending() {
+                ctx.iteration(false);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    };
+    adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceDark);
+    settle();
+
+    fn find(w: &gtk::Widget, name: &str) -> Option<Button> {
+        if w.widget_name() == name
+            && let Some(b) = w.downcast_ref::<Button>()
+        {
+            return Some(b.clone());
+        }
+        let mut child = w.first_child();
+        while let Some(v) = child {
+            if let Some(b) = find(&v, name) {
+                return Some(b);
+            }
+            child = v.next_sibling()
+        }
+        None
+    }
+    let check = |area: &gtk::Widget, key: &str| {
+        settle();
+        let pop = area
+            .last_child()
+            .unwrap()
+            .downcast::<gtk::Popover>()
+            .unwrap();
+        assert!(pop.is_visible() && pop.width() > 100 && pop.height() > 100);
+        let widget = gtk::WidgetPaintable::new(Some(&pop));
+        let snapshot = gtk::Snapshot::new();
+        widget.snapshot(&snapshot, pop.width() as f64, pop.height() as f64);
+        let tex = pop
+            .renderer()
+            .unwrap()
+            .render_texture(snapshot.to_node().unwrap(), None);
+        tex.save_to_png(folder.join(format!("{}-{key}.png", env!("CARGO_PKG_NAME"))))
+            .unwrap();
+        find(pop.upcast_ref(), key).unwrap().emit_clicked();
+        settle();
+    };
+    u.insert(Obj::new("rect", 180., 180., 140., 90.));
+    let n = u.deck.borrow().slides[0].objects.len();
+    canvas(&u, None);
+    check(u.canvas.upcast_ref(), "Duplicar");
+    assert_eq!(u.deck.borrow().slides[0].objects.len(), n + 1);
+    u.sel.take();
+    canvas(&u, None);
+    check(u.canvas.upcast_ref(), "Duplicar diapositiva");
+    assert_eq!(u.index.get(), 1);
+    let row = u.rail.last_child().unwrap();
+    let controllers = row.observe_controllers();
+    let right = controllers
+        .iter::<glib::Object>()
+        .filter_map(|v| v.ok()?.downcast::<gtk::GestureClick>().ok())
+        .find(|g| g.button() == 3)
+        .unwrap();
+    right.emit_by_name::<()>("pressed", &[&1i32, &45., &28.]);
+    check(&row, "Ocultar");
+    assert!(u.deck.borrow().slides[1].hidden);
+}
