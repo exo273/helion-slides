@@ -87,6 +87,15 @@ fn accel(m: u8, k: K) -> String {
     }
     gtk::accelerator_get_label(k, flags).to_string()
 }
+pub fn hint(name: &str) -> Option<String> {
+    GLOBAL
+        .iter()
+        .chain(TEXT)
+        .chain(OBJECT)
+        .find(|v| v.2 == name)
+        .map(|&(m, k, _)| accel(m, k))
+        .or_else(|| (name == "Eliminar").then(|| accel(0, K::Delete)))
+}
 pub fn tip(name: &str) -> String {
     GLOBAL
         .iter()
@@ -290,6 +299,10 @@ pub fn wire(u: &Rc<Ui>, scale: &gtk::Scale) {
         let m = mods(flags);
         let inline = u.editor.view.has_focus();
         let canvas = u.canvas.has_focus();
+        if canvas && ((m == S && k == K::F10) || (m == 0 && k == K::Menu)) {
+            context::canvas(&u, None);
+            return Stop;
+        }
         let i = u.index.get();
         let end = u.deck.borrow().slides.len() - 1;
         if k == K::F6 && matches!(m, 0 | S) {
