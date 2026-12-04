@@ -47,7 +47,7 @@ impl Default for Finish {
 pub fn chart(k: &str) -> bool {
     matches!(k, "pie" | "column" | "bar" | "plot")
 }
-fn supported(o: &Obj) -> bool {
+pub fn supported(o: &Obj) -> bool {
     !o.locked && (chart(&o.kind) || o.kind != "line" && shapes::lookup(&o.kind).is_some())
 }
 
