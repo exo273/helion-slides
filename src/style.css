@@ -45,3 +45,5 @@ button.swatches { padding:4px; border-radius:8px; }
 button.visual-card { padding: 8px; border-radius: 11px; background: alpha(currentColor,0.055); border: 2px solid transparent; box-shadow: none; }
 button.visual-card:hover { background: alpha(@accent_color,0.12); }
 button.visual-card.picked { border-color: @accent_color; background: alpha(@accent_color,0.16); }
+
+button.context-action { padding: 4px 9px; min-height: 24px; border-radius: 7px; }
