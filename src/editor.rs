@@ -63,15 +63,22 @@ pub fn finish(u: &Rc<Ui>, cancel: bool) {
     u.caption();
     sync(u);
 }
-pub fn autosave(u: &Ui) -> Deck {
-    let mut d = u.deck.borrow().clone();
+pub fn draft_slide(u: &Ui) -> Slide {
+    let mut slide = u.deck.borrow().slides[u.index.get()].clone();
     if let Some(s) = u.editor.session.borrow().as_ref() {
-        let objects = &mut d.slides[u.index.get()].objects;
+        let objects = &mut slide.objects;
         if s.new {
             objects.push(s.draft.clone())
         } else {
             objects[s.id] = s.draft.clone()
         }
+    }
+    slide
+}
+pub fn autosave(u: &Ui) -> Deck {
+    let mut d = u.deck.borrow().clone();
+    if active(u) {
+        d.slides[u.index.get()] = draft_slide(u);
     }
     d
 }
