@@ -87,7 +87,28 @@ fn data() -> PathBuf {
     glib::user_data_dir().join("meridian-slides")
 }
 type Snapshot = (Deck, usize, Vec<usize>);
+#[derive(Default)]
+struct Thumbnails {
+    rows: Vec<Option<DrawingArea>>,
+    active: usize,
+    collapsed: Vec<usize>,
+}
+fn describe(row: &Row, n: usize, slide: &Slide) {
+    let desc = format!(
+        "{} {} · {}",
+        tr("Diapositiva"),
+        n + 1,
+        slide
+            .objects
+            .iter()
+            .find(|o| o.kind == "text")
+            .and_then(|o| o.text.lines().next())
+            .unwrap_or("")
+    );
+    row.update_property(&[gtk::accessible::Property::Label(&desc)]);
+}
 struct Ui {
+    thumbnails: RefCell<Thumbnails>,
     players: media::Players,
     editor: editor::Editor,
     win: ApplicationWindow,
@@ -179,10 +200,36 @@ impl Ui {
         editor::finish(self, false);
         let old = self.snapshot();
         f(&mut self.deck.borrow_mut(), self.index.get());
-        if self.deck.borrow().ne(&old.0) {
+        self.commit_edit(old)
+    }
+    fn changed_thumbnails(&self, prev: &Deck) -> Option<Vec<usize>> {
+        let d = self.deck.borrow();
+
+        (prev.w == d.w
+            && prev.h == d.h
+            && prev.brand() == d.brand()
+            && prev.table_styles == d.table_styles
+            && prev.slides.len() == d.slides.len()
+            && prev
+                .slides
+                .iter()
+                .zip(&d.slides)
+                .all(|(a, b)| a.section == b.section && a.hidden == b.hidden))
+        .then(|| {
+            prev.slides
+                .iter()
+                .zip(&d.slides)
+                .enumerate()
+                .filter_map(|(i, (a, b))| (a != b).then_some(i))
+                .collect::<Vec<_>>()
+        })
+    }
+    fn commit_edit(self: &Rc<Self>, old: Snapshot) {
+        let dirty = self.changed_thumbnails(&old.0);
+        if dirty.as_ref().is_none_or(|ids| !ids.is_empty()) {
             self.remember(old)
         }
-        self.refresh()
+        self.update(dirty.as_deref())
     }
     fn objects(self: &Rc<Self>, mut f: impl FnMut(&mut Obj)) {
         if self.sel.borrow().is_empty() {
@@ -219,13 +266,15 @@ impl Ui {
         let Some((deck, i, ids)) = a.borrow_mut().pop() else {
             return;
         };
-        b.borrow_mut().push(self.snapshot());
-        self.deck.replace(deck);
+        let previous = self.deck.replace(deck);
+        let dirty = self.changed_thumbnails(&previous);
+        b.borrow_mut()
+            .push((previous, self.index.get(), self.sel.borrow().clone()));
         self.index.set(i);
         self.sel.replace(ids);
         self.collapsed.borrow_mut().clear();
         self.changed();
-        self.refresh()
+        self.update(dirty.as_deref())
     }
     fn go(self: &Rc<Self>, i: usize) {
         editor::finish(self, false);
@@ -234,7 +283,7 @@ impl Ui {
         }
         self.sel.take();
         self.index.set(i);
-        self.refresh();
+        self.update(Some(&[]));
         self.canvas.grab_focus();
     }
     fn add(self: &Rc<Self>, layout: Option<usize>) {
@@ -271,6 +320,10 @@ impl Ui {
         })
     }
     fn refresh(self: &Rc<Self>) {
+        self.update(None)
+    }
+    // None rebuilds the rail after structural changes. Navigation changes only focus.
+    fn update(self: &Rc<Self>, dirty: Option<&[usize]>) {
         self.revision.set(self.revision.get().wrapping_add(1));
         self.players.stop();
         self.typing.set(0);
@@ -316,6 +369,45 @@ impl Ui {
         });
         self.caption();
         self.canvas.queue_draw();
+        self.update_thumbnails(&d, i, dirty);
+        self.updating.set(false);
+        editor::sync(self);
+        layers::refresh(self)
+    }
+    fn update_thumbnails(self: &Rc<Self>, d: &Deck, i: usize, dirty: Option<&[usize]>) {
+        let mut cache = self.thumbnails.borrow_mut();
+        if let Some(ids) = dirty
+            && cache.rows.len() == d.slides.len()
+            && cache.collapsed == *self.collapsed.borrow()
+        {
+            for &n in ids {
+                if let Some(pic) = &cache.rows[n] {
+                    describe(
+                        &pic.parent().unwrap().downcast::<Row>().unwrap(),
+                        n,
+                        &d.slides[n],
+                    );
+                    pic.queue_draw();
+                }
+            }
+            if i != cache.active {
+                if let Some(pic) = &cache.rows[cache.active] {
+                    pic.parent().unwrap().remove_css_class("active");
+                }
+                if let Some(pic) = &cache.rows[i] {
+                    pic.parent().unwrap().add_css_class("active");
+                }
+                self.editor
+                    .thumb
+                    .replace(cache.rows[i].as_ref().map(|pic| pic.downgrade()));
+                cache.active = i;
+            }
+            return;
+        }
+        cache.rows = vec![None; d.slides.len()];
+        cache.collapsed = self.collapsed.borrow().clone();
+        cache.active = i;
+        self.editor.thumb.take();
         while let Some(w) = self.rail.first_child() {
             self.rail.remove(&w)
         }
@@ -345,18 +437,7 @@ impl Ui {
             let row = Row::new(Horizontal, 6);
             row.set_focusable(true);
             row.set_accessible_role(gtk::AccessibleRole::Button);
-            let desc = format!(
-                "{} {} · {}",
-                tr("Diapositiva"),
-                n + 1,
-                slide
-                    .objects
-                    .iter()
-                    .find(|o| o.kind == "text")
-                    .and_then(|o| o.text.lines().next())
-                    .unwrap_or("")
-            );
-            row.update_property(&[gtk::accessible::Property::Label(&desc)]);
+            describe(&row, n, slide);
             let nav = gtk::EventControllerKey::new();
             let weak = Rc::downgrade(self);
             nav.connect_key_pressed(move |_, key, _, _| {
@@ -393,7 +474,7 @@ impl Ui {
                     if n < d.slides.len() {
                         canvas::fit(c, &d, w, h, 0.);
                         if n == u.index.get() && editor::active(&u) {
-                            render::scene(c, &editor::autosave(&u), n, None)
+                            render::thumbnail(c, &d, n, &editor::draft_slide(&u))
                         } else {
                             render::scene(c, &d, n, None)
                         }
@@ -401,6 +482,7 @@ impl Ui {
                 }
             });
             row.append(&pic);
+            cache.rows[n] = Some(pic);
             context::thumbnail(self, &row, n);
             let click = gtk::GestureClick::new();
             let weak = Rc::downgrade(self);
@@ -438,9 +520,6 @@ impl Ui {
             row.add_controller(dst);
             self.rail.append(&row)
         }
-        self.updating.set(false);
-        editor::sync(self);
-        layers::refresh(self)
     }
 }
 thread_local! {static WINDOWS:RefCell<Vec<Rc<Ui>>>=const{RefCell::new(vec![])};}
@@ -484,6 +563,7 @@ fn build(app: &adw::Application) -> Rc<Ui> {
         layer_rows: Row::new(Vertical, 3),
         ribbon: Row::new(Horizontal, 0),
         rail: Row::new(Vertical, 6),
+        thumbnails: Default::default(),
         canvas,
         editor,
         note_styles: Default::default(),
@@ -722,4 +802,85 @@ fn main() {
         u.win.present()
     });
     app.run();
+}
+
+#[test]
+#[ignore = "isolated GTK display"]
+fn perf_large() {
+    adw::init().unwrap();
+    let app = adw::Application::builder()
+        .application_id("io.github.exo273.SlidesBench")
+        .flags(gio::ApplicationFlags::NON_UNIQUE)
+        .build();
+    app.register(gio::Cancellable::NONE).unwrap();
+    let u = build(&app);
+    u.deck.borrow_mut().slides = (0..300).map(|i| Slide::layout(i % 3)).collect();
+    u.refresh();
+    let first = u.rail.first_child().unwrap();
+    for pass in 0..2 {
+        let mut times = vec![];
+        for n in 1..=25 {
+            let start = std::time::Instant::now();
+            if pass == 0 {
+                u.go(n)
+            } else {
+                u.change(|d, i| d.slides[i].objects[0].x += 1.);
+            }
+            times.push(start.elapsed());
+        }
+        times.sort();
+        eprintln!(
+            "{} median {:?} p95 {:?}",
+            ["navigate", "edit"][pass],
+            times[12],
+            times[23]
+        );
+    }
+
+    let times = Rc::new(RefCell::new(Vec::new()));
+    let frames = times.clone();
+    let ui = u.clone();
+    u.canvas.add_tick_callback(move |_, _| {
+        let mut frames = frames.borrow_mut();
+        frames.push(std::time::Instant::now());
+        let n = frames.len();
+        if n > 90 {
+            return glib::ControlFlow::Break;
+        }
+        ui.go(n);
+        glib::ControlFlow::Continue
+    });
+    let context = glib::MainContext::default();
+    let start = std::time::Instant::now();
+    while times.borrow().len() < 91 {
+        context.iteration(false);
+        assert!(start.elapsed().as_secs() < 20);
+    }
+    let mut intervals = times.borrow()[10..]
+        .windows(2)
+        .map(|w| w[1] - w[0])
+        .collect::<Vec<_>>();
+    intervals.sort();
+    eprintln!(
+        "GTK frame median {:?} p95 {:?} max {:?}",
+        intervals[40], intervals[75], intervals[79]
+    );
+    u.go(25);
+    assert_eq!(u.rail.first_child().unwrap(), first);
+    let active = u.index.get();
+    let pic = u.thumbnails.borrow().rows[active].clone().unwrap();
+    assert!(pic.parent().unwrap().has_css_class("active"));
+    let x = u.deck.borrow().slides[active].objects[0].x;
+    u.history(false);
+    assert_eq!(u.deck.borrow().slides[active].objects[0].x, x - 1.);
+    u.history(true);
+    assert_eq!(u.deck.borrow().slides[active].objects[0].x, x);
+    assert_eq!(u.rail.first_child().unwrap(), first);
+    u.change(|d, _| d.slides[0].section = "Inicio".into());
+    assert_ne!(u.rail.first_child().unwrap(), first);
+    u.collapsed.borrow_mut().push(0);
+    u.refresh();
+    assert!(u.editor.thumb.borrow().is_none());
+    u.add(Some(1));
+    assert_eq!(u.thumbnails.borrow().rows.len(), 301);
 }
