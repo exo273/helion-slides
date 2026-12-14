@@ -173,6 +173,10 @@ pub fn hex(c: gdk::RGBA) -> String {
     )
 }
 pub fn paint(u: &Rc<Ui>, key: &'static str) {
+    if matches!(key, "Color" | "Resaltado" | "Relleno") {
+        u.custom_paint(key);
+        return;
+    }
     let dialog = gtk::ColorDialog::builder()
         .with_alpha(false)
         .title(tr(key))
@@ -183,20 +187,10 @@ pub fn paint(u: &Rc<Ui>, key: &'static str) {
             return;
         };
         let s = hex(c);
-        if editor::active(&u) && matches!(key, "Color" | "Resaltado") {
-            editor::format(&u, key, &s);
-            return;
-        }
         match key {
             "Fondo" => u.change(|d, i| d.slides[i].bg = s),
             "Acento" => u.change(|d, _| d.palette[2] = s),
             _ => u.objects(|o| match key {
-                "Color" => {
-                    o.ink = s.clone();
-                    for r in &mut o.runs {
-                        r.style.ink = None
-                    }
-                }
                 "Borde" => o.border = s.clone(),
                 "Degradado" => {
                     if o.fill.is_empty() {
@@ -289,7 +283,61 @@ fn arrange(u: &Rc<Ui>, key: &str) {
         }
     })
 }
+impl Ui {
+    pub fn apply_paint(self: &Rc<Self>, key: &'static str, value: Option<u32>) {
+        if let Some(rgb) = value {
+            self.palette.paint(key).set(rgb);
+        }
+        let color = value.map_or_else(String::new, |rgb| format!("#{rgb:06x}"));
+        if editor::active(self) && key != "Relleno" {
+            editor::format(self, key, &color);
+            return;
+        }
+        self.objects(|o| {
+            if o.locked {
+                return;
+            }
+            match key {
+                "Color" => {
+                    o.ink = color.clone();
+                    for r in &mut o.runs {
+                        r.style.ink = None;
+                    }
+                }
+                "Resaltado" if o.kind == "text" => {
+                    o.format_range(0, o.text.chars().count(), |style| {
+                        style.highlight = color.clone()
+                    })
+                }
+                "Relleno" => {
+                    o.fill = color.clone();
+                    o.gradient.clear();
+                }
+                _ => {}
+            }
+        })
+    }
+}
 pub fn command(u: &Rc<Ui>, key: &'static str) {
+    if key == "Aumentar fuente" || key == "Reducir fuente" {
+        let delta = if key == "Aumentar fuente" { 2. } else { -2. };
+        if editor::active(u) {
+            editor::format(u, key, "")
+        } else {
+            u.objects(|o| {
+                if !o.locked {
+                    o.size = (o.size + delta).clamp(6., 400.);
+                    for run in &mut o.runs {
+                        if let Some(v) = &mut run.style.size {
+                            *v = (*v + delta).clamp(6., 400.)
+                        }
+                    }
+                }
+            })
+        }
+        return;
+    }
+
     if editor::command(u, key) {
         return;
     }
@@ -666,11 +714,13 @@ const TABS: &[(&str, &[&str])] = &[
             "|",
             "Fuente",
             "Tamaño",
+            "Aumentar fuente",
+            "Reducir fuente",
             "Negrita",
             "Cursiva",
             "Subrayado",
-            "Color",
             "Resaltado",
+            "Color",
             "Enlace",
             "|",
             "Izquierda",
@@ -857,6 +907,9 @@ const TABS: &[(&str, &[&str])] = &[
 ];
 fn action(u: &Rc<Ui>, key: &'static str) -> Button {
     let sym = match key {
+        "Enlace" => "insert-link-symbolic",
+        "Editar" => "document-edit-symbolic",
+
         "Negrita" => "format-text-bold-symbolic",
         "Cursiva" => "format-text-italic-symbolic",
         "Subrayado" => "format-text-underline-symbolic",
@@ -873,17 +926,25 @@ fn action(u: &Rc<Ui>, key: &'static str) -> Button {
     let f = move |u: &Rc<Ui>| command(u, key);
     if !sym.is_empty() {
         let button = icon(u, sym, key, f);
+        button.set_focus_on_click(false);
+        format_bar::decorate(&button, key);
         u.editor.buttons.borrow_mut().push((key, button.clone()));
         return button;
     }
     let b = btn(u, key, f);
+    if matches!(key, "Aumentar fuente" | "Reducir fuente") {
+        b.set_focus_on_click(false);
+        b.update_property(&[gtk::accessible::Property::Label(tr(key))]);
+        format_bar::decorate(&b, key);
+    }
     if shortcuts::tip(key) != tr(key) {
         b.set_tooltip_text(Some(&shortcuts::tip(key)))
     }
     gallery::motion_tile(&b, key);
-    if key == "Tamaño" {
+    if matches!(key, "Tamaño" | "Fuente") {
         b.set_tooltip_text(Some(tr(key)));
-        b.set_width_request(78)
+        b.set_width_request(if key == "Tamaño" { 78 } else { 96 });
+        b.set_focus_on_click(false);
     }
     u.editor.buttons.borrow_mut().push((key, b.clone()));
     if key == "Nueva diapositiva" {
@@ -1097,6 +1158,8 @@ pub fn ribbon(u: &Rc<Ui>, root: &Row) {
                 for &key in items {
                     if key == "|" {
                         row.append(&gtk::Separator::new(Vertical))
+                    } else if matches!(key, "Color" | "Resaltado" | "Relleno") {
+                        row.append(&format_bar::split(&u, key))
                     } else {
                         row.append(&action(&u, key))
                     }
