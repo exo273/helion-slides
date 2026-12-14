@@ -1,5 +1,5 @@
 <!doctype html><html lang="es"><meta charset=utf-8>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'nonce-MeridianLocal'; style-src 'unsafe-inline' file:; font-src file: data: blob:; img-src data: blob:; worker-src blob:; connect-src file:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'nonce-HelionLocal'; style-src 'unsafe-inline' file:; font-src file: data: blob:; img-src data: blob:; worker-src blob:; connect-src file:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <style>
 *{box-sizing:border-box}body{margin:0;font:14px system-ui;color:#252331;background:white}
 header{display:flex;align-items:center;gap:12px;padding:10px 16px;background:#f3f2f7}
@@ -13,12 +13,12 @@ body.capture header,body.capture textarea{display:none}body.capture main,body.ca
 </style>
 <header><strong id="title"></strong><select id="samples"></select><span id="msg">Cargando…</span><button id="apply" disabled>Guardar bloque</button></header>
 <main><textarea spellcheck="false" aria-label="Código fuente"></textarea><div id="preview"><div id="result"></div></div></main><div id="board" hidden></div>
-<script nonce="MeridianLocal">
-const {kind,source,trial,labels,lang}=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob('MERIDIANDATA'),c=>c.charCodeAt(0))));
+<script nonce="HelionLocal">
+const {kind,source,trial,labels,lang}=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob('HELIONDATA'),c=>c.charCodeAt(0))));
 const $=s=>document.querySelector(s),area=$('textarea'),out=$('#result'),apply=$('#apply'),samples=$('#samples'),msg=$('#msg');
 document.documentElement.lang=lang;
 msg.textContent=labels[0];apply.textContent=labels[1];area.setAttribute('aria-label',labels[2]);
-const send=data=>window.webkit.messageHandlers.meridian.postMessage(JSON.stringify(data));
+const send=data=>window.webkit.messageHandlers.helion.postMessage(JSON.stringify(data));
 function fail(e){msg.textContent=String(e.message||e);msg.title=msg.textContent;apply.disabled=true;if(trial)send({error:msg.textContent})}
 window.onerror=(_,a,b,c,e)=>fail(e||_);
 window.onunhandledrejection=e=>fail(e.reason);
