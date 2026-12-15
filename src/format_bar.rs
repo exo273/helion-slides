@@ -1,4 +1,4 @@
-// Shared ribbon conventions for Meridian Docs and Slides.
+// Shared ribbon conventions for Helion Docs and Slides.
 use super::*;
 use gtk::cairo::Context;
 
