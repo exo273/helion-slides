@@ -1,6 +1,7 @@
 mod context;
 mod export;
 mod format_bar;
+mod legacy;
 mod library;
 mod picker;
 mod search;
@@ -85,7 +86,7 @@ fn icon(u: &Rc<Ui>, img: &str, tip: &str, f: impl Fn(&Rc<Ui>) + 'static) -> Butt
     b
 }
 fn data() -> PathBuf {
-    glib::user_data_dir().join("meridian-slides")
+    glib::user_data_dir().join("helion-slides")
 }
 type Snapshot = (Deck, usize, Vec<usize>);
 #[derive(Default)]
@@ -153,7 +154,7 @@ struct Ui {
 impl Ui {
     fn error(&self, s: &str) {
         gtk::AlertDialog::builder()
-            .message(tr("Meridian Slides"))
+            .message(tr("Helion Slides"))
             .detail(s)
             .build()
             .show(Some(&self.win))
@@ -189,14 +190,13 @@ impl Ui {
             .map(|p| p.to_string_lossy().to_string())
             .unwrap_or_else(|| tr("Sin título").into());
         self.title
-            .set_tooltip_text(Some(concat!("Meridian Slides ", env!("CARGO_PKG_VERSION"))));
+            .set_tooltip_text(Some(concat!("Helion Slides ", env!("CARGO_PKG_VERSION"))));
         self.title.set_text(&format!(
-            "{}{}   ·   Meridian Slides",
+            "{}{}   ·   Helion Slides",
             if self.dirty.get() { "•  " } else { "" },
             name
         ));
-        self.win
-            .set_title(Some(&format!("{name} — Meridian Slides")))
+        self.win.set_title(Some(&format!("{name} — Helion Slides")))
     }
     fn change(self: &Rc<Self>, f: impl FnOnce(&mut Deck, usize)) {
         editor::finish(self, false);
@@ -594,7 +594,7 @@ fn build(app: &adw::Application) -> Rc<Ui> {
         viewbox,
     });
     let logo = gdk::Texture::from_bytes(&glib::Bytes::from_static(include_bytes!(
-        "../meridian-slides.svg"
+        "../helion-slides-sticker.svg"
     )))
     .map(|image| gtk::Image::from_paintable(Some(&image)))
     .unwrap_or_else(|_| gtk::Image::from_icon_name("x-office-presentation-symbolic"));
@@ -762,23 +762,24 @@ fn build(app: &adw::Application) -> Rc<Ui> {
 }
 fn main() {
     if std::env::args_os().nth(1).is_some_and(|a| a == "--version") {
-        println!("Meridian Slides {}", env!("CARGO_PKG_VERSION"));
+        println!("Helion Slides {}", env!("CARGO_PKG_VERSION"));
         return;
     }
     if Path::new("/.flatpak-info").is_file() {
         for name in ["Bienvenida", "Patron", "Ensayo", "Datos", "Materiales"] {
             let path = data().join("templates").join(format!("{name}.mslide"));
             if !path.exists()
-                && let Ok(bytes) = fs::read(format!("/app/share/meridian-slides/{name}.mslide"))
+                && let Ok(bytes) = fs::read(format!("/app/share/helion-slides/{name}.mslide"))
             {
                 let _ = model::atomic(&path, &bytes);
             }
         }
     }
+    legacy::connect();
     i18n::init();
     unsafe { std::env::set_var("LANGUAGE", i18n::language()) }
     let app = adw::Application::builder()
-        .application_id("io.github.exo273.MeridianSlides")
+        .application_id("io.github.exo273.HelionSlides")
         .build();
     app.connect_startup(|_| {
         if let Ok(s) = fs::read_to_string(data().join("theme")) {
