@@ -20,7 +20,7 @@ fn render_pixels(params: Params) -> Option<Vec<u8>> {
                 .name("material-gl".into())
                 .spawn(move || {
                     let src = concat!(include_str!("frosted.frag"), "\0");
-                    let debug = std::env::var_os("MERIDIAN_GL_DEBUG").is_some();
+                    let debug = std::env::var_os("HELION_GL_DEBUG").is_some();
                     // SAFETY: static NUL-terminated shader, only this thread accesses EGL state.
                     if unsafe { material_init(src.as_ptr().cast(), debug.into()) } == 0 {
                         return;
@@ -85,8 +85,7 @@ pub fn paint(
     geometry: [f64; 4],
     section: [f64; 4],
 ) -> bool {
-    if cfg!(target_endian = "big") || std::env::var_os("MERIDIAN_CAIRO").is_some() || w.min(h) < 5.
-    {
+    if cfg!(target_endian = "big") || std::env::var_os("HELION_CAIRO").is_some() || w.min(h) < 5. {
         return false;
     }
     let m = c.matrix();
