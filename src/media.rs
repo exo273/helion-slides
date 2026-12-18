@@ -25,7 +25,7 @@ impl Clip {
             if o.payload.is_empty() {
                 return Err(tr("No se pudo abrir").into());
             }
-            let (f, io) = gio::File::new_tmp(Some("meridian-XXXXXX")).map_err(files::msg)?;
+            let (f, io) = gio::File::new_tmp(Some("helion-XXXXXX")).map_err(files::msg)?;
             clip.temporary = Some(f.clone());
             let (_, err) = io
                 .output_stream()
@@ -308,7 +308,7 @@ pub fn options(u: &Rc<Ui>, j: Option<usize>, o: Obj) {
 
 #[test]
 fn linked_repaired_and_embedded() {
-    let (f, _) = gtk::gio::File::new_tmp(Some("meridian-XXXXXX")).unwrap();
+    let (f, _) = gtk::gio::File::new_tmp(Some("helion-XXXXXX")).unwrap();
     let path = f.path().unwrap();
     let mut obj = Obj::default();
     fs::write(&path, b"sample").unwrap();
@@ -316,7 +316,7 @@ fn linked_repaired_and_embedded() {
     assert!(obj.payload.is_empty());
     fs::remove_file(&path).unwrap();
     assert!(caption(&obj).starts_with(tr("Enlace roto")));
-    let (next, _) = gtk::gio::File::new_tmp(Some("meridian-XXXXXX")).unwrap();
+    let (next, _) = gtk::gio::File::new_tmp(Some("helion-XXXXXX")).unwrap();
     let path = next.path().unwrap();
     fs::write(&path, b"new").unwrap();
     source(&mut obj, &path, false).unwrap();
