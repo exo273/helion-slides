@@ -1,7 +1,7 @@
 use super::*;
 use serde::{Deserialize, Serialize};
 pub const THEMES: [(&str, [&str; 4]); 8] = [
-    ("Meridian", ["#fff9f2", "#292236", "#e44c34", "#f6b452"]),
+    ("Helion", ["#fff9f2", "#292236", "#e44c34", "#f6b452"]),
     ("Atlas", ["#f6f9ff", "#122342", "#2365cd", "#60cbcf"]),
     ("Oliva", ["#f6f4e9", "#17342d", "#237461", "#b3bc6f"]),
     ("Órbita", ["#19172c", "#faf8ff", "#9c89ff", "#fa9bc0"]),
@@ -205,7 +205,7 @@ impl Slide {
                     true,
                 );
                 t("Nombre · Fecha", 80., 467., 666., 76., 29., false);
-                let mut tag = Obj::text("MERIDIAN    /    01", 80., 90., 430., 60., 20., true);
+                let mut tag = Obj::text("HELION    /    01", 80., 90., 430., 60., 20., true);
                 tag.ink = "accent".into();
                 objects.push(tag);
                 for (x, y, d, color) in [
