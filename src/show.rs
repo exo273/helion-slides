@@ -404,7 +404,7 @@ fn launch(
     };
     let screen = gtk::Window::builder()
         .application(&u.win.application().unwrap())
-        .title("Meridian Slides")
+        .title("Helion Slides")
         .build();
     screen.set_default_size(1024, 576);
     let area = stage::area();
@@ -1007,7 +1007,7 @@ fn dual_output() {
     }
     adw::init().unwrap();
     let app = adw::Application::builder()
-        .application_id("io.github.exo273.MeridianSlides.Test")
+        .application_id("io.github.exo273.HelionSlides.Test")
         .build();
     app.register(gio::Cancellable::NONE).unwrap();
     build(&app);
