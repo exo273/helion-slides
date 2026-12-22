@@ -9,7 +9,7 @@ pub struct Stage {
 }
 #[glib::object_subclass]
 impl ObjectSubclass for Stage {
-    const NAME: &'static str = "MeridianStage";
+    const NAME: &'static str = "HelionStage";
     type Type = DisplayArea;
     type ParentType = DrawingArea;
 }
@@ -40,7 +40,7 @@ impl WidgetImpl for Stage {
                 .objects
                 .iter()
                 .any(|o| o.kind == "media")
-            && std::env::var_os("MERIDIAN_CAIRO").is_none()
+            && std::env::var_os("HELION_CAIRO").is_none()
         {
             let scale = native.and_then(|n| n.surface()).map_or(1., |s| s.scale());
             let (x, y, z) = canvas::transform(&r.deck, w, h, 0.);
