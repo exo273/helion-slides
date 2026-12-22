@@ -71,7 +71,7 @@ impl Dictionary {
 fn dictionaries() -> BTreeMap<String, PathBuf> {
     let mut out = BTreeMap::new();
     let mut dirs = vec![
-        glib::user_data_dir().join("meridian-slides/dictionaries"),
+        glib::user_data_dir().join("helion-slides/dictionaries"),
         glib::user_data_dir().join("hunspell"),
         PathBuf::from("/usr/share/hunspell"),
         PathBuf::from("/usr/share/myspell/dicts"),
@@ -124,7 +124,7 @@ fn dictionaries() -> BTreeMap<String, PathBuf> {
 }
 fn words_path(code: &str) -> PathBuf {
     glib::user_data_dir()
-        .join("meridian-slides/words")
+        .join("helion-slides/words")
         .join(format!("{code}.txt"))
 }
 struct Checker {
