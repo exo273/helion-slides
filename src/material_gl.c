@@ -16,7 +16,7 @@ static GLuint shader(GLenum type, const char *source) {
     if (!ok) {
         char log[2048] = {0};
         glGetShaderInfoLog(id, sizeof log, NULL, log);
-        fprintf(stderr, "Meridian GLSL: %s\n", log);
+        fprintf(stderr, "Helion GLSL: %s\n", log);
         glDeleteShader(id);
         return 0;
     }
@@ -34,7 +34,7 @@ int material_init(const char *fragment, int verbose) {
     if (!ctx || !eglMakeCurrent(display,EGL_NO_SURFACE,EGL_NO_SURFACE,ctx)) return 0;
     const char *gpu = (const char *)glGetString(GL_RENDERER);
     if (!gpu) return 0;
-    if (verbose) fprintf(stderr,"Meridian GLES: %s\n",gpu);
+    if (verbose) fprintf(stderr,"Helion GLES: %s\n",gpu);
     if (strstr(gpu,"llvmpipe") || strstr(gpu,"softpipe") || strstr(gpu,"Software Rasterizer")) return 0;
     GLuint vertex = shader(GL_VERTEX_SHADER,
        "#version 300 es\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0.,1.);}");

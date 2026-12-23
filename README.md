@@ -1,8 +1,8 @@
-# Meridian Slides
+# Helion Slides
 
 [Plan de mejoras y pruebas por versión](ROADMAP.md)
 
-Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 1.0.0-rc.15 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
+Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 1.0.0-rc.16 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
 
 ## Formato rápido
 
@@ -35,7 +35,7 @@ Abre **Estilos → + Personalizar**. Pulsa **Texto de toda la tabla** para elegi
 
 ![Texto blanco y encabezado amarillo sobre el estilo Eclipse](assets/tinta-rc10.png)
 
-La flecha junto a **Aa** recupera el contraste automático de esa zona. La flecha junto a **Texto de toda la tabla** lo recupera en todas. En modo automático, Meridian evalúa el fondo de cada celda, incluidos los fondos manuales. Los colores elegidos explícitamente se respetan incluso si tienen poco contraste.
+La flecha junto a **Aa** recupera el contraste automático de esa zona. La flecha junto a **Texto de toda la tabla** lo recupera en todas. En modo automático, Helion evalúa el fondo de cada celda, incluidos los fondos manuales. Los colores elegidos explícitamente se respetan incluso si tienen poco contraste.
 
 **Guardar estilo** incluye los colores del texto en la colección de la presentación. Pulsa **Aplicar** para confirmar. PPTX y ODP reciben los colores visibles. Para seguir editando las reglas por zona, conserva el original en .mslide.
 
@@ -50,7 +50,7 @@ Haz doble clic en una tabla y abre **Estilos → + Personalizar**. Puedes ajusta
 3. Pulsa **Aplicar** para confirmar la tabla y los estilos añadidos. Esc descarta el borrador completo. Guarda la presentación como **.mslide**.
 4. En otra tabla de la presentación, abre **Estilos → Mis estilos** y elige una miniatura. Cada tabla recibe una copia independiente. Para guardar una variante, usa un nombre nuevo.
 
-**Archivo → Plantilla** guarda la colección junto a la paleta, el patrón y todas las diapositivas de la presentación. Para compartir un modelo corporativo, usa una copia con el contenido que quieras distribuir. Los archivos PPTX y ODP conservan el formato aplicado a las celdas, sin la colección de estilos de Meridian.
+**Archivo → Plantilla** guarda la colección junto a la paleta, el patrón y todas las diapositivas de la presentación. Para compartir un modelo corporativo, usa una copia con el contenido que quieras distribuir. Los archivos PPTX y ODP conservan el formato aplicado a las celdas, sin la colección de estilos de Helion.
 
 ## Estilos de tabla
 
@@ -63,7 +63,7 @@ Haz doble clic en cualquier celda y abre **Estilos**. Las nueve miniaturas muest
 - Desactiva **Fondos de celda** para ver la paleta completa del estilo. Los colores manuales quedan guardados y los bordes personalizados conservan prioridad.
 - Cambia entre **Datos** y **Estilos** sin perder el borrador. **Aplicar** confirma todo en una operación y Esc descarta los cambios.
 
-El archivo nativo guarda el diseño y sus opciones. PPTX y ODP reciben el formato de las celdas, sin vínculo con el diseño de Meridian.
+El archivo nativo guarda el diseño y sus opciones. PPTX y ODP reciben el formato de las celdas, sin vínculo con el diseño de Helion.
 
 ## Tablas y gráficos de anillo
 
@@ -98,7 +98,7 @@ Haz doble clic en un gráfico. En **Datos del gráfico** edita las filas y en **
 
 Con profundidad positiva y una GPU compatible, un shader GLSL ES 3.0 dibuja prismas y sectores biselados con luz direccional y ambiental, reflejos GGX y Fresnel. Cairo aplica la transparencia al volumen completo y dibuja las sombras. La transmisión se aproxima con mezcla alfa, sin refracción del fondo. El motor utiliza EGL de Mesa fuera de pantalla, lee los píxeles y reutiliza imágenes en caché. Las regiones muy pequeñas, los circulares con más de 32 sectores y los equipos sin contexto compatible usan una aproximación con degradados de Cairo. Los efectos acelerados se incrustan como imágenes en PDF y SVG.
 
-Para compilar el shader se requieren un compilador C, cabeceras EGL y GLES 3 y bibliotecas EGL y GLESv2. Si faltan las cabeceras se compila la variante Cairo. Usa `MERIDIAN_GL_DEBUG=1 meridian-slides` para ver el dispositivo al mostrar un gráfico compatible o `MERIDIAN_CAIRO=1 meridian-slides` para desactivar esta ruta. La prueba `cargo test hardware_frost -- --ignored --nocapture` requiere aceleración por hardware.
+Para compilar el shader se requieren un compilador C, cabeceras EGL y GLES 3 y bibliotecas EGL y GLESv2. Si faltan las cabeceras se compila la variante Cairo. Usa `HELION_GL_DEBUG=1 helion-slides` para ver el dispositivo al mostrar un gráfico compatible o `HELION_CAIRO=1 helion-slides` para desactivar esta ruta. La prueba `cargo test hardware_frost -- --ignored --nocapture` requiere aceleración por hardware.
 
 ## Transparencia y esquinas
 
@@ -142,7 +142,7 @@ Al estrechar la ventana, los comandos que no caben pasan al menú **Más opcione
 
 En la pantalla de presentación, **Desvanecer**, **Deslizar** y **Empujar** reutilizan dos texturas cuando GTK selecciona Vulkan u OpenGL. Cairo dibuja cada diapositiva una vez y GTK compone los fotogramas. La caché se libera al terminar. El editor, las exportaciones y las animaciones de objetos mantienen su renderizado habitual. Las escenas con tinta, láser, pantalla en negro o blanco, multimedia de destino o superficies mayores de 8,4 megapíxeles usan la ruta anterior.
 
-La selección es automática y local a la aplicación. Si ves artefactos, prueba `MERIDIAN_CAIRO=1 meridian-slides` para desactivar la reutilización de texturas. Para probar toda la interfaz con Cairo usa `GSK_RENDERER=cairo meridian-slides`. Cierra antes las ventanas de Slides para iniciar un proceso nuevo. Con una sesión gráfica y las dependencias de compilación puedes repetir la comparación con `bash tests/gpu.sh`.
+La selección es automática y local a la aplicación. Si ves artefactos, prueba `HELION_CAIRO=1 helion-slides` para desactivar la reutilización de texturas. Para probar toda la interfaz con Cairo usa `GSK_RENDERER=cairo helion-slides`. Cierra antes las ventanas de Slides para iniciar un proceso nuevo. Con una sesión gráfica y las dependencias de compilación puedes repetir la comparación con `bash tests/gpu.sh`.
 
 ## Trabajo diario
 
@@ -156,7 +156,7 @@ Consulta [cómo hacer y restaurar copias de seguridad](RESPALDO.md).
 
 ## Intercambio con PowerPoint e Impress en 0.8.0
 
-Al abrir un PPTX u ODP, Meridian muestra las incidencias detectadas por diapositiva. Puedes revisar las fuentes sustituidas, los objetos incompatibles y los elementos convertidos en imágenes antes de guardar una copia.
+Al abrir un PPTX u ODP, Helion muestra las incidencias detectadas por diapositiva. Puedes revisar las fuentes sustituidas, los objetos incompatibles y los elementos convertidos en imágenes antes de guardar una copia.
 
 PPTX conserva grupos, recortes, degradados de dos colores y efectos básicos. El logo y el pie compartidos se guardan en el patrón. ODP permite editar tablas y gráficos con datos locales.
 
@@ -202,7 +202,7 @@ Abre **Diseño → Abrir plantilla → Patron** para trabajar con una copia del 
 - **Temas** ofrece ocho paletas. Tanto los temas como las plantillas admiten variantes de acento y de contraste invertido. En las plantillas puedes recorrer las páginas antes de crear la copia. Guarda una presentación reutilizable con **Archivo → Plantilla**.
 - **Clasificador** se abre con la cuadrícula junto a **Presentar**. Pulsa las miniaturas o el nombre de una sección para sumar o quitar elementos. **Posición** indica dónde debe empezar el bloque después de moverlo. **Duplicar** coloca las copias después de la última seleccionada. Pulsa **Aplicar** para confirmar el conjunto de operaciones o cierra la ventana para descartarlo.
 
-Guarda el original en **.mslide** para mantener el vínculo con el patrón. PPTX conserva el patrón básico de Meridian. ODP recibe los elementos del patrón en cada diapositiva.
+Guarda el original en **.mslide** para mantener el vínculo con el patrón. PPTX conserva el patrón básico de Helion. ODP recibe los elementos del patrón en cada diapositiva.
 
 ## Objetos y capas en 0.4.0
 
@@ -301,7 +301,7 @@ Haz clic en una miniatura para activar su diapositiva. Con el foco en el lienzo 
 
 ## Archivos y compatibilidad
 
-El formato nativo es un ZIP con `presentation.json`. Guarda objetos, notas, imágenes y fuentes de bloques. Cada cinco segundos se comprueba si hay cambios para guardar una copia de recuperación por ventana en `~/.local/share/meridian-slides/recovery/`. Tras un cierre inesperado, abre la aplicación y elige **Recuperar**. Guarda la copia con Ctrl+S. Las plantillas se almacenan en `templates` dentro del mismo directorio. Se respeta XDG_DATA_HOME.
+El formato nativo es un ZIP con `presentation.json`. Guarda objetos, notas, imágenes y fuentes de bloques. Cada cinco segundos se comprueba si hay cambios para guardar una copia de recuperación por ventana en `~/.local/share/helion-slides/recovery/`. Tras un cierre inesperado, abre la aplicación y elige **Recuperar**. Guarda la copia con Ctrl+S. Las plantillas se almacenan en `templates` dentro del mismo directorio. Se respeta XDG_DATA_HOME.
 
 | Formato | Alcance en 0.9 |
 | --- | --- |
@@ -318,11 +318,11 @@ Los archivos de Office se abren como copias sin ruta de guardado nativa. Revisa 
 
 ## Instalación
 
-En Linux x86-64 con bibliotecas compatibles, extrae el paquete y ejecuta `./instalar.sh` desde la carpeta MeridianSlides. El instalador coloca el ejecutable en `~/.local/bin`, registra la aplicación, el icono y la extensión .mslide para el usuario actual. También puedes ejecutar `./meridian-slides` desde la carpeta extraída.
+En Linux x86-64 con bibliotecas compatibles, extrae el paquete y ejecuta `./instalar.sh` desde la carpeta HelionSlides. El instalador coloca el ejecutable en `~/.local/bin`, registra la aplicación, el icono y la extensión .mslide para el usuario actual. También puedes ejecutar `./helion-slides` desde la carpeta extraída.
 
 ### Paquete Flatpak
 
-El paquete x86-64 requiere GNOME Platform 51. Instala el paquete local con `flatpak install --user ./Meridian-Slides-1.0.0-rc.13-Linux-x86_64.flatpak`. Usa `flatpak run io.github.exo273.MeridianSlides` para abrirlo. El paquete usa los selectores de archivos del escritorio y tiene sus propios datos. Para el corrector puedes añadir los pares .aff y .dic en el subdirectorio dictionaries de los datos de la aplicación. Para empaquetarlo desde el binario compilado ejecuta `bash packaging/flatpak.sh` con la plataforma 51 instalada.
+El paquete x86-64 requiere GNOME Platform 51. Instala el paquete local con `flatpak install --user ./Helion-Slides-1.0.0-rc.13-Linux-x86_64.flatpak`. Usa `flatpak run io.github.exo273.HelionSlides` para abrirlo. El paquete usa los selectores de archivos del escritorio y tiene sus propios datos. Para el corrector puedes añadir los pares .aff y .dic en el subdirectorio dictionaries de los datos de la aplicación. Para empaquetarlo desde el binario compilado ejecuta `bash packaging/flatpak.sh` con la plataforma 51 instalada.
 
 ### Compilación
 
@@ -331,8 +331,14 @@ Para compilar instala Rust estable con edición 2024, Cargo, pkg-config, GTK 4.1
 ```sh
 cargo test --locked
 cargo build --release --locked
-cp "${CARGO_TARGET_DIR:-target}/release/meridian-slides" .
+cp "${CARGO_TARGET_DIR:-target}/release/helion-slides" .
 ./instalar.sh
 ```
 
 Los recursos de los editores se incluyen en `engines/assets` y sus licencias en `engines/licenses`. La base de exportación PPTX deriva de la plantilla de python-pptx. Consulta [su licencia](assets/LICENSE-python-pptx).
+
+## Suite Helion
+
+[Helion Notes](https://github.com/exo273/helion-notes) · [Helion Docs](https://github.com/exo273/helion-docs) · [Helion Slides](https://github.com/exo273/helion-slides) · Helion Sheets (próximamente)
+
+[Icono completo](helion-slides.svg) · [Icono tipo sticker](helion-slides-sticker.svg)

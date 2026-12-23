@@ -1,6 +1,6 @@
-# Meridian Slides · Plan de mejoras
+# Helion Slides · Plan de mejoras
 
-Punto de partida — [0.2.0](https://github.com/exo273/meridian-slides/commit/7d6abd47f1d845d29ac4422abc0c2aa0339aec16). Las versiones siguientes son propuestas. Cada casilla representa un resultado que se puede probar.
+Punto de partida — [0.2.0](https://github.com/exo273/helion-slides/commit/7d6abd47f1d845d29ac4422abc0c2aa0339aec16). Las versiones siguientes son propuestas. Cada casilla representa un resultado que se puede probar.
 
 La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, miniaturas, temas, diseños, notas, tablas, gráficos multiserie, herramientas de presentación y exportación. La 1.0 RC4 supera 41 pruebas generales y cinco específicas. La compatibilidad con PowerPoint de escritorio sigue pendiente de verificación.
 
@@ -68,7 +68,7 @@ La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, 
 
 **Prueba de salida.** Publicar una matriz de compatibilidad por función con aplicaciones y versiones realmente probadas. Distinguir fidelidad visual de editabilidad.
 
-**Resultados de 0.8.0.** [Matriz de compatibilidad](COMPATIBILIDAD.md) y [prueba reproducible](tests/intercambio.sh). Se usaron un archivo creado en PowerPoint 16, conversiones de Impress y originales de Meridian. Sigue pendiente verificar la aplicación de escritorio de Microsoft. Los patrones externos complejos y los efectos avanzados tienen límites descritos en la matriz.
+**Resultados de 0.8.0.** [Matriz de compatibilidad](COMPATIBILIDAD.md) y [prueba reproducible](tests/intercambio.sh). Se usaron un archivo creado en PowerPoint 16, conversiones de Impress y originales de Helion. Sigue pendiente verificar la aplicación de escritorio de Microsoft. Los patrones externos complejos y los efectos avanzados tienen límites descritos en la matriz.
 
 ## 0.9 · Trabajo diario y preparación de 1.0
 

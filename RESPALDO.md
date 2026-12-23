@@ -3,12 +3,12 @@
 ## Qué respaldar
 
 1. Guarda tus presentaciones **.mslide** en una carpeta que entre en tus copias de seguridad. Incluye las imágenes, los vídeos y el audio que hayas enlazado por ruta. Los clips incluidos ya viajan dentro del archivo.
-2. Cierra Meridian Slides después de guardar. Copia los directorios de datos y configuración que correspondan a tu instalación.
+2. Cierra Helion Slides después de guardar. Copia los directorios de datos y configuración que correspondan a tu instalación.
 
 | Instalación | Datos | Preferencias |
 | --- | --- | --- |
-| Nativa | `~/.local/share/meridian-slides/` | `~/.config/meridian-slides/` |
-| Flatpak | `~/.var/app/io.github.exo273.MeridianSlides/data/meridian-slides/` | `~/.var/app/io.github.exo273.MeridianSlides/config/meridian-slides/` |
+| Nativa | `~/.local/share/helion-slides/` | `~/.config/helion-slides/` |
+| Flatpak | `~/.var/app/io.github.exo273.HelionSlides/data/helion-slides/` | `~/.var/app/io.github.exo273.HelionSlides/config/helion-slides/` |
 
 La instalación nativa respeta XDG_DATA_HOME y XDG_CONFIG_HOME. Los datos incluyen las plantillas, los diccionarios personales, el tema, los archivos recientes y el historial. Guarda las copias en un lugar privado. Pueden contener documentos completos y rutas locales.
 
