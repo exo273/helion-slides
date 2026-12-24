@@ -242,6 +242,7 @@ pub fn sync(u: &Ui) {
             .last()
             .and_then(|j| d.slides[u.index.get()].objects.get(*j))
     });
+    let current = current.filter(|o| o.kind == "text");
     let b = e.view.buffer();
     let slide_transition = d.slides[u.index.get()].transition;
     let scoped = d.local_style(u.index.get());
@@ -298,9 +299,13 @@ pub fn sync(u: &Ui) {
         if matches!(*key, "Fuente" | "Tamaño")
             && let Some(label) = btn.child().and_downcast::<Label>()
         {
-            label.set_ellipsize(gtk::pango::EllipsizeMode::End);
-            let chars = if *key == "Fuente" { 10 } else { 8 };
-            label.set_width_chars(-1);
+            label.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+            let chars = if *key == "Fuente" { 17 } else { 8 };
+            label.set_width_chars(if *key == "Fuente" && current.is_some() {
+                12
+            } else {
+                -1
+            });
             label.set_max_width_chars(chars);
         }
         if transition || on || (*key == "Independiente" && scoped.is_some()) {
