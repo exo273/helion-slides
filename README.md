@@ -4,6 +4,14 @@
 
 Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 1.0.0-rc.16 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
 
+## Helion Core
+
+Abre el botón de servidor en la cabecera para usar Chat, Nextcloud y MCP. La biblioteca [Helion Core](https://github.com/exo273/helion-core) es privada. Para compilar necesitas acceso a los dos repositorios y libsoup 3. Puedes usar `CARGO_NET_GIT_FETCH_WITH_CLI=true cargo build --locked` con Git autenticado.
+
+- Chat usa el proveedor elegido. Activa «Incluir texto del archivo» para adjuntar su contenido. El historial local se incluye en las consultas posteriores.
+- Nextcloud trabaja con la última versión guardada en .mslide. Elige una carpeta local sincronizada o una URL WebDAV HTTPS, marca la opción automática si la necesitas y pulsa «Sincronizar ahora». Las versiones remotas se guardan por separado para revisión.
+- Ejecuta `helion-slides --mcp` desde tu cliente MCP. Activa la lectura en cada ventana que quieras compartir. Las herramientas `helion_slides_list`, `helion_slides_read` y `helion_slides_suggest` funcionan por el bus de sesión local. Las propuestas requieren permiso y aprobación antes de insertarse.
+
 ## Formato rápido
 
 En **Inicio**, usa las dos letras A junto al tamaño para aumentar o reducir la fuente. El marcador aplica el resaltado y la A con una línea de color cambia el texto. Pulsa el icono para repetir el último color de esa ventana o abre la flecha para elegir uno de los 32 tonos o **Personalizar**. El menú del marcador también permite **Quitar resaltado**.
