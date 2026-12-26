@@ -261,6 +261,34 @@ fn context_smoke() {
         .render_texture(snap.to_node().unwrap(), None)
         .save_to_png(folder.join(format!("{}-bar.png", env!("CARGO_PKG_NAME"))))
         .unwrap();
+    fn core_button(w: &gtk::Widget) -> Option<gtk::ToggleButton> {
+        if w.tooltip_text()
+            .is_some_and(|t| t.starts_with("Helion Core"))
+        {
+            return w.clone().downcast().ok();
+        }
+        let mut node = w.first_child();
+        while let Some(child) = node {
+            if let Some(b) = core_button(&child) {
+                return Some(b);
+            }
+            node = child.next_sibling();
+        }
+        None
+    }
+    let core = core_button(&u.win.titlebar().unwrap()).unwrap();
+    core.set_active(true);
+    settle();
+    let snapshot = gtk::Snapshot::new();
+    shot.snapshot(&snapshot, u.win.width() as f64, u.win.height() as f64);
+    u.win
+        .renderer()
+        .unwrap()
+        .render_texture(snapshot.to_node().unwrap(), None)
+        .save_to_png(folder.join(format!("{}-core.png", env!("CARGO_PKG_NAME"))))
+        .unwrap();
+    core.set_active(false);
+    settle();
     fn find(w: &gtk::Widget, name: &str) -> Option<Button> {
         if w.widget_name() == name
             && let Some(b) = w.downcast_ref::<Button>()
