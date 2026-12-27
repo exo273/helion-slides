@@ -42,6 +42,9 @@ pub fn load(u: &Rc<Ui>, d: Deck, path: Option<PathBuf>, dirty: bool) {
     u.sel.take();
     u.index.set(0);
     u.path.replace(path);
+    if let Some(reset) = u.reset_core.borrow().as_ref() {
+        reset()
+    }
     u.undo.take();
     u.redo.take();
     u.collapsed.take();
