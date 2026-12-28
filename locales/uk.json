@@ -296,5 +296,18 @@
   "No compatible": "Не підтримується",
   "Convertido en imagen": "Перетворено на зображення",
   "Fuente sustituida": "Замінений шрифт",
-  "Elemento del patrón desvinculado": "Елемент від’єднано від зразка"
+  "Elemento del patrón desvinculado": "Елемент від’єднано від зразка",
+  "El archivo ya está abierto": "Файл уже відкрито",
+  "Recientes": "Нещодавні",
+  "Historial": "Історія",
+  "Buscar y reemplazar": "Знайти й замінити",
+  "Buscar": "Знайти",
+  "Reemplazar todo": "Замінити все",
+  "Distinguir mayúsculas": "Враховувати регістр",
+  "Sin archivos disponibles": "Немає доступних файлів",
+  "Exportando…": "Експорт…",
+  "Cancelando…": "Скасування…",
+  "Exportación cancelada": "Експорт скасовано",
+  "Guardando…": "Збереження…",
+  "Presentación demasiado grande": "Презентація завелика"
 }

@@ -296,5 +296,18 @@
   "No compatible": "Δεν υποστηρίζεται",
   "Convertido en imagen": "Μετατροπή σε εικόνα",
   "Fuente sustituida": "Αντικατάσταση γραμματοσειράς",
-  "Elemento del patrón desvinculado": "Αποσυνδεδεμένο στοιχείο υποδείγματος"
+  "Elemento del patrón desvinculado": "Αποσυνδεδεμένο στοιχείο υποδείγματος",
+  "El archivo ya está abierto": "Το αρχείο είναι ήδη ανοιχτό",
+  "Recientes": "Πρόσφατα",
+  "Historial": "Ιστορικό",
+  "Buscar y reemplazar": "Εύρεση και αντικατάσταση",
+  "Buscar": "Εύρεση",
+  "Reemplazar todo": "Αντικατάσταση όλων",
+  "Distinguir mayúsculas": "Διάκριση πεζών και κεφαλαίων",
+  "Sin archivos disponibles": "Δεν υπάρχουν διαθέσιμα αρχεία",
+  "Exportando…": "Εξαγωγή…",
+  "Cancelando…": "Ακύρωση…",
+  "Exportación cancelada": "Η εξαγωγή ακυρώθηκε",
+  "Guardando…": "Αποθήκευση…",
+  "Presentación demasiado grande": "Πολύ μεγάλη παρουσίαση"
 }

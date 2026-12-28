@@ -296,5 +296,18 @@
   "No compatible": "Unsupported",
   "Convertido en imagen": "Converted to image",
   "Fuente sustituida": "Substituted font",
-  "Elemento del patrón desvinculado": "Detached master element"
+  "Elemento del patrón desvinculado": "Detached master element",
+  "El archivo ya está abierto": "File already open",
+  "Recientes": "Recent",
+  "Historial": "History",
+  "Buscar y reemplazar": "Find and replace",
+  "Buscar": "Find",
+  "Reemplazar todo": "Replace all",
+  "Distinguir mayúsculas": "Match case",
+  "Sin archivos disponibles": "No files available",
+  "Exportando…": "Exporting…",
+  "Cancelando…": "Cancelling…",
+  "Exportación cancelada": "Export cancelled",
+  "Guardando…": "Saving…",
+  "Presentación demasiado grande": "Presentation too large"
 }

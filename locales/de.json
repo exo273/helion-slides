@@ -296,5 +296,18 @@
   "No compatible": "Nicht unterstützt",
   "Convertido en imagen": "In Bild umgewandelt",
   "Fuente sustituida": "Ersetzte Schriftart",
-  "Elemento del patrón desvinculado": "Vom Master gelöstes Element"
+  "Elemento del patrón desvinculado": "Vom Master gelöstes Element",
+  "El archivo ya está abierto": "Datei bereits geöffnet",
+  "Recientes": "Zuletzt geöffnet",
+  "Historial": "Verlauf",
+  "Buscar y reemplazar": "Suchen und ersetzen",
+  "Buscar": "Suchen",
+  "Reemplazar todo": "Alle ersetzen",
+  "Distinguir mayúsculas": "Groß- und Kleinschreibung beachten",
+  "Sin archivos disponibles": "Keine Dateien verfügbar",
+  "Exportando…": "Export läuft…",
+  "Cancelando…": "Abbruch läuft…",
+  "Exportación cancelada": "Export abgebrochen",
+  "Guardando…": "Speichern…",
+  "Presentación demasiado grande": "Präsentation zu groß"
 }

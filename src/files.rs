@@ -2,13 +2,20 @@ use super::*;
 pub fn native(d: &Deck) -> Res<Vec<u8>> {
     use std::io::{Cursor, Write};
     let mut out = zip::ZipWriter::new(Cursor::new(vec![]));
-    out.start_file(
-        "presentation.json",
-        zip::write::SimpleFileOptions::default(),
-    )
-    .map_err(msg)?;
-    out.write_all(&serde_json::to_vec(d).map_err(msg)?)
-        .map_err(msg)?;
+    let json = serde_json::to_vec(d).map_err(msg)?;
+    if json.len() > 256_000_000 {
+        return Err(tr("Presentación demasiado grande").into());
+    }
+    // Large decks mostly contain already-compressed pictures. Keep the 0.8 schema.
+    let options = zip::write::SimpleFileOptions::default();
+    let options = if json.len() >= 1_048_576 {
+        options.compression_method(zip::CompressionMethod::Stored)
+    } else {
+        options
+    };
+    out.start_file("presentation.json", options).map_err(msg)?;
+    out.write_all(&json).map_err(msg)?;
+    drop(json);
     for (i, s) in d.slides.iter().enumerate() {
         for (j, o) in s.objects.iter().enumerate() {
             if o.embedded && o.kind == "media" {
@@ -30,13 +37,7 @@ pub fn native(d: &Deck) -> Res<Vec<u8>> {
 pub fn msg(e: impl ToString) -> String {
     e.to_string()
 }
-pub fn clear_recovery() {
-    let _ = fs::remove_file(recovery());
-}
-fn recovery() -> PathBuf {
-    data().join("recovery.mslide")
-}
-fn load(u: &Rc<Ui>, d: Deck, path: Option<PathBuf>, dirty: bool) {
+pub fn load(u: &Rc<Ui>, d: Deck, path: Option<PathBuf>, dirty: bool) {
     u.deck.replace(d);
     u.sel.take();
     u.index.set(0);
@@ -48,7 +49,7 @@ fn load(u: &Rc<Ui>, d: Deck, path: Option<PathBuf>, dirty: bool) {
     u.autosave.set(dirty);
     u.refresh();
     if !dirty {
-        let _ = fs::remove_file(recovery());
+        library::clear(u);
     }
 }
 fn ask(u: &Rc<Ui>, ok: impl FnOnce(&Rc<Ui>) + 'static) {
@@ -77,19 +78,22 @@ fn ask(u: &Rc<Ui>, ok: impl FnOnce(&Rc<Ui>) + 'static) {
     });
 }
 pub fn new(u: &Rc<Ui>) {
-    ask(u, |u| load(u, Deck::default(), None, false))
+    library::window(u);
 }
 pub fn open(u: &Rc<Ui>) {
-    ask(u, |u| {
-        let u = u.clone();
-        glib::spawn_future_local(async move {
-            if let Ok(file) = gtk::FileDialog::new().open_future(Some(&u.win)).await
-                && let Some(path) = file.path()
-            {
-                import(&u, path);
+    let u = u.clone();
+    glib::spawn_future_local(async move {
+        if let Ok(files) = gtk::FileDialog::new()
+            .open_multiple_future(Some(&u.win))
+            .await
+        {
+            for file in files.iter::<gio::File>().flatten() {
+                if let Some(path) = file.path() {
+                    library::open(&library::app(&u), &path)
+                }
             }
-        });
-    })
+        }
+    });
 }
 async fn destination(u: &Ui, name: &str, ext: &str) -> Option<PathBuf> {
     let f = gtk::FileDialog::builder()
@@ -130,15 +134,48 @@ async fn save_as(u: &Rc<Ui>, force: bool) -> bool {
             p
         }
     };
-    let result = native(&u.deck.borrow()).and_then(|b| model::atomic(&path, &b).map_err(msg));
+    if library::other(u, &path) {
+        u.error(tr("El archivo ya está abierto"));
+        return false;
+    }
+    let d = u.deck.borrow().clone();
+    let target = path.clone();
+    let (dialog, col) = tools::dialog(u, "Guardar");
+    let spinner = gtk::Spinner::new();
+    spinner.start();
+    col.append(&spinner);
+    col.append(&label(tr("Guardando…"), "heading"));
+    dialog.connect_close_request(|_| glib::Propagation::Stop);
+    let weak = dialog.downgrade();
+    let timeout = glib::timeout_add_local_once(Duration::from_millis(180), move || {
+        if let Some(w) = weak.upgrade() {
+            w.present()
+        }
+    });
+    u.win.set_sensitive(false);
+    let result = gio::spawn_blocking(move || {
+        let bytes = native(&d)?;
+        if target.exists() {
+            library::backup(&target)?
+        }
+        model::atomic(&target, &bytes).map_err(msg)
+    })
+    .await
+    .unwrap_or_else(|_| Err(tr("Archivo no válido").into()));
+    if !dialog.is_visible() {
+        timeout.remove()
+    }
+    dialog.destroy();
+    u.win.set_sensitive(true);
     if let Err(e) = result {
         u.error(&e);
         return false;
     }
+    library::record(u, &path);
     u.path.replace(Some(path));
     u.dirty.set(false);
     u.autosave.set(false);
-    let _ = fs::remove_file(recovery());
+    library::clear(u);
     u.caption();
     u.status.set_text(tr("Guardado"));
     true
@@ -149,18 +186,14 @@ pub fn save(u: &Rc<Ui>, force: bool) {
         save_as(&u, force).await;
     });
 }
-pub fn requested(u: &Rc<Ui>, path: PathBuf) {
-    if u.recovering.get() {
-        u.pending.replace(Some(path));
-        return;
-    }
-    ask(u, move |u| import(u, path))
-}
-fn import(u: &Rc<Ui>, path: PathBuf) {
+pub fn import(u: &Rc<Ui>, path: PathBuf) {
     let mut report = office::Report::default();
     match office::import(&path, &mut report) {
         Ok(d) => {
-            let native = path.extension().is_some_and(|s| s == "mslide");
+            library::record(u, &path);
+            let native = path
+                .extension()
+                .is_some_and(|s| s.eq_ignore_ascii_case("mslide"));
             load(u, d, native.then_some(path), false);
             if !native {
                 report.show(u)
@@ -175,54 +208,26 @@ pub fn watch(u: &Rc<Ui>) {
         let Some(u) = weak.upgrade() else {
             return glib::ControlFlow::Break;
         };
-        if u.autosave.get() {
-            match native(&editor::autosave(&u))
-                .and_then(|b| model::atomic(&recovery(), &b).map_err(msg))
-            {
-                Ok(()) => u.autosave.set(false),
-                Err(e) => u.status.set_text(&e),
-            }
-        }
+        library::autosave(&u);
         glib::ControlFlow::Continue
     });
     let weak = Rc::downgrade(u);
-    u.win.connect_close_request(move |_| {
+    u.win.connect_close_request(move |w| {
+        if !w.is_sensitive() {
+            return glib::Propagation::Stop;
+        }
         if let Some(u) = weak.upgrade()
             && u.dirty.get()
         {
             ask(&u, |u| {
                 u.dirty.set(false);
-                let _ = fs::remove_file(recovery());
+                library::clear(u);
                 u.win.close()
             });
             return glib::Propagation::Stop;
         }
         glib::Propagation::Proceed
     });
-    if recovery().exists() {
-        u.recovering.set(true);
-        let u = u.clone();
-        glib::spawn_future_local(async move {
-            let alert = gtk::AlertDialog::builder()
-                .message(tr("¿Recuperar la presentación?"))
-                .buttons([tr("Descartar"), tr("Recuperar")])
-                .default_button(1)
-                .build();
-            match alert.choose_future(Some(&u.win)).await {
-                Ok(0) => {
-                    let _ = fs::rename(recovery(), data().join("previous.mslide"));
-                }
-                _ => match office::read(&recovery()) {
-                    Ok(d) => load(&u, d, None, true),
-                    Err(e) => u.error(&e),
-                },
-            }
-            u.recovering.set(false);
-            if let Some(path) = u.pending.take() {
-                requested(&u, path)
-            }
-        });
-    }
 }
 pub fn save_template(u: &Rc<Ui>) {
     tools::prompt(u, "Plantilla", "", |u, name| {
@@ -244,7 +249,7 @@ pub fn save_template(u: &Rc<Ui>) {
     })
 }
 pub fn use_template(u: &Rc<Ui>, d: Deck) {
-    ask(u, move |u| load(u, d, None, true))
+    load(&library::window(u), d, None, true)
 }
 pub fn media(u: &Rc<Ui>, key: &str) {
     picture(u, key, None)
@@ -268,7 +273,7 @@ pub fn picture(u: &Rc<Ui>, key: &str, slot: Option<usize>) {
                 u.error(tr("No se pudo abrir"));
                 return;
             };
-            let data = Rc::new(glib::base64_encode(&bytes).to_string());
+            let data = Arc::new(glib::base64_encode(&bytes).to_string());
             let Some(p) = render::pix(&data) else {
                 u.error(tr("Imagen no válida"));
                 return;
@@ -312,6 +317,7 @@ pub fn pdf(d: &Deck, path: &Path, n: usize) -> Res<()> {
     let c = cairo::Context::new(&surface).map_err(msg)?;
     let count = n.max(1);
     for first in (0..d.slides.len()).step_by(count) {
+        export::step(first)?;
         for i in first..(first + count).min(d.slides.len()) {
             let cell = h / count as f64;
             let y = (i - first) as f64 * cell;
@@ -360,7 +366,7 @@ pub fn pdf(d: &Deck, path: &Path, n: usize) -> Res<()> {
     surface.finish();
     surface.status().map_err(msg)
 }
-fn image(d: &Deck, i: usize, path: &Path, ext: &str) -> Res<()> {
+pub fn image(d: &Deck, i: usize, path: &Path, ext: &str) -> Res<()> {
     if ext == "svg" {
         let s = cairo::SvgSurface::new(d.w, d.h, Some(path)).map_err(msg)?;
         let c = cairo::Context::new(&s).map_err(msg)?;
@@ -435,23 +441,7 @@ pub fn export(u: &Rc<Ui>) {
                     return;
                 };
 
-                let res = match n {
-                    0 | 1 => office::write(&d, &path, n == 1),
-                    2..=6 => pdf(&d, &path, [0, 1, 2, 4, 6][n - 2]),
-                    _ if all => {
-                        let dir = path.with_extension("");
-                        fs::create_dir(&dir).map_err(msg).and_then(|_| {
-                            (0..d.slides.len()).try_for_each(|i| {
-                                image(&d, i, &dir.join(format!("{:03}.{ext}", i + 1)), ext)
-                            })
-                        })
-                    }
-                    _ => image(&d, u.index.get(), &path, ext),
-                };
-                match res {
-                    Ok(()) => u.status.set_text(tr("Exportado")),
-                    Err(e) => u.error(&e),
-                }
+                export::start(&u, d, path, n, ext, all);
             });
         },
     )

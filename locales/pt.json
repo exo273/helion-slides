@@ -296,5 +296,18 @@
   "No compatible": "Não suportado",
   "Convertido en imagen": "Convertido em imagem",
   "Fuente sustituida": "Tipo de letra substituído",
-  "Elemento del patrón desvinculado": "Elemento desvinculado do modelo global"
+  "Elemento del patrón desvinculado": "Elemento desvinculado do modelo global",
+  "El archivo ya está abierto": "O ficheiro já está aberto",
+  "Recientes": "Recentes",
+  "Historial": "Histórico",
+  "Buscar y reemplazar": "Localizar e substituir",
+  "Buscar": "Localizar",
+  "Reemplazar todo": "Substituir tudo",
+  "Distinguir mayúsculas": "Distinguir maiúsculas de minúsculas",
+  "Sin archivos disponibles": "Nenhum ficheiro disponível",
+  "Exportando…": "A exportar…",
+  "Cancelando…": "A cancelar…",
+  "Exportación cancelada": "Exportação cancelada",
+  "Guardando…": "A guardar…",
+  "Presentación demasiado grande": "Apresentação demasiado grande"
 }

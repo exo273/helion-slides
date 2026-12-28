@@ -62,7 +62,7 @@ pub struct Obj {
     pub group: usize,
     pub crop: f64,
     pub oval: bool,
-    pub data: Rc<String>,
+    pub data: Arc<String>,
     pub effect: usize,
     pub effects: Vec<animation::Effect>,
     pub order: usize,
@@ -72,7 +72,7 @@ pub struct Obj {
     pub autoplay: bool,
     pub embedded: bool,
     #[serde(skip)]
-    pub payload: Rc<Vec<u8>>,
+    pub payload: Arc<Vec<u8>>,
     pub cells: Vec<(usize, usize, usize, String)>,
 }
 impl Default for Obj {
@@ -117,7 +117,7 @@ impl Default for Obj {
             group: 0,
             crop: 1.,
             oval: false,
-            data: Rc::default(),
+            data: Arc::default(),
             effect: 0,
             effects: vec![],
             order: 1,
@@ -308,7 +308,7 @@ pub struct Deck {
     pub palette: [String; 4],
     pub font: String,
     pub footer: String,
-    pub logo: Rc<String>,
+    pub logo: Arc<String>,
     pub numbers: bool,
 }
 impl Default for Deck {
@@ -321,7 +321,7 @@ impl Default for Deck {
             palette: THEMES[0].1.map(String::from),
             font: "Sans".into(),
             footer: String::new(),
-            logo: Rc::default(),
+            logo: Arc::default(),
             numbers: false,
         }
     }

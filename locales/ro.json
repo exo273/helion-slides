@@ -296,5 +296,18 @@
   "No compatible": "Neacceptat",
   "Convertido en imagen": "Convertit în imagine",
   "Fuente sustituida": "Font înlocuit",
-  "Elemento del patrón desvinculado": "Element detașat de coordonator"
+  "Elemento del patrón desvinculado": "Element detașat de coordonator",
+  "El archivo ya está abierto": "Fișierul este deja deschis",
+  "Recientes": "Recente",
+  "Historial": "Istoric",
+  "Buscar y reemplazar": "Caută și înlocuiește",
+  "Buscar": "Caută",
+  "Reemplazar todo": "Înlocuiește tot",
+  "Distinguir mayúsculas": "Ține cont de majuscule",
+  "Sin archivos disponibles": "Nu există fișiere disponibile",
+  "Exportando…": "Se exportă…",
+  "Cancelando…": "Se anulează…",
+  "Exportación cancelada": "Export anulat",
+  "Guardando…": "Se salvează…",
+  "Presentación demasiado grande": "Prezentarea este prea mare"
 }

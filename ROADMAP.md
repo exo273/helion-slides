@@ -2,7 +2,7 @@
 
 Punto de partida — [0.2.0](https://github.com/exo273/meridian-slides/commit/7d6abd47f1d845d29ac4422abc0c2aa0339aec16). Las versiones siguientes son propuestas. Cada casilla representa un resultado que se puede probar.
 
-La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, miniaturas, temas, diseños, notas, tablas, gráficos multiserie, herramientas de presentación y exportación. La 0.8.0 supera 29 pruebas ordinarias, una de intercambio con Impress y una gráfica con dos monitores virtuales de GNOME. La compatibilidad con PowerPoint de escritorio sigue pendiente de verificación.
+La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, miniaturas, temas, diseños, notas, tablas, gráficos multiserie, herramientas de presentación y exportación. La 0.9.0 supera 33 pruebas ordinarias y cuatro específicas de intercambio, ventanas, rendimiento y presentación en dos pantallas virtuales de GNOME. La compatibilidad con PowerPoint de escritorio sigue pendiente de verificación.
 
 ## 0.2.1 · Correcciones incluidas en 0.3.0
 
@@ -72,10 +72,18 @@ La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, 
 
 ## 0.9 · Trabajo diario y preparación de 1.0
 
-- [ ] Varias presentaciones abiertas, recientes, búsqueda y reemplazo, historial y recuperación independiente por documento.
-- [ ] Medir apertura, edición, memoria y guardado con 100 diapositivas y fotografías grandes. Evitar bloqueos durante exportaciones largas y permitir cancelarlas.
-- [ ] Revisar traducciones en los 14 idiomas, navegación por teclado, lector de pantalla, contraste y escalado fraccionario.
-- [ ] Probar instalación limpia y actualizaciones en Wayland y X11. Preparar paquete Flatpak y documentación de respaldo.
+- [x] Varias presentaciones abiertas, recientes, búsqueda y reemplazo, historial y recuperación independiente por documento.
+- [x] Medir apertura, edición, memoria y guardado con 100 diapositivas y fotografías grandes. Evitar bloqueos durante exportaciones largas y permitir cancelarlas.
+- [x] Revisar cobertura de traducciones, navegación por teclado, etiquetas AT-SPI, contraste y escalado fraccionario.
+- [ ] Completar una sesión con lector de pantalla y voz y la revisión lingüística por hablantes de cada idioma.
+- [x] Probar instalación limpia y actualizaciones en Wayland y X11. Preparar paquete Flatpak y documentación de respaldo.
+
+### Verificación de 0.9.0
+
+- Se revisaron las 311 claves de los 13 catálogos además del español de origen. AT-SPI expuso los nombres de los controles de apertura, guardado, deshacer y notas. Se comprobó el tema claro y el oscuro en escritorios virtuales X11 al 100 % y GNOME Wayland al 150 %.
+- La instalación limpia y la actualización desde 0.8 conservaron una plantilla modificada. El paquete Flatpak se instaló en un directorio de prueba independiente y se abrió con GNOME Platform 51. [Respaldo](RESPALDO.md).
+- La prueba [de ventanas](tests/ventanas.sh) abre dos copias de Bienvenida, evita abrir dos veces la misma ruta, deshace, rehace, guarda y comprueba los borradores independientes. Se comprobó la cancelación de una exportación PDF en curso con un destino existente.
+- La prueba hundred_slides usó 100 diapositivas y diez inserciones de la misma foto JPEG de 3440 × 1440. La última ejecución midió 345 ms de lectura, 24 ms para 100 ediciones de notas con historial, 119 ms de guardado y 150 MiB de memoria residente máxima del proceso. Mide el modelo sin interfaz ni decodificación de imágenes. El ZIP pasó de 18,9 a 25,7 MB. La primera medición con compresión tardó 11,25 s en guardar. Para repetir, define SLIDES_PHOTO con la ruta del JPEG y ejecuta la prueba ignorada library::hundred_slides. Se compiló el binario de pruebas con opt-level=2 y las dependencias del perfil de pruebas.
 
 ## Comprobaciones para cada entrega
 

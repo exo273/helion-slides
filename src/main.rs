@@ -1,3 +1,7 @@
+mod export;
+mod library;
+mod search;
+use std::sync::Arc;
 mod animation;
 mod design;
 mod editor;
@@ -68,6 +72,7 @@ fn icon(u: &Rc<Ui>, img: &str, tip: &str, f: impl Fn(&Rc<Ui>) + 'static) -> Butt
         .tooltip_text(tr(tip))
         .css_classes(["flat"])
         .build();
+    b.update_property(&[gtk::accessible::Property::Label(tr(tip))]);
     bind(&b, u, f);
     b
 }
@@ -85,8 +90,11 @@ struct Ui {
     undo: RefCell<Vec<Snapshot>>,
     redo: RefCell<Vec<Snapshot>>,
     clip: RefCell<Option<(gdk::ContentProvider, Vec<Obj>)>>,
-    pending: RefCell<Option<PathBuf>>,
-    recovering: Cell<bool>,
+    session: String,
+    restored: RefCell<Option<PathBuf>>,
+    source: RefCell<Option<PathBuf>>,
+    recovery_epoch: Cell<u64>,
+    writing: Cell<bool>,
     layers: Row,
     layer_rows: Row,
     rail: Row,
@@ -141,7 +149,7 @@ impl Ui {
     }
     fn caption(&self) {
         let name = self
-            .path
+            .source
             .borrow()
             .as_ref()
             .and_then(|p| p.file_name())
@@ -306,6 +314,32 @@ impl Ui {
                 continue;
             }
             let row = Row::new(Horizontal, 6);
+            row.set_focusable(true);
+            row.set_accessible_role(gtk::AccessibleRole::Button);
+            let desc = format!(
+                "{} {} · {}",
+                tr("Diapositiva"),
+                n + 1,
+                slide
+                    .objects
+                    .iter()
+                    .find(|o| o.kind == "text")
+                    .and_then(|o| o.text.lines().next())
+                    .unwrap_or("")
+            );
+            row.update_property(&[gtk::accessible::Property::Label(&desc)]);
+            let nav = gtk::EventControllerKey::new();
+            let weak = Rc::downgrade(self);
+            nav.connect_key_pressed(move |_, key, _, _| {
+                if matches!(key, gdk::Key::Return | gdk::Key::space)
+                    && let Some(u) = weak.upgrade()
+                {
+                    u.go(n);
+                    return glib::Propagation::Stop;
+                }
+                glib::Propagation::Proceed
+            });
+            row.add_controller(nav);
             row.add_css_class("thumb");
             if n == i {
                 row.add_css_class("active")
@@ -349,14 +383,22 @@ impl Ui {
             let src = gtk::DragSource::builder()
                 .actions(gdk::DragAction::MOVE)
                 .build();
+            let origin = self.session.clone();
             src.connect_prepare(move |_, _, _| {
-                Some(gdk::ContentProvider::for_value(&(n as u32).to_value()))
+                Some(gdk::ContentProvider::for_value(
+                    &format!("{origin}:{n}").to_value(),
+                ))
             });
             row.add_controller(src);
-            let dst = gtk::DropTarget::new(u32::static_type(), gdk::DragAction::MOVE);
+            let dst = gtk::DropTarget::new(String::static_type(), gdk::DragAction::MOVE);
             let weak = Rc::downgrade(self);
             dst.connect_drop(move |_, value, _, _| {
-                if let (Ok(from), Some(u)) = (value.get::<u32>(), weak.upgrade()) {
+                if let (Ok(token), Some(u)) = (value.get::<String>(), weak.upgrade())
+                    && let Some((id, pos)) = token.split_once(':')
+                    && id == u.session
+                    && let Ok(from) = pos.parse::<usize>()
+                    && from < u.deck.borrow().slides.len()
+                {
                     u.change(|d, _| {
                         let s = d.slides.remove(from as usize);
                         d.slides.insert(n, s);
@@ -377,12 +419,8 @@ impl Ui {
         layers::refresh(self)
     }
 }
-thread_local! {static ACTIVE:RefCell<std::rc::Weak<Ui>>=RefCell::new(std::rc::Weak::new());}
-fn build(app: &adw::Application) {
-    if let Some(w) = app.active_window() {
-        w.present();
-        return;
-    }
+thread_local! {static WINDOWS:RefCell<Vec<Rc<Ui>>>=const{RefCell::new(vec![])};}
+fn build(app: &adw::Application) -> Rc<Ui> {
     let win = ApplicationWindow::builder()
         .application(app)
         .default_width(1320)
@@ -413,8 +451,11 @@ fn build(app: &adw::Application) {
         undo: Default::default(),
         redo: Default::default(),
         clip: Default::default(),
-        pending: Default::default(),
-        recovering: Cell::new(false),
+        session: glib::uuid_string_random().into(),
+        restored: Default::default(),
+        source: Default::default(),
+        recovery_epoch: Cell::new(0),
+        writing: Cell::new(false),
         layers: Row::new(Vertical, 8),
         layer_rows: Row::new(Vertical, 3),
         rail: Row::new(Vertical, 6),
@@ -442,12 +483,11 @@ fn build(app: &adw::Application) {
         collapsed: Default::default(),
         viewbox,
     });
-    let logo = gtk::Image::from_paintable(Some(
-        &gdk::Texture::from_bytes(&glib::Bytes::from_static(include_bytes!(
-            "../meridian-slides.svg"
-        )))
-        .unwrap(),
-    ));
+    let logo = gdk::Texture::from_bytes(&glib::Bytes::from_static(include_bytes!(
+        "../meridian-slides.svg"
+    )))
+    .map(|image| gtk::Image::from_paintable(Some(&image)))
+    .unwrap_or_else(|_| gtk::Image::from_icon_name("x-office-presentation-symbolic"));
     logo.set_pixel_size(30);
     bar.pack_start(&logo);
     bar.set_title_widget(Some(&u.title));
@@ -588,11 +628,30 @@ fn build(app: &adw::Application) {
     files::watch(&u);
     u.refresh();
     win.present();
+    u.canvas.set_accessible_role(gtk::AccessibleRole::Group);
+    u.canvas
+        .update_property(&[gtk::accessible::Property::Label(tr("Diapositiva"))]);
+    u.view
+        .update_property(&[gtk::accessible::Property::Label(tr("Notas del orador"))]);
     u.canvas.grab_focus();
-    ACTIVE.with(|a| a.replace(Rc::downgrade(&u)));
-    win.connect_destroy(move |_| drop(u.clone()));
+    WINDOWS.with_borrow_mut(|v| v.push(u.clone()));
+    win.connect_close_request(|w| {
+        WINDOWS.with_borrow_mut(|v| v.retain(|u| u.win != *w));
+        glib::Propagation::Proceed
+    });
+    u
 }
 fn main() {
+    if Path::new("/.flatpak-info").is_file() {
+        for name in ["Bienvenida", "Patron", "Ensayo", "Datos"] {
+            let path = data().join("templates").join(format!("{name}.mslide"));
+            if !path.exists()
+                && let Ok(bytes) = fs::read(format!("/app/share/meridian-slides/{name}.mslide"))
+            {
+                let _ = model::atomic(&path, &bytes);
+            }
+        }
+    }
     i18n::init();
     unsafe { std::env::set_var("LANGUAGE", i18n::language()) }
     let app = adw::Application::builder()
@@ -612,13 +671,15 @@ fn main() {
     });
     app.set_flags(gio::ApplicationFlags::HANDLES_OPEN);
     app.connect_open(|app, files, _| {
-        build(app);
-        if let Some(path) = files.first().and_then(|f| f.path())
-            && let Some(u) = ACTIVE.with_borrow(std::rc::Weak::upgrade)
-        {
-            files::requested(&u, path)
+        for path in files.iter().filter_map(|f| f.path()) {
+            library::open(app, &path)
         }
+        library::startup();
     });
-    app.connect_activate(build);
+    app.connect_activate(|app| {
+        let u = build(app);
+        library::startup();
+        u.win.present()
+    });
     app.run();
 }

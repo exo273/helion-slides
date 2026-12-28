@@ -1,7 +1,7 @@
 use super::*;
 
 fn picture(bytes: &[u8], name: String) -> Option<Obj> {
-    let data = Rc::new(glib::base64_encode(bytes).to_string());
+    let data = Arc::new(glib::base64_encode(bytes).to_string());
     let p = render::pix(&data)?;
     Some(Obj {
         data,

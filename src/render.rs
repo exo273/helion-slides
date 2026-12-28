@@ -230,10 +230,10 @@ fn path(c: &C, k: &str, w: f64, h: f64) {
         _ => c.rectangle(0., 0., w, h),
     }
 }
-thread_local! {static CACHE:RefCell<Vec<(Rc<String>,Pixbuf)>>=const{RefCell::new(vec![])}}
-pub fn pix(data: &Rc<String>) -> Option<Pixbuf> {
+thread_local! {static CACHE:RefCell<Vec<(Arc<String>,Pixbuf)>>=const{RefCell::new(vec![])}}
+pub fn pix(data: &Arc<String>) -> Option<Pixbuf> {
     CACHE.with_borrow_mut(|cache| {
-        if let Some((_, p)) = cache.iter().find(|(k, _)| Rc::ptr_eq(k, data)) {
+        if let Some((_, p)) = cache.iter().find(|(k, _)| Arc::ptr_eq(k, data)) {
             return Some(p.clone());
         }
         let bytes = glib::Bytes::from_owned(glib::base64_decode(data.as_str()));

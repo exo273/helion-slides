@@ -867,7 +867,7 @@ fn dual_output() {
     app.register(gio::Cancellable::NONE).unwrap();
     build(&app);
     wait(600);
-    let u = ACTIVE.with_borrow(std::rc::Weak::upgrade).unwrap();
+    let u = WINDOWS.with_borrow(|v| v[0].clone());
     let mut d = u.deck.borrow_mut();
     d.slides[0].notes = "Privado".into();
     d.slides[0].objects[0].effect = 2;

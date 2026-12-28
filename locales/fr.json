@@ -296,5 +296,18 @@
   "No compatible": "Non pris en charge",
   "Convertido en imagen": "Converti en image",
   "Fuente sustituida": "Police remplacée",
-  "Elemento del patrón desvinculado": "Élément dissocié du masque"
+  "Elemento del patrón desvinculado": "Élément dissocié du masque",
+  "El archivo ya está abierto": "Le fichier est déjà ouvert",
+  "Recientes": "Récents",
+  "Historial": "Historique",
+  "Buscar y reemplazar": "Rechercher et remplacer",
+  "Buscar": "Rechercher",
+  "Reemplazar todo": "Tout remplacer",
+  "Distinguir mayúsculas": "Respecter la casse",
+  "Sin archivos disponibles": "Aucun fichier disponible",
+  "Exportando…": "Exportation…",
+  "Cancelando…": "Annulation…",
+  "Exportación cancelada": "Exportation annulée",
+  "Guardando…": "Enregistrement…",
+  "Presentación demasiado grande": "Présentation trop volumineuse"
 }

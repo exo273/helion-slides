@@ -296,5 +296,18 @@
   "No compatible": "Nieobsługiwane",
   "Convertido en imagen": "Zamieniono na obraz",
   "Fuente sustituida": "Zastąpiona czcionka",
-  "Elemento del patrón desvinculado": "Element odłączony od wzorca"
+  "Elemento del patrón desvinculado": "Element odłączony od wzorca",
+  "El archivo ya está abierto": "Plik jest już otwarty",
+  "Recientes": "Ostatnie",
+  "Historial": "Historia",
+  "Buscar y reemplazar": "Znajdź i zamień",
+  "Buscar": "Znajdź",
+  "Reemplazar todo": "Zamień wszystko",
+  "Distinguir mayúsculas": "Uwzględniaj wielkość liter",
+  "Sin archivos disponibles": "Brak dostępnych plików",
+  "Exportando…": "Eksportowanie…",
+  "Cancelando…": "Anulowanie…",
+  "Exportación cancelada": "Anulowano eksport",
+  "Guardando…": "Zapisywanie…",
+  "Presentación demasiado grande": "Prezentacja jest za duża"
 }

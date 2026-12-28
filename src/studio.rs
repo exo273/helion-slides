@@ -120,7 +120,7 @@ pub fn launch(u: &Rc<Ui>, kind: &str, source: &str, target: Option<usize>) {
             if win.is_visible() && u.index.get() == page {
                 let mut obj = Obj::new(&kind, 160., 150., 760., 360.);
                 obj.text = s.into();
-                obj.data = Rc::new(png);
+                obj.data = Arc::new(png);
                 if let Some(j) = target {
                     u.change(|d, i| {
                         let o = &mut d.slides[i].objects[j];
