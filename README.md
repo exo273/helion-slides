@@ -2,7 +2,7 @@
 
 [Plan de mejoras y pruebas por versión](ROADMAP.md)
 
-Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 1.0.0-rc.10 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
+Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 1.0.0-rc.11 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
 
 ![Editor con la presentación de bienvenida](assets/editor.png)
 
@@ -11,7 +11,7 @@ Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La v
 1. Abre **Archivo → Abrir plantilla → Bienvenida** para empezar con una copia de [cuatro diapositivas editables](assets/Bienvenida.mslide).
 2. Haz doble clic en un texto o gráfico para editar su contenido. Arrastra un objeto para moverlo y usa los ocho tiradores para cambiar su tamaño. Selecciona varios con Mayús y clic o dibuja un marco de selección.
 3. Prueba los temas en **Diseño**. El tema claro u oscuro de la interfaz es independiente de los colores de la presentación.
-4. Añade notas bajo el lienzo y pulsa **F5** para presentar.
+4. Pulsa **F1** para buscar atajos de teclado. Añade notas bajo el lienzo y pulsa **F5** para presentar.
 5. Guarda el original en **.mslide**. Usa **Archivo → Exportar** para compartir copias.
 
 ## Color de texto en tablas en 1.0 RC10
@@ -223,26 +223,65 @@ Esta entrega incluye las correcciones previstas para 0.2.1. Al exportar PDF, fol
 
 ## Teclado
 
+Pulsa **F1** o entra en **Archivo → Atajos de teclado**. Busca una acción por su nombre o por la tecla. Durante la presentación, F1 muestra la guía del presentador. Esc cierra la guía.
+
+La RC11 usa como referencia las combinaciones de PowerPoint para Windows que Microsoft documenta para [editar](https://support.microsoft.com/en-us/accessibility/powerpoint/use-keyboard-shortcuts-to-create-powerpoint-presentations) y [presentar](https://support.microsoft.com/en-us/accessibility/powerpoint/use-keyboard-shortcuts-to-deliver-powerpoint-presentations). Las teclas de símbolos dependen de la distribución del teclado. GNOME puede capturar algunas combinaciones antes que la aplicación, como Alt+F10. Las secuencias de acceso con Alt de la cinta de Office no están implementadas.
+
+### Edición
+
 | Acción | Teclas |
 | --- | --- |
-| Nueva presentación, abrir, guardar | Ctrl+N, Ctrl+O, Ctrl+S |
-| Recientes, cerrar ventana | Ctrl+R, Ctrl+W |
+| Crear, abrir, guardar | Ctrl+N, Ctrl+O, Ctrl+S |
+| Guardar como | Ctrl+Mayús+S o F12 |
+| Imprimir con diálogo del sistema | Ctrl+P |
+| Cerrar ventana, salir de la aplicación | Ctrl+W o Ctrl+F4, Ctrl+Q |
 | Buscar y reemplazar | Ctrl+F o Ctrl+H |
-| Activar miniatura enfocada, cerrar diálogo | Intro o Espacio, Esc |
-| Nueva diapositiva | Ctrl+M |
-| Editar, confirmar, cancelar | Enter, Ctrl+Enter, Esc |
+| Deshacer, rehacer | Ctrl+Z, Ctrl+Y o Ctrl+Mayús+Z |
+| Insertar, duplicar diapositiva | Ctrl+M, Ctrl+Mayús+D |
+| Insertar comentario | Ctrl+Alt+M |
+| Mover diapositiva, sin objetos seleccionados | Ctrl+↑ o ↓, añade Mayús para llevarla al principio o al final |
+| Ir a la anterior, siguiente, primera o última | Re Pág, Av Pág, Inicio, Fin |
+| Cambiar de panel | F6 o Mayús+F6 |
+| Plegar o desplegar la cinta, ver capas | Ctrl+F1, Alt+F10 |
+| Cuadrícula, guías | Mayús+F9, Alt+F9 |
+| Zoom, ajustar a la ventana | Ctrl con +, − o rueda, Ctrl+Alt+O |
+
+Haz clic en una miniatura para activar su diapositiva. Con el foco en el lienzo y sin objetos seleccionados, **Ctrl+C**, **Ctrl+X** y **Ctrl+V** permiten copiar, cortar y pegar diapositivas dentro de la misma ventana. **Ctrl+D** duplica la selección o, si está vacía, la diapositiva. **Ctrl+R** abre Recientes con la selección vacía y alinea a la derecha al editar texto.
+
+| Texto y objetos | Teclas |
+| --- | --- |
+| Seleccionar el objeto siguiente o anterior | Tab, Mayús+Tab |
+| Seleccionar todo, copiar, cortar, pegar | Ctrl+A, Ctrl+C, Ctrl+X, Ctrl+V |
+| Copiar y aplicar el formato general de un objeto | Ctrl+Mayús+C, Ctrl+Mayús+V |
+| Agrupar, desagrupar | Ctrl+G, Ctrl+Mayús+G |
+| Bajar o subir una capa | Ctrl+Mayús+[ o ] |
+| Mover, ajustar con precisión o en pasos grandes | Flechas, Ctrl+flechas, Mayús+flechas |
+| Editar, confirmar, cancelar | F2 o Intro, Ctrl+Intro, Esc |
 | Negrita, cursiva, subrayado y enlace | Ctrl+B, Ctrl+I, Ctrl+U, Ctrl+K |
-| Aumentar o reducir sangría | Tab, Mayús+Tab |
-| Deshacer, rehacer | Ctrl+Z, Ctrl+Y |
-| Zoom | Ctrl y rueda |
-| Presentar desde el inicio o desde la actual | F5 o Mayús+F5 |
-| Avanzar o retroceder | Flechas, Av Pág y Re Pág |
-| Pausar o reanudar el cronómetro | T |
-| Intercambiar pantallas en la vista del presentador | S |
-| Saltar | Inicio, Fin o número y Enter |
-| Láser, lápiz, resaltador, cursor | L, P, H, A |
-| Borrar trazos | E |
-| Alternar pantalla negra o blanca | B o W |
+| Fuente, aumentar y reducir tamaño | Ctrl+T o Ctrl+Mayús+F, Ctrl+Mayús+> o < |
+| Alinear a izquierda, centro o derecha | Ctrl+L, Ctrl+E, Ctrl+R |
+| Subíndice y superíndice del objeto seleccionado | Ctrl+=, Ctrl+Mayús++ |
+| Aumentar o reducir sangría dentro del texto | Tab, Mayús+Tab |
+| Reproducir o pausar el medio seleccionado | Ctrl+Espacio |
+
+### Presentación
+
+| Acción | Teclas |
+| --- | --- |
+| Desde el inicio, desde la actual, vista del presentador | F5, Mayús+F5, Alt+F5 |
+| Avanzar | N, Intro, Espacio, →, ↓ o Av Pág |
+| Retroceder | P, Retroceso, ←, ↑ o Re Pág |
+| Ver miniaturas y elegir diapositiva | Ctrl+S |
+| Saltar | Inicio, Fin o número e Intro |
+| Mostrar la siguiente si está oculta | H |
+| Pausar el cronómetro, intercambiar pantallas | T, S |
+| Láser, lápiz, borrador, cursor, ocultar cursor | Ctrl+L, Ctrl+P, Ctrl+E, Ctrl+A, Ctrl+H |
+| Resaltador cuando la siguiente está visible | H |
+| Ocultar o mostrar tinta, borrar todos los trazos | Ctrl+M, E |
+| Alternar pantalla negra o blanca | B o punto, W o coma |
+| Reproducir o pausar el primer medio visible | Alt+P o Ctrl+Espacio |
+| Detener, silenciar, ajustar volumen | Alt+Q, Alt+U, Alt+↑ o ↓ |
+| Saltar 3 segundos o pausar y ajustar 0,25 segundos | Alt+Mayús+Re Pág o Av Pág, Alt+Mayús+← o → |
 | Salir de la presentación | Esc |
 
 ## Archivos y compatibilidad
@@ -268,7 +307,7 @@ En Linux x86-64 con bibliotecas compatibles, extrae el paquete y ejecuta `./inst
 
 ### Paquete Flatpak
 
-El paquete x86-64 requiere GNOME Platform 51. Instala el paquete local con `flatpak install --user ./Meridian-Slides-1.0.0-rc.10-Linux-x86_64.flatpak`. Usa `flatpak run io.github.exo273.MeridianSlides` para abrirlo. El paquete usa los selectores de archivos del escritorio y tiene sus propios datos. Para el corrector puedes añadir los pares .aff y .dic en el subdirectorio dictionaries de los datos de la aplicación. Para empaquetarlo desde el binario compilado ejecuta `bash packaging/flatpak.sh` con la plataforma 51 instalada.
+El paquete x86-64 requiere GNOME Platform 51. Instala el paquete local con `flatpak install --user ./Meridian-Slides-1.0.0-rc.11-Linux-x86_64.flatpak`. Usa `flatpak run io.github.exo273.MeridianSlides` para abrirlo. El paquete usa los selectores de archivos del escritorio y tiene sus propios datos. Para el corrector puedes añadir los pares .aff y .dic en el subdirectorio dictionaries de los datos de la aplicación. Para empaquetarlo desde el binario compilado ejecuta `bash packaging/flatpak.sh` con la plataforma 51 instalada.
 
 ### Compilación
 

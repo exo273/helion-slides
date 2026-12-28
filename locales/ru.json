@@ -373,5 +373,22 @@
   "Mis estilos": "Мои стили",
   "Sin estilos guardados": "Нет сохранённых стилей",
   "Texto de toda la tabla": "Текст всей таблицы",
-  "Contraste automático": "Автоконтраст"
+  "Contraste automático": "Автоконтраст",
+  "Atajos de teclado": "Сочетания клавиш",
+  "Imprimir": "Печать",
+  "Cinta": "Лента",
+  "Acercar": "Приблизить",
+  "Alejar": "Отдалить",
+  "Ajustar a la ventana": "По размеру окна",
+  "Aumentar fuente": "Увеличить шрифт",
+  "Reducir fuente": "Уменьшить шрифт",
+  "Copiar formato": "Копировать формат",
+  "Pegar formato": "Вставить формат",
+  "Pantalla negra": "Чёрный экран",
+  "Pantalla blanca": "Белый экран",
+  "Lápiz": "Перо",
+  "Láser": "Лазерная указка",
+  "Cursor": "Указатель",
+  "Borrar trazos": "Очистить рукописные пометки",
+  "Borrador": "Ластик"
 }

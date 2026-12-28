@@ -373,5 +373,22 @@
   "Mis estilos": "Moje style",
   "Sin estilos guardados": "Brak zapisanych stylów",
   "Texto de toda la tabla": "Tekst całej tabeli",
-  "Contraste automático": "Automatyczny kontrast"
+  "Contraste automático": "Automatyczny kontrast",
+  "Atajos de teclado": "Skróty klawiszowe",
+  "Imprimir": "Drukuj",
+  "Cinta": "Wstążka",
+  "Acercar": "Powiększ",
+  "Alejar": "Pomniejsz",
+  "Ajustar a la ventana": "Dopasuj do okna",
+  "Aumentar fuente": "Zwiększ czcionkę",
+  "Reducir fuente": "Zmniejsz czcionkę",
+  "Copiar formato": "Kopiuj formatowanie",
+  "Pegar formato": "Wklej formatowanie",
+  "Pantalla negra": "Czarny ekran",
+  "Pantalla blanca": "Biały ekran",
+  "Lápiz": "Pióro",
+  "Láser": "Wskaźnik laserowy",
+  "Cursor": "Wskaźnik",
+  "Borrar trazos": "Usuń adnotacje",
+  "Borrador": "Gumka"
 }

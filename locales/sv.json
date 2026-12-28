@@ -373,5 +373,22 @@
   "Mis estilos": "Mina stilar",
   "Sin estilos guardados": "Inga sparade stilar",
   "Texto de toda la tabla": "Text i hela tabellen",
-  "Contraste automático": "Automatisk kontrast"
+  "Contraste automático": "Automatisk kontrast",
+  "Atajos de teclado": "Kortkommandon",
+  "Imprimir": "Skriv ut",
+  "Cinta": "Menyfliksområde",
+  "Acercar": "Zooma in",
+  "Alejar": "Zooma ut",
+  "Ajustar a la ventana": "Anpassa till fönster",
+  "Aumentar fuente": "Öka teckenstorlek",
+  "Reducir fuente": "Minska teckenstorlek",
+  "Copiar formato": "Kopiera formatering",
+  "Pegar formato": "Klistra in formatering",
+  "Pantalla negra": "Svart skärm",
+  "Pantalla blanca": "Vit skärm",
+  "Lápiz": "Penna",
+  "Láser": "Laserpekare",
+  "Cursor": "Pekare",
+  "Borrar trazos": "Radera pennstreck",
+  "Borrador": "Suddgummi"
 }

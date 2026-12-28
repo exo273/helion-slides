@@ -373,5 +373,22 @@
   "Mis estilos": "Meine Stile",
   "Sin estilos guardados": "Keine gespeicherten Stile",
   "Texto de toda la tabla": "Text der ganzen Tabelle",
-  "Contraste automático": "Automatischer Kontrast"
+  "Contraste automático": "Automatischer Kontrast",
+  "Atajos de teclado": "Tastenkürzel",
+  "Imprimir": "Drucken",
+  "Cinta": "Menüband",
+  "Acercar": "Vergrößern",
+  "Alejar": "Verkleinern",
+  "Ajustar a la ventana": "An Fenster anpassen",
+  "Aumentar fuente": "Schrift vergrößern",
+  "Reducir fuente": "Schrift verkleinern",
+  "Copiar formato": "Format kopieren",
+  "Pegar formato": "Format einfügen",
+  "Pantalla negra": "Schwarzer Bildschirm",
+  "Pantalla blanca": "Weißer Bildschirm",
+  "Lápiz": "Stift",
+  "Láser": "Laserpointer",
+  "Cursor": "Zeiger",
+  "Borrar trazos": "Freihand löschen",
+  "Borrador": "Radierer"
 }

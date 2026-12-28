@@ -286,6 +286,7 @@ pub fn command(u: &Rc<Ui>, key: &'static str) {
         "Distribuir H" | "Distribuir V" => {
             layers::arrange(u, (key == "Distribuir V") as usize, None, false)
         }
+        "Atajos de teclado" => shortcuts::help(&u.win, false),
         "Recientes" => library::list(u, 0),
         "Historial" => library::list(u, 1),
         "Recuperar" => library::list(u, 2),
@@ -728,6 +729,7 @@ const TABS: &[(&str, &[&str])] = &[
             "|",
             "Temas",
             "Abrir plantilla",
+            "Atajos de teclado",
             "Paleta",
             "Acento",
             "Fondo",
@@ -825,6 +827,7 @@ const TABS: &[(&str, &[&str])] = &[
             "Exportar",
             "Plantilla",
             "Abrir plantilla",
+            "Atajos de teclado",
         ],
     ),
 ];
@@ -850,6 +853,9 @@ fn action(u: &Rc<Ui>, key: &'static str) -> Button {
         return button;
     }
     let b = btn(u, key, f);
+    if shortcuts::tip(key) != tr(key) {
+        b.set_tooltip_text(Some(&shortcuts::tip(key)))
+    }
     gallery::motion_tile(&b, key);
     if key == "Tamaño" {
         b.set_tooltip_text(Some(tr(key)));
@@ -991,7 +997,7 @@ pub fn ribbon(u: &Rc<Ui>, root: &Row) {
     adj.connect_value_changed(move |a| update(a));
     let tools = Row::new(Horizontal, 2);
     tools.add_css_class("ribbon");
-    let wrap = Row::new(Horizontal, 0);
+    let wrap = u.ribbon.clone();
     wrap.add_css_class("toolstrip");
     let scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::External)

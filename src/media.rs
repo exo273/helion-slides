@@ -48,6 +48,39 @@ impl Clip {
 #[derive(Default)]
 pub struct Players(RefCell<HashMap<usize, Result<Clip, String>>>);
 impl Players {
+    pub fn control(&self, key: gdk::Key) {
+        use gdk::Key as K;
+        for clip in self.0.borrow().values().flatten() {
+            let s = &clip.stream;
+            match key {
+                K::q => {
+                    s.pause();
+                    if s.is_seekable() {
+                        s.seek(0)
+                    }
+                }
+                K::u => s.set_muted(!s.is_muted()),
+                K::Up | K::Down => {
+                    s.set_volume((s.volume() + if key == K::Up { 0.1 } else { -0.1 }).clamp(0., 1.))
+                }
+                K::Left | K::Right | K::Page_Up | K::Page_Down if s.is_seekable() => {
+                    let delta = if matches!(key, K::Left | K::Right) {
+                        s.pause();
+                        250_000
+                    } else {
+                        3_000_000
+                    };
+                    let dir = if matches!(key, K::Left | K::Page_Up) {
+                        -1
+                    } else {
+                        1
+                    };
+                    s.seek((s.timestamp() + dir * delta).clamp(0, s.duration().max(0)))
+                }
+                _ => {}
+            }
+        }
+    }
     pub fn stop(&self) {
         self.0.borrow_mut().clear()
     }

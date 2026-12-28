@@ -373,5 +373,22 @@
   "Mis estilos": "Mes styles",
   "Sin estilos guardados": "Aucun style enregistré",
   "Texto de toda la tabla": "Texte de tout le tableau",
-  "Contraste automático": "Contraste automatique"
+  "Contraste automático": "Contraste automatique",
+  "Atajos de teclado": "Raccourcis clavier",
+  "Imprimir": "Imprimer",
+  "Cinta": "Ruban",
+  "Acercar": "Zoom avant",
+  "Alejar": "Zoom arrière",
+  "Ajustar a la ventana": "Ajuster à la fenêtre",
+  "Aumentar fuente": "Agrandir la police",
+  "Reducir fuente": "Réduire la police",
+  "Copiar formato": "Copier la mise en forme",
+  "Pegar formato": "Coller la mise en forme",
+  "Pantalla negra": "Écran noir",
+  "Pantalla blanca": "Écran blanc",
+  "Lápiz": "Stylet",
+  "Láser": "Pointeur laser",
+  "Cursor": "Pointeur",
+  "Borrar trazos": "Effacer les annotations",
+  "Borrador": "Gomme"
 }

@@ -390,7 +390,14 @@ pub fn format(u: &Rc<Ui>, key: &'static str, value: &str) {
             }
         }
         _ => {
+            let base = o.size;
             let apply = |v: &mut Style| match key {
+                "Aumentar fuente" | "Reducir fuente" => {
+                    v.size = Some(
+                        (v.size.unwrap_or(base) + if key == "Aumentar fuente" { 2. } else { -2. })
+                            .clamp(6., 400.),
+                    )
+                }
                 "Negrita" => v.bold = Some(!bold),
                 "Cursiva" => v.italic = Some(!italic),
                 "Subrayado" => v.underline = Some(!underline),
@@ -622,17 +629,12 @@ pub fn wire(u: &Rc<Ui>) {
         use gdk::Key as K;
         let ctrl = mods.contains(gdk::ModifierType::CONTROL_MASK);
         let shift = mods.contains(gdk::ModifierType::SHIFT_MASK);
+        if mods.intersects(gdk::ModifierType::ALT_MASK | gdk::ModifierType::SUPER_MASK) {
+            return glib::Propagation::Proceed;
+        }
         match (ctrl, k) {
             (_, K::Escape) => finish(&u, true),
             (true, K::Return) => finish(&u, false),
-            (true, K::s | K::S) => files::save(&u, shift),
-            (_, K::F5) => show::start(&u, if shift { u.index.get() } else { 0 }, false),
-            (true, K::b) => format(&u, "Negrita", ""),
-            (true, K::i) => format(&u, "Cursiva", ""),
-            (true, K::u) => format(&u, "Subrayado", ""),
-            (true, K::k) => {
-                command(&u, "Enlace");
-            }
             (true, K::z | K::Z | K::y) => undo(&u, shift || k == K::y),
             (false, K::Tab | K::ISO_Left_Tab) => {
                 format(&u, if shift { "BackTab" } else { "Tab" }, "")

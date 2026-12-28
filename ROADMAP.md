@@ -149,6 +149,13 @@ La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, 
 - [x] Conservar el fondo de los estilos oscuros al entrar en Personalizar.
 - [x] Comprobar que los estilos guardados y los archivos nativos conservan los colores y que PPTX y ODP incluyen el color aplicado.
 
+## 1.0 RC11 · Teclado
+
+- [x] Guía contextual con buscador en F1 y combinaciones visibles en los botones de la cinta.
+- [x] Duplicar, copiar y reordenar diapositivas, mover objetos, aplicar formato y cambiar de panel con el teclado.
+- [x] Abrir el diálogo de impresión desde Ctrl+P y activar el lápiz con la misma combinación al presentar.
+- [x] Navegar con N y P, elegir una diapositiva desde Ctrl+S, controlar la tinta y añadir controles de reproducción.
+
 ## Comprobaciones para cada entrega
 
 1. Ejecutar `cargo fmt --check` y `cargo test --locked`. Añadir una prueba de regresión por cada fallo corregido cuando sea automatizable.
