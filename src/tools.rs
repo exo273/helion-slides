@@ -95,22 +95,6 @@ pub fn selected(u: &Ui) -> Option<(usize, Obj)> {
             .clone(),
     ))
 }
-fn shape(u: &Rc<Ui>, kind: &str) {
-    let mut o = Obj::new(
-        kind,
-        350.,
-        240.,
-        260.,
-        if kind == "line" { 24. } else { 155. },
-    );
-    if kind == "line" {
-        o.border = "accent".into();
-        o.stroke = 5.
-    } else {
-        o.fill = "accent".into()
-    }
-    u.insert(o)
-}
 fn string_editor(u: &Rc<Ui>, title: &str, v: &str, f: impl Fn(&Rc<Ui>, String) + 'static) {
     let (w, col) = dialog(u, title);
     let head = gtk::HeaderBar::new();
@@ -408,20 +392,7 @@ pub fn command(u: &Rc<Ui>, key: &'static str) {
                 })
             })
         }
-        "Estilos" => choice(
-            u,
-            key,
-            &["Título", "Subtítulo", "Texto", "Acento", "Sombra"],
-            |u, k| {
-                u.objects(|o| {
-                    o.size = [60., 42., 30., 32., 32.][k];
-                    o.bold = k == 0 || k == 3;
-                    o.shadow = k == 4;
-                    o.ink = if k == 3 { "paper" } else { "ink" }.into();
-                    o.fill = if k == 3 { "accent" } else { "" }.into()
-                })
-            },
-        ),
+        "Estilos" | "Gráfico" => gallery::samples(u, key),
         "Comprimir imágenes" => u.objects(|o| {
             if o.kind == "image"
                 && let Some(p) = render::pix(&o.data)
@@ -471,24 +442,7 @@ pub fn command(u: &Rc<Ui>, key: &'static str) {
             }
         }
         "Texto" => editor::start(u, None, None, None),
-        "Forma" => choice(
-            u,
-            key,
-            &[
-                "Rectángulo",
-                "Elipse",
-                "Línea",
-                "Flecha",
-                "Polígono",
-                "Bocadillo",
-            ],
-            |u, n| {
-                shape(
-                    u,
-                    ["rect", "ellipse", "line", "arrow", "polygon", "bubble"][n],
-                )
-            },
-        ),
+        "Forma" => shapes::open(u),
         "Imagen" | "Logo" | "Audio y vídeo" => files::media(u, key),
         "Mermaid" | "TeX" | "Pizarrón" => studio::launch(u, key, "", None),
         "Número" => u.insert(Obj::new("number", 1100., 610., 100., 65.)),
@@ -526,20 +480,6 @@ pub fn command(u: &Rc<Ui>, key: &'static str) {
                 u.error(&e)
             }
         }),
-        "Gráfico" => choice(
-            u,
-            key,
-            &["Columnas", "Barras", "Líneas", "Circular"],
-            |u, n| {
-                let mut o = Obj::new(["column", "bar", "plot", "pie"][n], 220., 190., 720., 360.);
-                o.size = 20.;
-                o.sheet.axes = true;
-                o.sheet.legend = true;
-                o.text = "A\t25\nB\t50\nC\t40\nD\t70".into();
-                u.insert(o);
-                edit(u)
-            },
-        ),
         "Temas" => gallery::open(u, "Temas"),
         "Patrón" => design::master(u),
         "Cambiar diseño" => gallery::open(u, "Cambiar diseño"),

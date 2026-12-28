@@ -20,6 +20,7 @@ mod i18n;
 mod model;
 mod office;
 mod render;
+mod shapes;
 mod show;
 mod spell;
 mod studio;

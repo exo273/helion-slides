@@ -36,3 +36,6 @@ textview.inline text {caret-color:@accent_color;}
 .layer button { min-width:26px; min-height:28px; padding:3px 5px; }
 .layer.chosen { background:alpha(@accent_color,.15); }
 .layer:hover { background:alpha(currentColor,.08); }
+button.shape-tile, button.sample-tile { padding:4px; border-radius:10px; background:alpha(currentColor,.05); }
+button.shape-tile:hover, button.shape-tile:focus-visible, button.sample-tile:hover {background:alpha(@accent_color,.14);color:@accent_color;box-shadow:inset 0 0 0 1px alpha(@accent_color,.55);}
+button.shape-tile:active {background:alpha(@accent_color,.25);}

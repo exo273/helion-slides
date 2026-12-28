@@ -180,56 +180,7 @@ pub fn link_at(d: &Deck, o: &Obj, x: f64, y: f64) -> Option<String> {
         .find(|((a, b, w, h), _)| u >= *a && u < a + w && v >= *b && v < b + h)
         .map(|v| v.1)
 }
-fn path(c: &C, k: &str, w: f64, h: f64) {
-    c.new_path();
-    match k {
-        "ellipse" => {
-            c.save().unwrap();
-            c.scale(w / 2., h / 2.);
-            c.arc(1., 1., 1., 0., TAU);
-            c.restore().unwrap()
-        }
-        "line" => {
-            c.move_to(0., h / 2.);
-            c.line_to(w, h / 2.)
-        }
-        "arrow" | "polygon" | "bubble" => {
-            let pts: &[(f64, f64)] = match k {
-                "arrow" => &[
-                    (0., 0.35),
-                    (0.65, 0.35),
-                    (0.65, 0.),
-                    (1., 0.5),
-                    (0.65, 1.),
-                    (0.65, 0.65),
-                    (0., 0.65),
-                ],
-                "bubble" => &[
-                    (0., 0.),
-                    (1., 0.),
-                    (1., 0.8),
-                    (0.4, 0.8),
-                    (0.17, 1.),
-                    (0.2, 0.8),
-                    (0., 0.8),
-                ],
-                _ => &[
-                    (0.25, 0.),
-                    (0.75, 0.),
-                    (1., 0.5),
-                    (0.75, 1.),
-                    (0.25, 1.),
-                    (0., 0.5),
-                ],
-            };
-            for &(x, y) in pts {
-                c.line_to(w * x, h * y)
-            }
-            c.close_path()
-        }
-        _ => c.rectangle(0., 0., w, h),
-    }
-}
+use crate::shapes::path;
 thread_local! {static CACHE:RefCell<Vec<(std::sync::Weak<String>,Pixbuf)>>=const{RefCell::new(vec![])}}
 pub fn pix(data: &Arc<String>) -> Option<Pixbuf> {
     CACHE.with_borrow_mut(|cache| {
