@@ -2,7 +2,7 @@
 
 [Plan de mejoras y pruebas por versión](ROADMAP.md)
 
-Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 0.2.0 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
+Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 0.3.0 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
 
 ![Editor con la presentación de bienvenida](assets/editor.png)
 
@@ -14,11 +14,21 @@ Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La v
 4. Añade notas bajo el lienzo y pulsa **F5** para presentar.
 5. Guarda el original en **.mslide**. Usa **Archivo → Exportar** para compartir copias.
 
+## Edición directa en 0.3.0
+
+Haz doble clic en una palabra para colocar el cursor. También puedes seleccionar un cuadro y pulsar Enter para editar o empezar a escribir para reemplazar su contenido. Un clic fuera del cuadro o Ctrl+Enter confirma la edición. Esc la cancela. Mientras escribes, la miniatura muestra los cambios y el autoguardado incluye el borrador.
+
+Selecciona una frase y usa **Inicio** para cambiar su fuente, tamaño, color, resaltado, negrita, cursiva o subrayado. **Formato → Quitar resaltado** elimina el fondo de la selección. Para enlazar texto, selecciónalo y pulsa Ctrl+K. Admite direcciones HTTP y HTTPS. Deja la dirección vacía para quitar el enlace. Puedes abrirlo al presentar o desde el PDF.
+
+Usa **Viñetas** o **Lista numerada** sobre uno o varios párrafos. Tab aumenta la sangría y Mayús+Tab la reduce. Haz clic derecho en una palabra subrayada por el corrector para ver sugerencias.
+
+Esta entrega incluye las correcciones previstas para 0.2.1. Al exportar PDF, folletos o todas las imágenes, puedes decidir si se incluyen las diapositivas ocultas. Al pegar se respeta el contenido más reciente del portapapeles. Duplicar conserva los grupos y sus conexiones internas. Abrir un archivo con una recuperación pendiente mantiene la solicitud de apertura.
+
 ## Herramientas
 
 - Cinta compacta, miniaturas reordenables, secciones, diapositivas ocultas, comentarios locales y notas del orador.
 - Siete diseños y ocho temas. Ajustes comunes de tipo de letra, logo, pie, numeración y paleta. Tamaños panorámicos, clásico y personalizado.
-- Cuadros de texto con autoajuste, columnas, listas, alineación y formato por cuadro. Sustitución de familias como Calibri por Carlito según las fuentes instaladas.
+- Cuadros de texto con autoajuste, columnas, listas, alineación y formato por selección. Sustitución de familias como Calibri por Carlito según las fuentes instaladas.
 - Formas, conectores, imágenes, recorte centrado o circular, capas, grupos, bloqueo, distribución, guías, reglas y cuadrícula.
 - Tablas con combinación horizontal y color de celda. Gráficos de columnas, barras, líneas y sectores con etiquetas y una serie de valores. Los sectores requieren valores no negativos.
 - Mermaid, MathJax y Excalidraw con fuente editable. El audio y vídeo se enlazan por ruta local y su reproducción depende de los códecs disponibles. Conserva los archivos vinculados al mover el proyecto.
@@ -31,6 +41,9 @@ Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La v
 | --- | --- |
 | Nueva presentación, abrir, guardar | Ctrl+N, Ctrl+O, Ctrl+S |
 | Nueva diapositiva | Ctrl+M |
+| Editar, confirmar, cancelar | Enter, Ctrl+Enter, Esc |
+| Negrita, cursiva, subrayado y enlace | Ctrl+B, Ctrl+I, Ctrl+U, Ctrl+K |
+| Aumentar o reducir sangría | Tab, Mayús+Tab |
 | Deshacer, rehacer | Ctrl+Z, Ctrl+Y |
 | Zoom | Ctrl y rueda |
 | Presentar desde el inicio o desde la actual | F5 o Mayús+F5 |
@@ -45,12 +58,14 @@ Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La v
 
 El formato nativo es un ZIP con `presentation.json`. Guarda objetos, notas, imágenes y fuentes de bloques. Cada cinco segundos se comprueba si hay cambios para guardar una copia de recuperación en `~/.local/share/meridian-slides/recovery.mslide`. Tras un cierre inesperado, abre la aplicación y elige **Recuperar**. Guarda la copia con Ctrl+S. Las plantillas se almacenan en `templates` dentro del mismo directorio. Se respeta XDG_DATA_HOME.
 
-| Formato | Alcance en 0.2 |
+| Formato | Alcance en 0.3 |
 | --- | --- |
 | PPTX | Importación y exportación básica de texto, formas, imágenes, notas y tablas. Los gráficos de una serie con datos válidos se exportan como gráficos nativos con un libro XLSX incrustado. |
 | ODP | Intercambio básico con Impress. Tablas y gráficos se exportan como imágenes. |
 | PDF | Diapositivas, páginas con notas o folletos de 2, 4 o 6 por hoja con líneas para apuntes. |
 | PNG, JPG, SVG | Diapositiva actual o todas. |
+
+El editor en línea trabaja en un cuadro horizontal de una columna. En cuadros girados o de varias columnas se vuelve a aplicar la distribución de presentación al confirmar. Los estilos parciales y los enlaces se conservan en .mslide y se exportan a PDF y PPTX. ODP mantiene formato básico por cuadro. Las sangrías pueden variar al abrir en Impress.
 
 El intercambio PPTX incluye listas numeradas y con viñetas, superíndices y subíndices, espaciado, columnas, celdas con color y combinaciones horizontales. Se conservan las transiciones de desvanecer, deslizar y empujar hacia la izquierda con su duración. La importación de gráficos lee los datos almacenados en el XML del gráfico. Admite una serie de hasta 80 puntos. Un gráfico incompatible se señala mediante un aviso en la diapositiva. Las animaciones por objeto siguen siendo propias de .mslide.
 

@@ -50,7 +50,7 @@ pub fn prompt(u: &Rc<Ui>, title: &str, value: &str, f: impl Fn(&Rc<Ui>, String) 
     col.append(&e);
     apply(u, &w, &col, move |u| f(u, e.text().to_string()))
 }
-fn fields(
+pub fn fields(
     u: &Rc<Ui>,
     title: &str,
     items: &[(&str, f64, f64, f64)],
@@ -107,7 +107,7 @@ fn string_editor(u: &Rc<Ui>, title: &str, v: &str, f: impl Fn(&Rc<Ui>, String) +
         .wrap_mode(gtk::WrapMode::WordChar)
         .build();
     let status = label("", "dim-label");
-    spell::attach(&view, &head, &status);
+    spell::attach(&view, &head, &status, None);
     view.buffer().set_text(v);
     let p = scroll(&view);
     p.set_size_request(500, 220);
@@ -192,6 +192,7 @@ fn data_editor(u: &Rc<Ui>, j: usize, o: Obj) {
 pub fn edit(u: &Rc<Ui>) {
     let Some((j, o)) = selected(u) else { return };
     match o.kind.as_str() {
+        "text" => editor::start(u, Some(j), None, None),
         "table" | "column" | "bar" | "plot" | "pie" => data_editor(u, j, o),
         "Mermaid" | "TeX" | "Pizarrón" => studio::launch(u, &o.kind, &o.text, Some(j)),
         "image" => command(u, "Propiedades"),
@@ -247,7 +248,7 @@ fn hex(c: gdk::RGBA) -> String {
         (c.blue() * 255.).round() as u8
     )
 }
-fn paint(u: &Rc<Ui>, key: &'static str) {
+pub fn paint(u: &Rc<Ui>, key: &'static str) {
     let dialog = gtk::ColorDialog::builder()
         .with_alpha(false)
         .title(tr(key))
@@ -258,11 +259,20 @@ fn paint(u: &Rc<Ui>, key: &'static str) {
             return;
         };
         let s = hex(c);
+        if editor::active(&u) && matches!(key, "Color" | "Resaltado") {
+            editor::format(&u, key, &s);
+            return;
+        }
         match key {
             "Fondo" => u.change(|d, i| d.slides[i].bg = s),
             "Acento" => u.change(|d, _| d.palette[2] = s),
             _ => u.objects(|o| match key {
-                "Color" => o.ink = s.clone(),
+                "Color" => {
+                    o.ink = s.clone();
+                    for r in &mut o.runs {
+                        r.style.ink = None
+                    }
+                }
                 "Borde" => o.border = s.clone(),
                 "Degradado" => {
                     if o.fill.is_empty() {
@@ -278,17 +288,26 @@ fn paint(u: &Rc<Ui>, key: &'static str) {
         }
     })
 }
-fn font(u: &Rc<Ui>, master: bool) {
+pub fn font(u: &Rc<Ui>, master: bool) {
     let weak = Rc::downgrade(u);
     gtk::FontDialog::new().choose_font(Some(&u.win), None, gio::Cancellable::NONE, move |res| {
         if let Ok(desc) = res
             && let Some(name) = desc.family()
             && let Some(u) = weak.upgrade()
         {
+            if !master && editor::active(&u) {
+                editor::format(&u, "Fuente", name.as_str());
+                return;
+            }
             if master {
                 u.change(|d, _| d.font = name.into())
             } else {
-                u.objects(|o| o.font = name.to_string())
+                u.objects(|o| {
+                    o.font = name.to_string();
+                    for r in &mut o.runs {
+                        r.style.font = None
+                    }
+                })
             }
         }
     })
@@ -380,6 +399,20 @@ fn arrange(u: &Rc<Ui>, key: &str) {
     })
 }
 pub fn command(u: &Rc<Ui>, key: &'static str) {
+    if editor::command(u, key) {
+        return;
+    }
+    if matches!(key, "Resaltado" | "Enlace" | "Quitar resaltado") {
+        if let Some((j, o)) = selected(u)
+            && o.kind == "text"
+        {
+            editor::start(u, Some(j), None, None);
+            let b = u.editor.view.buffer();
+            b.select_range(&b.start_iter(), &b.end_iter());
+            editor::command(u, key);
+        }
+        return;
+    }
     match key {
         "Guardar como" => files::save(u, true),
         "Exportar" => files::export(u),
@@ -397,47 +430,56 @@ pub fn command(u: &Rc<Ui>, key: &'static str) {
             ids.sort();
             let mut s = u.deck.borrow().slides[u.index.get()].clone();
             s.remap(&ids);
-            u.clip.replace(s.objects);
-            if key == "Cortar" {
-                arrange(u, "Eliminar")
-            } else if key == "Duplicar" {
-                command(u, "Pegar")
+            if s.objects.is_empty() {
+                return;
+            }
+            if key == "Duplicar" {
+                paste_objects(u, &s.objects);
+                return;
+            }
+            let text = s
+                .objects
+                .iter()
+                .map(|o| o.text.as_str())
+                .collect::<Vec<_>>()
+                .join("\n");
+            let provider = gdk::ContentProvider::for_value(&text.to_value());
+            let cb = gtk::prelude::WidgetExt::clipboard(&u.win);
+            if cb.set_content(Some(&provider)).is_ok() {
+                u.clip.replace(Some((provider, s.objects)));
+                if key == "Cortar" {
+                    arrange(u, "Eliminar")
+                }
             }
         }
         "Pegar" => {
-            if u.clip.borrow().is_empty() {
-                let weak = Rc::downgrade(u);
-                gtk::prelude::WidgetExt::clipboard(&u.win).read_text_async(
-                    gio::Cancellable::NONE,
-                    move |v| {
-                        if let Ok(Some(s)) = v
-                            && let Some(u) = weak.upgrade()
-                        {
-                            u.insert(Obj::text(&s, 120., 120., 600., 240., 32., false))
-                        }
-                    },
-                );
+            let cb = gtk::prelude::WidgetExt::clipboard(&u.win);
+            if let Some((owner, objects)) = u.clip.borrow().as_ref()
+                && cb.content().as_ref() == Some(owner)
+            {
+                paste_objects(u, objects);
                 return;
             }
-            u.change(|d, i| {
-                let objs = &mut d.slides[i].objects;
-                let start = objs.len();
-                for mut o in u.clip.borrow().iter().cloned() {
-                    o.x += 20.;
-                    o.y += 20.;
-                    o.group = 0;
-                    o.connector = o.connector.map(|(a, b)| (a + start, b + start));
-                    objs.push(o)
+            let weak = Rc::downgrade(u);
+            cb.read_text_async(gio::Cancellable::NONE, move |v| {
+                if let Ok(Some(s)) = v
+                    && let Some(u) = weak.upgrade()
+                {
+                    u.insert(Obj::text(&s, 120., 120., 600., 240., 32., false))
                 }
-                u.sel.replace((start..objs.len()).collect());
-            })
+            });
         }
         "Fuente" => font(u, false),
         "Fuente maestra" => font(u, true),
         "Tamaño" => {
             let s = selected(u).map_or(32., |v| v.1.size);
             fields(u, key, &[("Tamaño", s, 6., 400.)], |u, v| {
-                u.objects(|o| o.size = v[0])
+                u.objects(|o| {
+                    o.size = v[0];
+                    for r in &mut o.runs {
+                        r.style.size = None
+                    }
+                })
             })
         }
         "Color" | "Relleno" | "Borde" | "Degradado" | "Fondo" | "Acento" => paint(u, key),
@@ -526,11 +568,7 @@ pub fn command(u: &Rc<Ui>, key: &'static str) {
                 )
             }
         }
-        "Texto" => string_editor(u, "Texto", "", |u, s| {
-            if !s.is_empty() {
-                u.insert(Obj::text(&s, 140., 140., 520., 135., 34., false))
-            }
-        }),
+        "Texto" => editor::start(u, None, None, None),
         "Forma" => choice(
             u,
             key,
@@ -730,9 +768,24 @@ pub fn command(u: &Rc<Ui>, key: &'static str) {
             arrange(u, key)
         }
         _ => u.objects(|o| match key {
-            "Negrita" => o.bold ^= true,
-            "Cursiva" => o.italic ^= true,
-            "Subrayado" => o.underline ^= true,
+            "Negrita" => {
+                o.bold ^= true;
+                for r in &mut o.runs {
+                    r.style.bold = None
+                }
+            }
+            "Cursiva" => {
+                o.italic ^= true;
+                for r in &mut o.runs {
+                    r.style.italic = None
+                }
+            }
+            "Subrayado" => {
+                o.underline ^= true;
+                for r in &mut o.runs {
+                    r.style.underline = None
+                }
+            }
             "Tachado" => o.strike ^= true,
             "Autoajuste" => o.fit ^= true,
             "Superíndice" => o.script = if o.script == 1 { 0 } else { 1 },
@@ -740,8 +793,18 @@ pub fn command(u: &Rc<Ui>, key: &'static str) {
             "Izquierda" => o.align = 0,
             "Centro" => o.align = 1,
             "Derecha" => o.align = 2,
-            "Viñetas" => o.list = if o.list == 1 { 0 } else { 1 },
-            "Lista numerada" => o.list = if o.list == 2 { 0 } else { 2 },
+            "Viñetas" => {
+                o.list = if o.para(0).list == 1 { 0 } else { 1 };
+                for p in &mut o.paras {
+                    p.list = o.list
+                }
+            }
+            "Lista numerada" => {
+                o.list = if o.para(0).list == 2 { 0 } else { 2 };
+                for p in &mut o.paras {
+                    p.list = o.list
+                }
+            }
             "Bloquear" => o.locked ^= true,
             "Punteado" => o.dashed ^= true,
             "Sombra" => o.shadow ^= true,
@@ -784,6 +847,8 @@ const TABS: &[(&str, &[&str])] = &[
             "Cursiva",
             "Subrayado",
             "Color",
+            "Resaltado",
+            "Enlace",
             "|",
             "Izquierda",
             "Centro",
@@ -828,6 +893,7 @@ const TABS: &[(&str, &[&str])] = &[
             "Recorte circular",
             "Comprimir imágenes",
             "|",
+            "Quitar resaltado",
             "Tachado",
             "Superíndice",
             "Subíndice",
@@ -957,9 +1023,16 @@ fn action(u: &Rc<Ui>, key: &'static str) -> Button {
     };
     let f = move |u: &Rc<Ui>| command(u, key);
     if !sym.is_empty() {
-        return icon(u, sym, key, f);
+        let button = icon(u, sym, key, f);
+        u.editor.buttons.borrow_mut().push((key, button.clone()));
+        return button;
     }
     let b = btn(u, key, f);
+    if key == "Tamaño" {
+        b.set_tooltip_text(Some(tr(key)));
+        b.set_width_request(78)
+    }
+    u.editor.buttons.borrow_mut().push((key, b.clone()));
     if key == "Nueva diapositiva" {
         b.set_label(&format!("＋  {}  ▾", tr(key)));
         b.add_css_class("heading")
@@ -993,6 +1066,7 @@ pub fn ribbon(u: &Rc<Ui>, root: &Row) {
             if b.is_active()
                 && let Some(u) = weak.upgrade()
             {
+                u.editor.buttons.borrow_mut().clear();
                 while let Some(c) = row.first_child() {
                     row.remove(&c)
                 }
@@ -1003,6 +1077,7 @@ pub fn ribbon(u: &Rc<Ui>, root: &Row) {
                         row.append(&action(&u, key))
                     }
                 }
+                editor::sync(&u);
             }
         });
         if name == "Inicio" {
@@ -1049,4 +1124,50 @@ pub fn scheme(key: &str) {
         "Oscuro" => adw::ColorScheme::ForceDark,
         _ => adw::ColorScheme::Default,
     })
+}
+
+fn paste_objects(u: &Rc<Ui>, items: &[Obj]) {
+    u.change(|d, i| {
+        let objects = &mut d.slides[i].objects;
+        let start = objects.len();
+        append_copy(objects, items);
+        u.sel.replace((start..objects.len()).collect());
+    })
+}
+fn append_copy(objects: &mut Vec<Obj>, items: &[Obj]) {
+    let start = objects.len();
+    let mut groups = std::collections::HashMap::new();
+    let mut next = 1;
+    for mut o in items.iter().cloned() {
+        o.x += 20.;
+        o.y += 20.;
+        if o.group != 0 {
+            o.group = *groups.entry(o.group).or_insert_with(|| {
+                while objects.iter().any(|o| o.group == next) {
+                    next += 1
+                }
+                next
+            });
+        }
+        o.connector = o.connector.map(|(a, b)| (a + start, b + start));
+        objects.push(o)
+    }
+}
+#[test]
+fn copied_groups_are_independent() {
+    let mut objs: Vec<_> = [1, 1, 3, 3, 0]
+        .into_iter()
+        .map(|group| Obj {
+            group,
+            ..Obj::default()
+        })
+        .collect();
+    objs[4].connector = Some((0, 2));
+    let items = objs.clone();
+    append_copy(&mut objs, &items);
+    assert_eq!(objs[9].connector, Some((5, 7)));
+    assert_eq!(objs[5].group, objs[6].group);
+    assert_eq!(objs[7].group, objs[8].group);
+    assert_ne!(objs[5].group, objs[7].group);
+    assert!(![0, 1, 3].contains(&objs[5].group));
 }

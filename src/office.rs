@@ -1,4 +1,5 @@
 mod charts;
+mod text;
 use super::*;
 use files::msg;
 use roxmltree::{Document, Node};
@@ -42,32 +43,6 @@ fn fill(d: &Deck, s: &str) -> String {
         r#"<a:solidFill><a:srgbClr val="{}"/></a:solidFill>"#,
         hex(d, s)
     )
-}
-fn txt(d: &Deck, o: &Obj, t: &str) -> String {
-    let name = esc(if o.font.is_empty() { &d.font } else { &o.font });
-    let bullet = match o.list {
-        1 => r#"<a:buChar char="•"/>"#,
-        2 => r#"<a:buAutoNum type="arabicPeriod"/>"#,
-        _ => "<a:buNone/>",
-    };
-    let indent = if o.list > 0 {
-        r#"marL="342900" indent="-342900""#
-    } else {
-        ""
-    };
-    let align = ["l", "ctr", "r"][o.align.min(2)];
-    let line = (o.spacing * 100000.).round() as u32;
-    let gap = (o.gap * 75.).round() as u32;
-    let baseline = match o.script {
-        1 => 30000,
-        2 => -25000,
-        _ => 0,
-    };
-    let size = (o.size * 75.) as i32;
-    let underline = if o.underline { "sng" } else { "none" };
-    let strike = if o.strike { "sngStrike" } else { "noStrike" };
-    let ink = fill(d, &o.ink);
-    t.split('\n').map(|v|format!(r#"<a:p><a:pPr algn="{align}" {indent}><a:lnSpc><a:spcPct val="{line}"/></a:lnSpc><a:spcAft><a:spcPts val="{gap}"/></a:spcAft>{bullet}</a:pPr><a:r><a:rPr sz="{size}" b="{}" i="{}" u="{underline}" strike="{strike}" baseline="{baseline}">{ink}<a:latin typeface="{name}"/></a:rPr><a:t>{}</a:t></a:r></a:p>"#,o.bold as u8,o.italic as u8,esc(v))).collect()
 }
 fn geom(k: &str) -> &str {
     match k {
@@ -274,7 +249,12 @@ fn ppt(d: &Deck, z: &mut Archive) -> Res<()> {
                         }
                         body += &format!(
                             "<a:tc{merge}><a:txBody><a:bodyPr/><a:lstStyle/>{}</a:txBody><a:tcPr>{}</a:tcPr></a:tc>",
-                            txt(d, &t, &value),
+                            {
+                                t.text = value;
+                                t.runs.clear();
+                                t.paras.clear();
+                                text::write_text(d, &t, id, &mut rel)
+                            },
                             fill(d, bg)
                         );
                     }
@@ -297,7 +277,7 @@ fn ppt(d: &Deck, z: &mut Archive) -> Res<()> {
                     } else {
                         "<a:noAutofit/>"
                     },
-                    txt(d, o, &o.text)
+                    text::write_text(d, o, id, &mut rel)
                 )
             }
         }
@@ -400,6 +380,9 @@ fn links(z: &mut Z, path: &str) -> HashMap<String, String> {
     {
         for r in doc.root_element().children().filter(Node::is_element) {
             if attr(r, "TargetMode") == "External" {
+                if attr(r, "Type").ends_with("/hyperlink") && rich::url(attr(r, "Target")) {
+                    out.insert(format!("url/{}", attr(r, "Id")), attr(r, "Target").into());
+                }
                 continue;
             }
             let mut p = PathBuf::from(dir);
@@ -659,6 +642,14 @@ fn read_ppt(z: &mut Z) -> Res<Deck> {
                         _ => 0,
                     }
                 }
+            }
+            if find(n, "txBody").is_some()
+                && !matches!(
+                    o.kind.as_str(),
+                    "table" | "image" | "bar" | "pie" | "plot" | "column"
+                )
+            {
+                text::read_text(n, &mut o, &rel)
             }
             s.objects.push(o)
         }
@@ -995,5 +986,67 @@ fn pptx_editable_elements() {
             (a.list, a.spacing, a.gap, a.script, a.columns, a.fit),
             (2, 1.2, 4., 1, 2, false)
         );
+    }
+}
+
+#[test]
+fn rich_text_roundtrip() {
+    let dir = std::env::var_os("SLIDES_TEST")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| std::env::temp_dir().join(glib::uuid_string_random().as_str()));
+    fs::create_dir_all(&dir).unwrap();
+    let mut deck = Deck::default();
+    let mut o = Obj::text(
+        "Meridian Slides\nDiseña tu presentación\nConsulta la guía",
+        104.,
+        106.,
+        1040.,
+        510.,
+        58.,
+        false,
+    );
+    o.format_range(9, 15, |s| {
+        s.bold = Some(true);
+        s.italic = Some(true);
+        s.underline = Some(true);
+        s.ink = Some("#442276".into());
+        s.size = Some(68.);
+        s.highlight = "#ffd268".into()
+    });
+    let end = o.text.chars().count();
+    o.format_range(end - 4, end, |s| {
+        s.link = "https://example.org/?a=1&b=2".into()
+    });
+    o.paras = vec![
+        Para::default(),
+        Para { list: 2, level: 0 },
+        Para { list: 1, level: 1 },
+    ];
+    deck.slides[0].objects = vec![o.clone()];
+    let p = dir.join("Rich.mslide");
+    fs::write(&p, files::native(&deck).unwrap()).unwrap();
+    assert_eq!(read(&p).unwrap(), deck);
+    let p = dir.join("Rich.pptx");
+    write(&deck, &p, false).unwrap();
+    let imported = read(&p).unwrap();
+    let loaded = &imported.slides[0].objects[0];
+    assert_eq!(o.text, loaded.text);
+    assert_eq!(o.paras, loaded.paras);
+    assert_eq!(o.style_at(9), loaded.style_at(9));
+    assert_eq!(o.style_at(end - 1).link, loaded.style_at(end - 1).link);
+    let pdf = dir.join("Rich.pdf");
+    files::pdf(&deck, &pdf, 0).unwrap();
+    let bytes = fs::read(pdf).unwrap();
+    assert!(bytes.starts_with(b"%PDF"));
+    if let Ok(info) = std::process::Command::new("pdfinfo")
+        .arg("-url")
+        .arg(dir.join("Rich.pdf"))
+        .output()
+    {
+        assert!(info.status.success());
+        assert!(String::from_utf8_lossy(&info.stdout).contains("https://example.org/?a=1&b=2"));
+    }
+    if std::env::var_os("SLIDES_TEST").is_none() {
+        fs::remove_dir_all(dir).unwrap()
     }
 }

@@ -1,3 +1,6 @@
+mod editor;
+mod rich;
+use rich::{Para, Run, Style};
 mod canvas;
 mod files;
 mod i18n;
@@ -64,13 +67,16 @@ fn data() -> PathBuf {
 }
 type Snapshot = (Deck, usize, Vec<usize>);
 struct Ui {
+    editor: editor::Editor,
     win: ApplicationWindow,
     deck: RefCell<Deck>,
     index: Cell<usize>,
     sel: RefCell<Vec<usize>>,
     undo: RefCell<Vec<Snapshot>>,
     redo: RefCell<Vec<Snapshot>>,
-    clip: RefCell<Vec<Obj>>,
+    clip: RefCell<Option<(gdk::ContentProvider, Vec<Obj>)>>,
+    pending: RefCell<Option<PathBuf>>,
+    recovering: Cell<bool>,
     rail: Row,
     canvas: DrawingArea,
     view: TextView,
@@ -138,6 +144,7 @@ impl Ui {
             .set_title(Some(&format!("{name} — Meridian Slides")))
     }
     fn change(self: &Rc<Self>, f: impl FnOnce(&mut Deck, usize)) {
+        editor::finish(self, false);
         let old = self.snapshot();
         f(&mut self.deck.borrow_mut(), self.index.get());
         if self.deck.borrow().ne(&old.0) {
@@ -167,6 +174,11 @@ impl Ui {
         })
     }
     fn history(self: &Rc<Self>, redo: bool) {
+        if editor::active(self) {
+            editor::undo(self, redo);
+            self.editor.view.grab_focus();
+            return;
+        }
         let (a, b) = if redo {
             (&self.redo, &self.undo)
         } else {
@@ -184,6 +196,7 @@ impl Ui {
         self.refresh()
     }
     fn go(self: &Rc<Self>, i: usize) {
+        editor::finish(self, false);
         if i >= self.deck.borrow().slides.len() {
             return;
         }
@@ -289,13 +302,20 @@ impl Ui {
                 .content_width(152)
                 .content_height((152. * d.h / d.w).clamp(45., 210.) as i32)
                 .build();
+            if n == i {
+                self.editor.thumb.replace(Some(pic.downgrade()));
+            }
             let weak = Rc::downgrade(self);
             pic.set_draw_func(move |_, c, w, h| {
                 if let Some(u) = weak.upgrade() {
                     let d = u.deck.borrow();
                     if n < d.slides.len() {
                         canvas::fit(c, &d, w, h, 0.);
-                        render::scene(c, &d, n, None)
+                        if n == u.index.get() && editor::active(&u) {
+                            render::scene(c, &editor::autosave(&u), n, None)
+                        } else {
+                            render::scene(c, &d, n, None)
+                        }
                     }
                 }
             });
@@ -334,7 +354,8 @@ impl Ui {
             row.add_controller(dst);
             self.rail.append(&row)
         }
-        self.updating.set(false)
+        self.updating.set(false);
+        editor::sync(self)
     }
 }
 thread_local! {static ACTIVE:RefCell<std::rc::Weak<Ui>>=RefCell::new(std::rc::Weak::new());}
@@ -357,8 +378,10 @@ fn build(app: &adw::Application) {
         .vexpand(true)
         .focusable(true)
         .build();
+    let editor = editor::Editor::default();
+    editor.layer.set_child(Some(&canvas));
     let viewbox = gtk::ScrolledWindow::builder()
-        .child(&canvas)
+        .child(&editor.layer)
         .hexpand(true)
         .vexpand(true)
         .build();
@@ -370,8 +393,11 @@ fn build(app: &adw::Application) {
         undo: Default::default(),
         redo: Default::default(),
         clip: Default::default(),
+        pending: Default::default(),
+        recovering: Cell::new(false),
         rail: Row::new(Vertical, 6),
         canvas,
+        editor,
         view: TextView::builder()
             .wrap_mode(gtk::WrapMode::WordChar)
             .left_margin(16)
@@ -432,7 +458,7 @@ fn build(app: &adw::Application) {
         "Exportar",
         files::export,
     ));
-    spell::attach(&u.view, &bar, &u.status);
+    spell::attach(&u.view, &bar, &u.status, Some(&u.editor.view));
     tools::ribbon(&u, &root);
     let body = Row::new(Horizontal, 0);
     root.append(&body);
@@ -480,16 +506,22 @@ fn build(app: &adw::Application) {
     let z = gtk::Scale::with_range(Horizontal, 50., 300., 5.);
     z.set_value(100.);
     z.set_width_request(178);
+    let reset = btn(&u, "100 %", {
+        let z = z.clone();
+        move |_| z.set_value(100.)
+    });
+    reset.set_tooltip_text(Some("100 %"));
+    foot.append(&reset);
     let weak = Rc::downgrade(&u);
+    let reset = reset.downgrade();
     z.connect_value_changed(move |z| {
+        if let Some(btn) = reset.upgrade() {
+            btn.set_label(&format!("{:.0} %", z.value()))
+        }
         if let Some(u) = weak.upgrade() {
             canvas::zoom(&u, z.value() / 100.)
         }
     });
-    foot.append(&btn(&u, "100 %", {
-        let z = z.clone();
-        move |_| z.set_value(100.)
-    }));
     let wheel = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
     let scale = z.clone();
     wheel.connect_scroll(move |g, _, dy| {
@@ -521,6 +553,7 @@ fn build(app: &adw::Application) {
             u.changed()
         }
     });
+    editor::wire(&u);
     canvas::wire(&u);
     files::watch(&u);
     u.refresh();

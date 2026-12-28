@@ -1,5 +1,5 @@
 use super::*;
-fn transform(d: &Deck, w: i32, h: i32, m: f64) -> (f64, f64, f64) {
+pub fn transform(d: &Deck, w: i32, h: i32, m: f64) -> (f64, f64, f64) {
     let z = (((w as f64 - 2. * m) / d.w).min((h as f64 - 2. * m) / d.h)).max(0.01);
     ((w as f64 - z * d.w) / 2., (h as f64 - z * d.h) / 2., z)
 }
@@ -42,7 +42,15 @@ fn draw(u: &Ui, c: &cairo::Context, w: i32, h: i32) {
         c.set_source_rgba(0., 0., 0., 0.018);
         let _ = c.fill();
     }
-    render::scene(c, &d, i, None);
+    if let Some(s) = u.editor.session.borrow().as_ref()
+        && !s.new
+    {
+        let mut tmp = d.clone();
+        tmp.slides[i].objects[s.id].text.clear();
+        render::scene(c, &tmp, i, None)
+    } else {
+        render::scene(c, &d, i, None)
+    }
     c.set_line_width(1. / z);
     if u.grid.get() {
         c.set_source_rgba(0.43, 0.48, 0.55, 0.34);
@@ -82,6 +90,9 @@ fn draw(u: &Ui, c: &cairo::Context, w: i32, h: i32) {
     if let Some([x, y, a, b]) = u.lasso.get() {
         c.rectangle(x, y, a, b);
         let _ = c.stroke();
+    }
+    if editor::active(u) {
+        return;
     }
     for &j in u.sel.borrow().iter() {
         let Some(o) = s.objects.get(j) else { continue };
@@ -153,6 +164,7 @@ pub fn wire(u: &Rc<Ui>) {
     let st = state.clone();
     drag.connect_drag_begin(move |g, x, y| {
         let Some(u) = weak.upgrade() else { return };
+        editor::finish(&u, false);
         u.canvas.grab_focus();
         let (x, y, z) = coords(&u, x, y);
         let d = u.deck.borrow();
@@ -188,6 +200,7 @@ pub fn wire(u: &Rc<Ui>) {
         }
         drop(ids);
         drop(d);
+        editor::sync(&u);
         st.replace(Some((
             u.snapshot(),
             x,
@@ -286,6 +299,17 @@ pub fn wire(u: &Rc<Ui>) {
             }
             if g.current_button() == 3 {
                 tools::context(&u, x, y)
+            } else if let Some(j) = hit
+                && u.deck.borrow().slides[u.index.get()].objects[j].kind == "text"
+            {
+                glib::idle_add_local_once({
+                    let weak = Rc::downgrade(&u);
+                    move || {
+                        if let Some(u) = weak.upgrade() {
+                            editor::start(&u, Some(j), Some((a, b)), None)
+                        }
+                    }
+                });
             } else if hit.is_some() {
                 tools::edit(&u)
             }
@@ -304,7 +328,7 @@ pub fn wire(u: &Rc<Ui>) {
         let shift = mods.contains(gdk::ModifierType::SHIFT_MASK);
         if ctrl {
             match k {
-                K::s => files::save(&u, shift),
+                K::s | K::S => files::save(&u, shift),
                 K::o => files::open(&u),
                 K::n => files::new(&u),
                 K::m => u.add(Some(1)),
@@ -330,6 +354,10 @@ pub fn wire(u: &Rc<Ui>) {
         use gdk::Key as K;
         if mods.contains(gdk::ModifierType::CONTROL_MASK) {
             match k {
+                K::b => tools::command(&u, "Negrita"),
+                K::i => tools::command(&u, "Cursiva"),
+                K::u => tools::command(&u, "Subrayado"),
+                K::k => tools::command(&u, "Enlace"),
                 K::c => tools::command(&u, "Copiar"),
                 K::x => tools::command(&u, "Cortar"),
                 K::v => tools::command(&u, "Pegar"),
@@ -345,6 +373,17 @@ pub fn wire(u: &Rc<Ui>) {
             match k {
                 K::Delete | K::BackSpace => tools::command(&u, "Eliminar"),
                 K::Return => tools::edit(&u),
+                _ if !mods
+                    .intersects(gdk::ModifierType::ALT_MASK | gdk::ModifierType::SUPER_MASK)
+                    && k.to_unicode().is_some_and(|c| !c.is_control()) =>
+                {
+                    let id = u.sel.borrow().last().copied();
+                    if let Some(j) = id
+                        && u.deck.borrow().slides[u.index.get()].objects[j].kind == "text"
+                    {
+                        editor::start(&u, Some(j), None, k.to_unicode())
+                    }
+                }
                 K::Escape => {
                     u.sel.take();
                     u.canvas.queue_draw()
