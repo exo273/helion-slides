@@ -2,7 +2,7 @@
 
 [Plan de mejoras y pruebas por versión](ROADMAP.md)
 
-Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 1.0.0-rc.13 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
+Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 1.0.0-rc.14 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
 
 ## Menús contextuales
 

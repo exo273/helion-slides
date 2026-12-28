@@ -783,9 +783,28 @@ pub fn live_scene(
     stage: Option<&[animation::Pose]>,
     players: Option<&media::Players>,
 ) {
-    let s = &d.slides[i];
     let scoped = d.local_style(i);
-    let d = scoped.as_ref().unwrap_or(d);
+    paint_slide(
+        c,
+        scoped.as_ref().unwrap_or(d),
+        &d.slides[i],
+        number,
+        stage,
+        players,
+    )
+}
+pub fn thumbnail(c: &C, d: &Deck, i: usize, s: &Slide) {
+    let scoped = d.local_style(i);
+    paint_slide(c, scoped.as_ref().unwrap_or(d), s, i, None, None)
+}
+fn paint_slide(
+    c: &C,
+    d: &Deck,
+    s: &Slide,
+    number: usize,
+    stage: Option<&[animation::Pose]>,
+    players: Option<&media::Players>,
+) {
     c.save().unwrap();
     c.rectangle(0., 0., d.w, d.h);
     c.clip();

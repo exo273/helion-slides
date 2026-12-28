@@ -339,10 +339,9 @@ pub fn wire(u: &Rc<Ui>) {
             u.lasso.set(None);
             if let Some((revision, old, ..)) = state.take()
                 && revision == u.revision.get()
-                && u.deck.borrow().ne(&old.0)
             {
-                u.remember(old);
-                u.refresh()
+                u.commit_edit(old);
+                return;
             }
             layers::refresh(&u);
             editor::sync(&u);
