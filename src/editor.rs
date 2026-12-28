@@ -270,17 +270,16 @@ pub fn sync(u: &Ui) {
                     } else {
                         &o.font
                     });
-                    btn.set_tooltip_text(Some(name))
+                    btn.set_tooltip_text(Some(name));
+                    btn.set_label(&format!("{name}  ▾"));
                 }
-                "Tamaño" => btn.set_label(&format!("{:.0}", st.size.unwrap_or(o.size))),
-                "Color" => btn.set_tooltip_text(Some(d.color(st.ink.as_deref().unwrap_or(&o.ink)))),
+                "Tamaño" => btn.set_label(&format!("{}  ▾", st.size.unwrap_or(o.size))),
                 _ => {}
             }
             match *key {
                 "Negrita" => st.bold.unwrap_or(o.bold),
                 "Subrayado" => st.underline.unwrap_or(o.underline),
                 "Cursiva" => st.italic.unwrap_or(o.italic),
-                "Resaltado" => !st.highlight.is_empty(),
                 "Enlace" => !st.link.is_empty(),
                 "Viñetas" => p.list == 1,
                 "Lista numerada" => p.list == 2,
@@ -290,14 +289,20 @@ pub fn sync(u: &Ui) {
                 _ => false,
             }
         });
-        if current.is_none() && matches!(*key, "Tamaño" | "Fuente" | "Color") {
+        if current.is_none() && matches!(*key, "Tamaño" | "Fuente") {
             btn.set_tooltip_text(Some(tr(key)));
-            if *key == "Tamaño" {
-                btn.set_label(tr(key))
-            }
+            btn.set_label(tr(key));
         }
         let transition =
             ["Ninguna", "Desvanecer", "Deslizar", "Empujar"].get(slide_transition) == Some(key);
+        if matches!(*key, "Fuente" | "Tamaño")
+            && let Some(label) = btn.child().and_downcast::<Label>()
+        {
+            label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            let chars = if *key == "Fuente" { 10 } else { 8 };
+            label.set_width_chars(-1);
+            label.set_max_width_chars(chars);
+        }
         if transition || on || (*key == "Independiente" && scoped.is_some()) {
             btn.add_css_class("chosen")
         } else {

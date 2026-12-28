@@ -47,3 +47,9 @@ button.visual-card:hover { background: alpha(@accent_color,0.12); }
 button.visual-card.picked { border-color: @accent_color; background: alpha(@accent_color,0.16); }
 
 button.context-action { padding: 4px 9px; min-height: 24px; border-radius: 7px; }
+.ribbon button.compact-format { min-width:22px; padding:4px 5px; }
+.ribbon button.paint-apply { min-width:22px; padding:4px 4px; }
+.ribbon .paint-arrow button { min-width:14px; padding:4px 0; }
+.ribbon .paint-arrow image { -gtk-icon-size:12px; }
+.ribbon .paint-group:hover { background:alpha(currentColor,.05); border-radius:7px; }
+button.paint-chip { min-width:20px; min-height:20px; padding:2px; border-radius:6px; }

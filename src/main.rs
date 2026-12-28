@@ -1,5 +1,6 @@
 mod context;
 mod export;
+mod format_bar;
 mod library;
 mod picker;
 mod search;
@@ -108,6 +109,7 @@ fn describe(row: &Row, n: usize, slide: &Slide) {
     row.update_property(&[gtk::accessible::Property::Label(&desc)]);
 }
 struct Ui {
+    palette: format_bar::Palette,
     thumbnails: RefCell<Thumbnails>,
     players: media::Players,
     editor: editor::Editor,
@@ -546,6 +548,7 @@ fn build(app: &adw::Application) -> Rc<Ui> {
         .vexpand(true)
         .build();
     let u = Rc::new(Ui {
+        palette: Default::default(),
         players: Default::default(),
         win: win.clone(),
         deck: RefCell::new(Deck::default()),

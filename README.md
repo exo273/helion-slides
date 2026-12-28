@@ -2,7 +2,11 @@
 
 [Plan de mejoras y pruebas por versión](ROADMAP.md)
 
-Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 1.0.0-rc.14 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
+Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 1.0.0-rc.15 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
+
+## Formato rápido
+
+En **Inicio**, usa las dos letras A junto al tamaño para aumentar o reducir la fuente. El marcador aplica el resaltado y la A con una línea de color cambia el texto. Pulsa el icono para repetir el último color de esa ventana o abre la flecha para elegir uno de los 32 tonos o **Personalizar**. El menú del marcador también permite **Quitar resaltado**.
 
 ## Menús contextuales
 

@@ -384,25 +384,7 @@ pub fn wire(u: &Rc<Ui>, scale: &gtk::Scale) {
         if (inline || canvas || (!u.sel.borrow().is_empty() && !u.view.has_focus()))
             && let Some(cmd) = lookup(TEXT, m, k)
         {
-            if cmd == "Aumentar fuente" || cmd == "Reducir fuente" {
-                let delta = if cmd == "Aumentar fuente" { 2. } else { -2. };
-                if editor::active(&u) {
-                    editor::format(&u, cmd, "")
-                } else {
-                    u.objects(|o| {
-                        if !o.locked {
-                            o.size = (o.size + delta).clamp(6., 400.);
-                            for run in &mut o.runs {
-                                if let Some(v) = &mut run.style.size {
-                                    *v = (*v + delta).clamp(6., 400.)
-                                }
-                            }
-                        }
-                    })
-                }
-            } else {
-                tools::command(&u, cmd)
-            }
+            tools::command(&u, cmd);
             return Stop;
         }
         if canvas && u.sel.borrow().is_empty() && m == C {

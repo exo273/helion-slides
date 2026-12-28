@@ -249,6 +249,17 @@ fn context_smoke() {
     adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceDark);
     settle();
 
+    eprintln!("HEIGHT {}", u.ribbon.height());
+    assert!(u.ribbon.height() <= 44);
+    let shot = gtk::WidgetPaintable::new(Some(&u.win));
+    let snap = gtk::Snapshot::new();
+    shot.snapshot(&snap, u.win.width() as f64, u.win.height() as f64);
+    u.win
+        .renderer()
+        .unwrap()
+        .render_texture(snap.to_node().unwrap(), None)
+        .save_to_png(folder.join(format!("{}-bar.png", env!("CARGO_PKG_NAME"))))
+        .unwrap();
     fn find(w: &gtk::Widget, name: &str) -> Option<Button> {
         if w.widget_name() == name
             && let Some(b) = w.downcast_ref::<Button>()
@@ -284,6 +295,64 @@ fn context_smoke() {
         find(pop.upcast_ref(), key).unwrap().emit_clicked();
         settle();
     };
+
+    u.insert(Obj::text("Texto", 120., 120., 280., 100., 24., false));
+    let id = u.sel.borrow()[0];
+    editor::start(&u, Some(id), None, None);
+    let buffer = u.editor.view.buffer();
+    buffer.select_range(&buffer.start_iter(), &buffer.iter_at_offset(3));
+
+    let bar = u.ribbon.upcast_ref::<gtk::Widget>();
+    let ink = find(bar, "Color").unwrap();
+    let high = find(bar, "Resaltado").unwrap();
+    let menu = high
+        .next_sibling()
+        .unwrap()
+        .downcast::<gtk::MenuButton>()
+        .unwrap();
+    menu.popup();
+    settle();
+    let palette = menu.popover().unwrap();
+    assert!(palette.is_visible());
+    let shot = gtk::WidgetPaintable::new(Some(&palette));
+    let snap = gtk::Snapshot::new();
+    shot.snapshot(&snap, palette.width() as f64, palette.height() as f64);
+    palette
+        .renderer()
+        .unwrap()
+        .render_texture(snap.to_node().unwrap(), None)
+        .save_to_png(folder.join(format!("{}-palette.png", env!("CARGO_PKG_NAME"))))
+        .unwrap();
+    find(palette.upcast_ref(), "#AAECEB")
+        .unwrap()
+        .emit_clicked();
+    settle();
+    ink.emit_clicked();
+
+    let draft = editor::draft_slide(&u);
+    assert_eq!(
+        draft.objects[id].style_at(1).ink.as_deref(),
+        Some("#d92931")
+    );
+    assert_eq!(draft.objects[id].style_at(1).highlight, "#aaeceb");
+    assert!(draft.objects[id].style_at(4).highlight.is_empty());
+    find(palette.upcast_ref(), "Quitar resaltado")
+        .unwrap()
+        .emit_clicked();
+    assert!(
+        editor::draft_slide(&u).objects[id]
+            .style_at(1)
+            .highlight
+            .is_empty()
+    );
+    high.emit_clicked();
+    assert_eq!(
+        editor::draft_slide(&u).objects[id].style_at(1).highlight,
+        "#aaeceb"
+    );
+    editor::finish(&u, false);
+    find(bar, "Relleno").unwrap().emit_clicked();
+    assert_eq!(u.deck.borrow().slides[0].objects[id].fill, "#4472c4");
     u.insert(Obj::new("rect", 180., 180., 140., 90.));
     let n = u.deck.borrow().slides[0].objects.len();
     canvas(&u, None);
