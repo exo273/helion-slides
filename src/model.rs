@@ -23,6 +23,10 @@ pub const LAYOUTS: [&str; 7] = [
 #[serde(default)]
 pub struct Obj {
     pub kind: String,
+    pub name: String,
+    pub hidden: bool,
+    pub framed: bool,
+    pub crop_origin: [f64; 2],
     pub x: f64,
     pub y: f64,
     pub w: f64,
@@ -67,6 +71,10 @@ impl Default for Obj {
     fn default() -> Self {
         Self {
             kind: "text".into(),
+            name: String::new(),
+            hidden: false,
+            framed: false,
+            crop_origin: [0.5; 2],
             x: 100.,
             y: 100.,
             w: 380.,
@@ -132,6 +140,9 @@ impl Obj {
         (self.x + self.w / 2., self.y + self.h / 2.)
     }
     pub fn hit(&self, x: f64, y: f64) -> bool {
+        if self.hidden || self.connector.is_some() {
+            return false;
+        }
         let (cx, cy) = self.center();
         let (s, c) = self.angle.to_radians().sin_cos();
         ((x - cx) * c + (y - cy) * s).abs() <= self.w / 2.

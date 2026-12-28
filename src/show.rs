@@ -59,7 +59,7 @@ impl Run {
         self.deck.slides[self.index.get()]
             .objects
             .iter()
-            .filter(|o| o.effect > 0 && o.order > self.step.get())
+            .filter(|o| !o.hidden && o.effect > 0 && o.order > self.step.get())
             .min_by_key(|o| o.order)
     }
     fn go(&self, i: usize) {
@@ -282,8 +282,9 @@ pub fn start(u: &Rc<Ui>, index: usize, console: bool) {
                 .iter()
                 .rev()
                 .filter(|o| {
-                    !(o.order > r.step.get() && (1..=3).contains(&o.effect)
-                        || o.order <= r.step.get() && o.effect == 4)
+                    !o.hidden
+                        && !(o.order > r.step.get() && (1..=3).contains(&o.effect)
+                            || o.order <= r.step.get() && o.effect == 4)
                 })
                 .find_map(|o| render::link_at(&r.deck, o, x, y))
             {

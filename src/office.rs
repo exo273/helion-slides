@@ -71,7 +71,12 @@ fn raster(d: &Deck, o: &Obj, i: usize) -> Res<Vec<u8>> {
         .map_err(msg)
 }
 fn objects(d: &Deck, i: usize) -> Vec<Obj> {
-    let mut v = d.slides[i].objects.clone();
+    let mut v: Vec<_> = d.slides[i]
+        .objects
+        .iter()
+        .filter(|o| d.slides[i].visible(o))
+        .cloned()
+        .collect();
     if !d.footer.is_empty() {
         v.push(Obj::text(
             &d.footer,
@@ -1049,4 +1054,34 @@ fn rich_text_roundtrip() {
     if std::env::var_os("SLIDES_TEST").is_none() {
         fs::remove_dir_all(dir).unwrap()
     }
+}
+
+#[test]
+fn hidden_layers_and_connectors_are_native_only() {
+    let mut d = Deck::default();
+    d.slides[0].objects = vec![
+        Obj {
+            name: "Notas".into(),
+            hidden: true,
+            ..Obj::text("Reservado", 90., 100., 250., 100., 24., false)
+        },
+        Obj::text("Visible", 350., 120., 240., 100., 24., false),
+        Obj {
+            connector: Some((0, 1)),
+            ..Obj::new("line", 0., 0., 1., 1.)
+        },
+    ];
+    let dir = std::env::temp_dir().join(glib::uuid_string_random().as_str());
+    fs::create_dir_all(&dir).unwrap();
+    let p = dir.join("hidden.mslide");
+    fs::write(&p, files::native(&d).unwrap()).unwrap();
+    assert_eq!(read(&p).unwrap(), d);
+    for od in [true, false] {
+        let path = dir.join(if od { "hidden.odp" } else { "hidden.pptx" });
+        write(&d, &path, od).unwrap();
+        let check = read(&path).unwrap();
+        assert_eq!(check.slides[0].objects.len(), 1);
+        assert_eq!(check.slides[0].objects[0].text, "Visible");
+    }
+    fs::remove_dir_all(dir).unwrap();
 }

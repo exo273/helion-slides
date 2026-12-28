@@ -2,17 +2,28 @@
 
 [Plan de mejoras y pruebas por versión](ROADMAP.md)
 
-Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 0.3.0 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
+Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 0.4.0 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
 
 ![Editor con la presentación de bienvenida](assets/editor.png)
 
 ## Primeros pasos
 
 1. Abre **Archivo → Abrir plantilla → Bienvenida** para empezar con una copia de [cuatro diapositivas editables](assets/Bienvenida.mslide).
-2. Haz doble clic en un texto o gráfico para editar su contenido. Arrastra un objeto para moverlo y usa la esquina inferior derecha para cambiar su tamaño. Selecciona varios con Mayús y clic o dibuja un marco de selección.
+2. Haz doble clic en un texto o gráfico para editar su contenido. Arrastra un objeto para moverlo y usa los ocho tiradores para cambiar su tamaño. Selecciona varios con Mayús y clic o dibuja un marco de selección.
 3. Prueba los temas en **Diseño**. El tema claro u oscuro de la interfaz es independiente de los colores de la presentación.
 4. Añade notas bajo el lienzo y pulsa **F5** para presentar.
 5. Guarda el original en **.mslide**. Usa **Archivo → Exportar** para compartir copias.
+
+## Objetos y capas en 0.4.0
+
+![Objeto girado con los ocho tiradores y el panel de capas](assets/capas.png)
+
+- **Transformar.** Selecciona un objeto. Arrastra una esquina o un borde para redimensionarlo. Las imágenes mantienen la proporción por defecto. Mayús invierte este comportamiento. El punto superior permite girar y Mayús ajusta el ángulo en intervalos de 15°.
+- **Organizar → Capas.** El panel derecho muestra delante los elementos de arriba. Arrastra una fila para cambiar su orden o usa las flechas para mover la selección. El lápiz cambia el nombre. El candado bloquea la posición y el ojo alterna la visibilidad. Los grupos se mueven, bloquean y ocultan juntos.
+- **Organizar → Alinear.** Elige los bordes o centros y activa «Respecto a la diapositiva» para usar la página completa. Distribuir iguala el espacio entre bordes y muestra la separación en píxeles al pie. Usa tres objetos o más para repartir entre los extremos de la selección, o dos o más para repartir en toda la página.
+- **Imágenes.** Pega una captura con Ctrl+V sobre el lienzo o arrastra archivos desde el gestor de archivos. Al traer varias imágenes juntas se distribuyen en una cuadrícula. Haz doble clic en la imagen o utiliza **Formato → Recortar** para arrastrar el marco y ajustar sus bordes. Restablecer recupera la imagen completa. El original se conserva en el archivo nativo.
+
+Una capa oculta y sus conectores se conservan en .mslide. Se omiten en las miniaturas, la presentación y las exportaciones, incluso cuando eliges incluir las diapositivas ocultas. Guarda una copia nativa para volver a editar las capas.
 
 ## Edición directa en 0.3.0
 
@@ -58,7 +69,7 @@ Esta entrega incluye las correcciones previstas para 0.2.1. Al exportar PDF, fol
 
 El formato nativo es un ZIP con `presentation.json`. Guarda objetos, notas, imágenes y fuentes de bloques. Cada cinco segundos se comprueba si hay cambios para guardar una copia de recuperación en `~/.local/share/meridian-slides/recovery.mslide`. Tras un cierre inesperado, abre la aplicación y elige **Recuperar**. Guarda la copia con Ctrl+S. Las plantillas se almacenan en `templates` dentro del mismo directorio. Se respeta XDG_DATA_HOME.
 
-| Formato | Alcance en 0.3 |
+| Formato | Alcance en 0.4 |
 | --- | --- |
 | PPTX | Importación y exportación básica de texto, formas, imágenes, notas y tablas. Los gráficos de una serie con datos válidos se exportan como gráficos nativos con un libro XLSX incrustado. |
 | ODP | Intercambio básico con Impress. Tablas y gráficos se exportan como imágenes. |

@@ -218,5 +218,22 @@
   "Resaltado": "Markeren",
   "Quitar resaltado": "Markering verwijderen",
   "Enlace": "Koppeling",
-  "Selecciona texto": "Selecteer tekst"
+  "Selecciona texto": "Selecteer tekst",
+  "Capas": "Lagen",
+  "Subir": "Omhoog",
+  "Bajar": "Omlaag",
+  "Cerrar": "Sluiten",
+  "Renombrar": "Naam wijzigen",
+  "Desbloquear": "Ontgrendelen",
+  "Mostrar": "Tonen",
+  "Alinear": "Uitlijnen",
+  "Arriba": "Boven",
+  "Abajo": "Onder",
+  "Respecto a la diapositiva": "Uitlijnen op dia",
+  "Separación": "Tussenruimte",
+  "Selecciona más objetos": "Selecteer meer objecten",
+  "Recortar": "Bijsnijden",
+  "Selecciona una imagen desbloqueada": "Selecteer een ontgrendelde afbeelding",
+  "Arrastra el marco o sus bordes": "Versleep het kader of de randen",
+  "Restablecer": "Herstellen"
 }

@@ -218,5 +218,22 @@
   "Resaltado": "Markera",
   "Quitar resaltado": "Ta bort markering",
   "Enlace": "Länk",
-  "Selecciona texto": "Markera text"
+  "Selecciona texto": "Markera text",
+  "Capas": "Lager",
+  "Subir": "Flytta upp",
+  "Bajar": "Flytta ned",
+  "Cerrar": "Stäng",
+  "Renombrar": "Byt namn",
+  "Desbloquear": "Lås upp",
+  "Mostrar": "Visa",
+  "Alinear": "Justera",
+  "Arriba": "Överkant",
+  "Abajo": "Underkant",
+  "Respecto a la diapositiva": "Justera mot bilden",
+  "Separación": "Avstånd",
+  "Selecciona más objetos": "Markera fler objekt",
+  "Recortar": "Beskär",
+  "Selecciona una imagen desbloqueada": "Välj en olåst bild",
+  "Arrastra el marco o sus bordes": "Dra i ramen eller kanterna",
+  "Restablecer": "Återställ"
 }

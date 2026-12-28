@@ -218,5 +218,22 @@
   "Resaltado": "Highlight",
   "Quitar resaltado": "Clear highlight",
   "Enlace": "Link",
-  "Selecciona texto": "Select text"
+  "Selecciona texto": "Select text",
+  "Capas": "Layers",
+  "Subir": "Move up",
+  "Bajar": "Move down",
+  "Cerrar": "Close",
+  "Renombrar": "Rename",
+  "Desbloquear": "Unlock",
+  "Mostrar": "Show",
+  "Alinear": "Align",
+  "Arriba": "Top",
+  "Abajo": "Bottom",
+  "Respecto a la diapositiva": "Align to slide",
+  "Separación": "Gap",
+  "Selecciona más objetos": "Select more objects",
+  "Recortar": "Crop",
+  "Selecciona una imagen desbloqueada": "Select an unlocked image",
+  "Arrastra el marco o sus bordes": "Drag the frame or its edges",
+  "Restablecer": "Reset"
 }

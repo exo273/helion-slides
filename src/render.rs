@@ -439,14 +439,14 @@ pub fn draw(c: &C, d: &Deck, o: &Obj, index: usize) {
             if let Some(p) = pix(&o.data) {
                 let sw = w / p.width() as f64;
                 let sh = h / p.height() as f64;
-                let z = if o.crop > 1. || o.oval {
+                let z = if o.crop > 1. || o.framed || o.oval {
                     sw.max(sh)
                 } else {
                     sw.min(sh)
                 } * o.crop;
                 c.translate(
-                    (w - p.width() as f64 * z) / 2.,
-                    (h - p.height() as f64 * z) / 2.,
+                    (w - p.width() as f64 * z) * o.crop_origin[0].clamp(0., 1.),
+                    (h - p.height() as f64 * z) * o.crop_origin[1].clamp(0., 1.),
                 );
                 c.scale(z, z);
                 c.set_source_pixbuf(&p, 0., 0.);
@@ -489,6 +489,9 @@ pub fn scene(c: &C, d: &Deck, i: usize, stage: Option<(usize, f64)>) {
     color(c, d.color(if s.bg.is_empty() { "paper" } else { &s.bg }));
     c.paint().unwrap();
     for o in &s.objects {
+        if !s.visible(o) {
+            continue;
+        }
         if let Some((a, b)) = o.connector {
             if let (Some(p), Some(q)) = (s.objects.get(a), s.objects.get(b)) {
                 let (x, y) = p.center();

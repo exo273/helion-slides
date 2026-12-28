@@ -218,5 +218,22 @@
   "Resaltado": "Realçar",
   "Quitar resaltado": "Remover realce",
   "Enlace": "Ligação",
-  "Selecciona texto": "Selecione o texto"
+  "Selecciona texto": "Selecione o texto",
+  "Capas": "Camadas",
+  "Subir": "Subir",
+  "Bajar": "Descer",
+  "Cerrar": "Fechar",
+  "Renombrar": "Mudar nome",
+  "Desbloquear": "Desbloquear",
+  "Mostrar": "Mostrar",
+  "Alinear": "Alinhar",
+  "Arriba": "Topo",
+  "Abajo": "Fundo",
+  "Respecto a la diapositiva": "Alinhar ao diapositivo",
+  "Separación": "Espaçamento",
+  "Selecciona más objetos": "Selecione mais objetos",
+  "Recortar": "Recortar",
+  "Selecciona una imagen desbloqueada": "Selecione uma imagem desbloqueada",
+  "Arrastra el marco o sus bordes": "Arraste a moldura ou as margens",
+  "Restablecer": "Repor"
 }

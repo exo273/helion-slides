@@ -1,4 +1,7 @@
 mod editor;
+mod geometry;
+mod layers;
+mod pictures;
 mod rich;
 use rich::{Para, Run, Style};
 mod canvas;
@@ -77,6 +80,8 @@ struct Ui {
     clip: RefCell<Option<(gdk::ContentProvider, Vec<Obj>)>>,
     pending: RefCell<Option<PathBuf>>,
     recovering: Cell<bool>,
+    layers: Row,
+    layer_rows: Row,
     rail: Row,
     canvas: DrawingArea,
     view: TextView,
@@ -355,7 +360,8 @@ impl Ui {
             self.rail.append(&row)
         }
         self.updating.set(false);
-        editor::sync(self)
+        editor::sync(self);
+        layers::refresh(self)
     }
 }
 thread_local! {static ACTIVE:RefCell<std::rc::Weak<Ui>>=RefCell::new(std::rc::Weak::new());}
@@ -395,6 +401,8 @@ fn build(app: &adw::Application) {
         clip: Default::default(),
         pending: Default::default(),
         recovering: Cell::new(false),
+        layers: Row::new(Vertical, 8),
+        layer_rows: Row::new(Vertical, 3),
         rail: Row::new(Vertical, 6),
         canvas,
         editor,
@@ -484,6 +492,7 @@ fn build(app: &adw::Application) {
     body.append(&left);
     let center = Row::new(Vertical, 0);
     body.append(&center);
+    layers::wire(&u, &body, &bar);
     center.append(&u.viewbox);
     let note = Row::new(Horizontal, 4);
     note.append(&label(tr("Notas del orador"), "heading"));
@@ -555,6 +564,7 @@ fn build(app: &adw::Application) {
     });
     editor::wire(&u);
     canvas::wire(&u);
+    pictures::wire(&u);
     files::watch(&u);
     u.refresh();
     win.present();

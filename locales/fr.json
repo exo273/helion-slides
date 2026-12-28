@@ -218,5 +218,22 @@
   "Resaltado": "Surlignage",
   "Quitar resaltado": "Supprimer le surlignage",
   "Enlace": "Lien",
-  "Selecciona texto": "Sélectionnez du texte"
+  "Selecciona texto": "Sélectionnez du texte",
+  "Capas": "Calques",
+  "Subir": "Monter",
+  "Bajar": "Descendre",
+  "Cerrar": "Fermer",
+  "Renombrar": "Renommer",
+  "Desbloquear": "Déverrouiller",
+  "Mostrar": "Afficher",
+  "Alinear": "Aligner",
+  "Arriba": "Haut",
+  "Abajo": "Bas",
+  "Respecto a la diapositiva": "Aligner sur la diapositive",
+  "Separación": "Espacement",
+  "Selecciona más objetos": "Sélectionnez plus d’objets",
+  "Recortar": "Rogner",
+  "Selecciona una imagen desbloqueada": "Sélectionnez une image déverrouillée",
+  "Arrastra el marco o sus bordes": "Faites glisser le cadre ou ses bords",
+  "Restablecer": "Réinitialiser"
 }
