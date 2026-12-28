@@ -1,3 +1,4 @@
+mod charts;
 use super::*;
 use files::msg;
 use roxmltree::{Document, Node};
@@ -44,8 +45,29 @@ fn fill(d: &Deck, s: &str) -> String {
 }
 fn txt(d: &Deck, o: &Obj, t: &str) -> String {
     let name = esc(if o.font.is_empty() { &d.font } else { &o.font });
-    t.split('\n').enumerate().map(|(i,v)|{let prefix=match o.list{1=>"• ".into(),2=>format!("{}. ",i+1),_=>String::new()};
-format!(r#"<a:p><a:pPr algn="{}"/><a:r><a:rPr sz="{}" b="{}" i="{}" u="{}" strike="{}">{}<a:latin typeface="{name}"/></a:rPr><a:t>{prefix}{}</a:t></a:r></a:p>"#,["l","ctr","r"][o.align.min(2)],(o.size*75.) as i32,o.bold as u8,o.italic as u8,if o.underline{"sng"}else{"none"},if o.strike{"sngStrike"}else{"noStrike"},fill(d,&o.ink),esc(v))}).collect()
+    let bullet = match o.list {
+        1 => r#"<a:buChar char="•"/>"#,
+        2 => r#"<a:buAutoNum type="arabicPeriod"/>"#,
+        _ => "<a:buNone/>",
+    };
+    let indent = if o.list > 0 {
+        r#"marL="342900" indent="-342900""#
+    } else {
+        ""
+    };
+    let align = ["l", "ctr", "r"][o.align.min(2)];
+    let line = (o.spacing * 100000.).round() as u32;
+    let gap = (o.gap * 75.).round() as u32;
+    let baseline = match o.script {
+        1 => 30000,
+        2 => -25000,
+        _ => 0,
+    };
+    let size = (o.size * 75.) as i32;
+    let underline = if o.underline { "sng" } else { "none" };
+    let strike = if o.strike { "sngStrike" } else { "noStrike" };
+    let ink = fill(d, &o.ink);
+    t.split('\n').map(|v|format!(r#"<a:p><a:pPr algn="{align}" {indent}><a:lnSpc><a:spcPct val="{line}"/></a:lnSpc><a:spcAft><a:spcPts val="{gap}"/></a:spcAft>{bullet}</a:pPr><a:r><a:rPr sz="{size}" b="{}" i="{}" u="{underline}" strike="{strike}" baseline="{baseline}">{ink}<a:latin typeface="{name}"/></a:rPr><a:t>{}</a:t></a:r></a:p>"#,o.bold as u8,o.italic as u8,esc(v))).collect()
 }
 fn geom(k: &str) -> &str {
     match k {
@@ -194,7 +216,18 @@ fn ppt(d: &Deck, z: &mut Archive) -> Res<()> {
                 (o.angle * 60000.) as i32
             );
             let nv = format!(r#"<p:cNvPr id="{id}" name="Object {id}"/>"#);
-            if is_image(o) {
+            if let Some(series) = charts::series(o) {
+                let key = format!("chart{n}_{id}");
+                charts::write_chart(z, d, &o.kind, &key, &series)?;
+                types += &format!(
+                    r#"<Override PartName="/ppt/charts/{key}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/><Override PartName="/ppt/embeddings/{key}.xlsx" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"/>"#
+                );
+                rel += &relation(id, "chart", &format!("../charts/{key}.xml"));
+                items += &format!(
+                    r#"<p:graphicFrame><p:nvGraphicFramePr>{nv}<p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm>{pos}</p:xfrm><a:graphic><a:graphicData uri="{0}"><c:chart xmlns:c="{0}" r:id="rId{id}"/></a:graphicData></a:graphic></p:graphicFrame>"#,
+                    charts::NS
+                );
+            } else if is_image(o) {
                 let path = format!("media/s{n}-{id}.png");
                 put(z, &format!("ppt/{path}"), raster(d, o, i)?)?;
                 rel += &relation(id, "image", &format!("../{path}"));
@@ -208,16 +241,42 @@ fn ppt(d: &Deck, z: &mut Archive) -> Res<()> {
                 let mut body = String::new();
                 for (r, row) in rows.iter().enumerate() {
                     body += &format!(r#"<a:tr h="{}">"#, em(o.h / rows.len() as f64));
+                    let mut end = 0;
                     for k in 0..cols {
+                        let info = o.cells.iter().find(|cell| cell.0 == r && cell.1 == k);
+                        let span = info.map_or(1, |cell| cell.2).clamp(1, cols - k);
+                        let bg = info
+                            .map(|cell| cell.3.as_str())
+                            .filter(|v| !v.is_empty())
+                            .unwrap_or(if r == 0 { "accent" } else { "paper" });
+                        let (merge, value) = if k < end {
+                            (r#" hMerge="1""#.to_string(), String::new())
+                        } else {
+                            end = k + span;
+                            (
+                                if span > 1 {
+                                    format!(r#" gridSpan="{span}""#)
+                                } else {
+                                    String::new()
+                                },
+                                row.iter()
+                                    .skip(k)
+                                    .take(span)
+                                    .cloned()
+                                    .collect::<Vec<_>>()
+                                    .join(" "),
+                            )
+                        };
                         let mut t = o.clone();
+                        t.bold = r == 0;
                         if r == 0 {
                             t.ink = "paper".into()
                         }
                         body += &format!(
-                            "<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>{}</a:txBody><a:tcPr>{}</a:tcPr></a:tc>",
-                            txt(d, &t, row.get(k).map_or("", String::as_str)),
-                            fill(d, if r == 0 { "accent" } else { "paper" })
-                        )
+                            "<a:tc{merge}><a:txBody><a:bodyPr/><a:lstStyle/>{}</a:txBody><a:tcPr>{}</a:tcPr></a:tc>",
+                            txt(d, &t, &value),
+                            fill(d, bg)
+                        );
                     }
                     body += "</a:tr>"
                 }
@@ -226,22 +285,50 @@ fn ppt(d: &Deck, z: &mut Archive) -> Res<()> {
                 )
             } else {
                 items += &format!(
-                    r#"<p:sp><p:nvSpPr>{nv}<p:cNvSpPr txBox="{}"/><p:nvPr/></p:nvSpPr><p:spPr>{xfrm}<a:prstGeom prst="{}"><a:avLst/></a:prstGeom>{}<a:ln w="{}">{}</a:ln></p:spPr><p:txBody><a:bodyPr lIns="38100" tIns="0" rIns="38100" bIns="0" anchor="t"><a:normAutofit/></a:bodyPr><a:lstStyle/>{}</p:txBody></p:sp>"#,
+                    r#"<p:sp><p:nvSpPr>{nv}<p:cNvSpPr txBox="{}"/><p:nvPr/></p:nvSpPr><p:spPr>{xfrm}<a:prstGeom prst="{}"><a:avLst/></a:prstGeom>{}<a:ln w="{}">{}</a:ln></p:spPr><p:txBody><a:bodyPr lIns="38100" tIns="0" rIns="38100" bIns="0" anchor="t" numCol="{}">{}</a:bodyPr><a:lstStyle/>{}</p:txBody></p:sp>"#,
                     (o.kind == "text") as u8,
                     geom(&o.kind),
                     fill(d, &o.fill),
                     em(o.stroke),
                     fill(d, &o.border),
+                    o.columns,
+                    if o.fit {
+                        "<a:normAutofit/>"
+                    } else {
+                        "<a:noAutofit/>"
+                    },
                     txt(d, o, &o.text)
                 )
             }
         }
         let bg = fill(d, if s.bg.is_empty() { "paper" } else { &s.bg });
+        let effect = match s.transition {
+            1 => "<p:fade/>",
+            2 => r#"<p:cover dir="l"/>"#,
+            3 => r#"<p:push dir="l"/>"#,
+            _ => "",
+        };
+        let speed = if s.duration < 0.75 {
+            "fast"
+        } else if s.duration < 1.5 {
+            "med"
+        } else {
+            "slow"
+        };
+        let transition = if effect.is_empty() {
+            String::new()
+        } else {
+            format!(
+                r#"<p:transition xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="p14" spd="{speed}" p14:dur="{}">{effect}</p:transition>"#,
+                (s.duration * 1000.).round() as u32
+            )
+        };
         let page = xml(&mut base, "ppt/slides/slide1.xml")?
             .replace(
                 "<p:cSld>",
                 &format!("<p:cSld><p:bg><p:bgPr>{bg}<a:effectLst/></p:bgPr></p:bg>"),
             )
+            .replace("</p:sld>", &format!("{transition}</p:sld>"))
             .replace("</p:spTree>", &(items + "</p:spTree>"))
             .replace(
                 "<p:sld ",
@@ -377,6 +464,25 @@ fn read_ppt(z: &mut Z) -> Res<Deck> {
             bg: pptcolor(page.root(), "bg"),
             ..Default::default()
         };
+        if let Some(t) = find(page.root(), "transition") {
+            s.transition = if find(t, "fade").is_some() {
+                1
+            } else if find(t, "cover").is_some() {
+                2
+            } else if find(t, "push").is_some() {
+                3
+            } else {
+                0
+            };
+            s.duration = attr(t, "dur")
+                .parse::<u32>()
+                .map(|ms| (ms as f64 / 1000.).min(60.))
+                .unwrap_or(match attr(t, "spd") {
+                    "slow" => 2.,
+                    "med" => 1.,
+                    _ => 0.5,
+                });
+        }
         if let Some(notes) = rel.get("notesSlide")
             && let Ok(b) = xml(z, notes)
             && let Ok(nd) = parse(&b)
@@ -426,7 +532,17 @@ fn read_ppt(z: &mut Z) -> Res<Deck> {
                 }
                 o.angle = num(x, "rot") / 60000.
             }
-            if let Some(img) = find(n, "blip") {
+            if let Some(chart) = find(n, "chart") {
+                let result = rel
+                    .get(attr(chart, "id"))
+                    .ok_or_else(|| tr("Datos no válidos").to_string())
+                    .and_then(|k| xml(z, k))
+                    .and_then(|src| charts::read_chart(&src, &mut o));
+                if let Err(reason) = result {
+                    o.kind = "text".into();
+                    o.text = format!("{} · {reason}", tr("Gráfico"));
+                }
+            } else if let Some(img) = find(n, "blip") {
                 let Some(k) = rel.get(attr(img, "embed")) else {
                     continue;
                 };
@@ -434,6 +550,31 @@ fn read_ppt(z: &mut Z) -> Res<Deck> {
                 o.data = Rc::new(glib::base64_encode(&bytes(z, k)?).to_string());
             } else if let Some(tbl) = find(n, "tbl") {
                 o.kind = "table".into();
+                for (r, row) in tbl
+                    .children()
+                    .filter(|v| v.has_tag_name("tr"))
+                    .take(80)
+                    .enumerate()
+                {
+                    for (k, cell) in row
+                        .children()
+                        .filter(|v| v.has_tag_name("tc"))
+                        .take(32)
+                        .enumerate()
+                    {
+                        if matches!(attr(cell, "hMerge"), "1" | "true") {
+                            continue;
+                        }
+                        let span = (num(cell, "gridSpan") as usize).clamp(1, 32);
+                        let bg = find(cell, "tcPr")
+                            .and_then(|p| p.children().find(|v| v.has_tag_name("solidFill")))
+                            .map(|v| pptcolor(v, "solidFill"))
+                            .unwrap_or_default();
+                        if span > 1 || !bg.is_empty() {
+                            o.cells.push((r, k, span, bg))
+                        }
+                    }
+                }
                 o.text = tbl
                     .children()
                     .filter(|v| v.has_tag_name("tr"))
@@ -446,7 +587,10 @@ fn read_ppt(z: &mut Z) -> Res<Deck> {
                     })
                     .collect::<Vec<_>>()
                     .join("\n");
-                o.size = 21.;
+                o.size = find(tbl, "rPr")
+                    .map(|p| num(p, "sz") / 75.)
+                    .filter(|x| *x > 0.)
+                    .unwrap_or(21.);
             } else {
                 if let Some(props) = find(n, "spPr") {
                     if props.children().any(|v| v.has_tag_name("solidFill")) {
@@ -477,6 +621,11 @@ fn read_ppt(z: &mut Z) -> Res<Deck> {
                     o.bold = matches!(attr(r, "b"), "1" | "true");
                     o.italic = matches!(attr(r, "i"), "1" | "true");
                     o.underline = attr(r, "u") == "sng";
+                    o.script = match num(r, "baseline") {
+                        x if x > 0. => 1,
+                        x if x < 0. => 2,
+                        _ => 0,
+                    };
                     o.strike = attr(r, "strike") == "sngStrike";
                     if let Some(f) = find(r, "latin") {
                         o.font = attr(f, "typeface").into()
@@ -486,7 +635,24 @@ fn read_ppt(z: &mut Z) -> Res<Deck> {
                         o.ink = ink
                     }
                 }
+                if let Some(body) = find(n, "bodyPr") {
+                    o.columns = (num(body, "numCol") as usize).clamp(1, 10);
+                    o.fit = find(body, "noAutofit").is_none();
+                }
                 if let Some(a) = find(n, "pPr") {
+                    if let Some(v) = find(a, "lnSpc").and_then(|l| find(l, "spcPct")) {
+                        o.spacing = (num(v, "val") / 100000.).clamp(0.1, 10.);
+                    }
+                    if let Some(v) = find(a, "spcAft").and_then(|l| find(l, "spcPts")) {
+                        o.gap = (num(v, "val") / 75.).clamp(0., 1000.);
+                    }
+                    o.list = if find(a, "buAutoNum").is_some() {
+                        2
+                    } else if find(a, "buChar").is_some() {
+                        1
+                    } else {
+                        0
+                    };
                     o.align = match attr(a, "algn") {
                         "ctr" => 1,
                         "r" => 2,
@@ -747,6 +913,8 @@ mod tests {
             size: 22.,
             ..Obj::new("column", 630., 200., 420., 300.)
         });
+        s.transition = 3;
+        s.duration = 0.85;
         d.slides.push(s);
         d.numbers = true;
         let p = dir.join("Meridian.mslide");
@@ -760,10 +928,72 @@ mod tests {
             assert_eq!(a.slides.len(), 2);
             assert_eq!(a.slides[0].notes, d.slides[0].notes);
             assert_eq!(a.slides[0].objects[0].text, d.slides[0].objects[0].text);
-            assert_eq!(a.slides[1].objects[2].kind, "image");
+            assert_eq!(
+                a.slides[1].objects[2].kind,
+                if od { "image" } else { "column" }
+            );
+            if !od {
+                assert_eq!(a.slides[1].objects[2].text, "A\t2\nB\t5");
+                assert_eq!(a.slides[1].transition, 3);
+                assert_eq!(a.slides[1].duration, 0.85);
+            }
             if !od {
                 assert_eq!(a.slides[1].objects[1].text, d.slides[1].objects[1].text)
             }
         }
+    }
+}
+
+#[test]
+fn pptx_editable_elements() {
+    let mut d = Deck::default();
+    d.slides.clear();
+    for (n, kind) in ["column", "bar", "plot", "pie"].iter().enumerate() {
+        let mut s = d.layout(5);
+        s.duration = 1.23;
+        s.transition = n;
+        s.objects.push(Obj {
+            text: "R&D\t2.5\nPlan <B>\t7".into(),
+            size: 20.,
+            ..Obj::new(kind, 50., 80., 560., 440.)
+        });
+        s.objects.push(Obj {
+            text: "A\tB\n1\t2".into(),
+            cells: vec![(0, 0, 2, "#403566".into())],
+            ..Obj::new("table", 658., 80., 550., 200.)
+        });
+        s.objects.push(Obj {
+            text: "Uno\nDos".into(),
+            list: 2,
+            spacing: 1.2,
+            gap: 4.,
+            script: 1,
+            columns: 2,
+            fit: false,
+            ..Obj::new("text", 658., 320., 550., 220.)
+        });
+        d.slides.push(s);
+    }
+    let dir = std::env::var_os("SLIDES_TEST")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    fs::create_dir_all(&dir).unwrap();
+    let p = dir.join(format!("charts-{}.pptx", glib::uuid_string_random()));
+    write(&d, &p, false).unwrap();
+    let loaded = read(&p).unwrap();
+    if std::env::var_os("SLIDES_TEST").is_none() {
+        fs::remove_file(&p).unwrap()
+    }
+    assert_eq!(loaded.slides.len(), 4);
+    for (s, t) in d.slides.iter().zip(loaded.slides) {
+        assert_eq!(s.transition, t.transition);
+        assert_eq!(s.objects[0].kind, t.objects[0].kind);
+        assert_eq!(s.objects[0].text, t.objects[0].text);
+        assert_eq!(s.objects[1].cells[0], t.objects[1].cells[0]);
+        let a = &t.objects[2];
+        assert_eq!(
+            (a.list, a.spacing, a.gap, a.script, a.columns, a.fit),
+            (2, 1.2, 4., 1, 2, false)
+        );
     }
 }
