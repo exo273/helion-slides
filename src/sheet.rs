@@ -928,6 +928,7 @@ fn edit_at(u: &Rc<Ui>, j: usize, o: Obj, initial: (usize, usize)) {
         error: label("", "error"),
     });
     let root = col;
+    let saved = Rc::new(RefCell::new(p.style.table_styles.clone()));
     let aside = Row::new(Vertical, 10);
     let (col, finish) = if table {
         let split = Row::new(Horizontal, 20);
@@ -991,7 +992,13 @@ fn edit_at(u: &Rc<Ui>, j: usize, o: Obj, initial: (usize, usize)) {
             .stack(&pages)
             .halign(gtk::Align::Center)
             .build();
-        let styles = table_style::gallery(p.style.clone(), p.draft.clone(), &p.view, &p.keep);
+        let styles = table_style::gallery(
+            p.style.clone(),
+            p.draft.clone(),
+            &p.view,
+            &p.keep,
+            saved.clone(),
+        );
         pages.add_titled(&data, Some("data"), tr("Datos"));
         pages.add_titled(&styles, Some("styles"), tr("Estilos"));
         pages.set_visible_child_name("data");
@@ -1185,7 +1192,12 @@ fn edit_at(u: &Rc<Ui>, j: usize, o: Obj, initial: (usize, usize)) {
             p.error.set_text(tr("Datos no válidos"));
             return;
         }
-        u.change(|d, i| d.slides[i].objects[j] = o.clone());
+        u.change(|d, i| {
+            d.slides[i].objects[j] = o.clone();
+            if table {
+                d.table_styles = saved.borrow().clone();
+            }
+        });
         if let Some(w) = weak.upgrade() {
             w.close()
         }

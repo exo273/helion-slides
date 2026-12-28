@@ -362,5 +362,14 @@
   "Filas alternas": "Lignes alternées",
   "Primera columna": "Première colonne",
   "Fila de totales": "Ligne des totaux",
-  "Fondos de celda": "Fonds des cellules"
+  "Fondos de celda": "Fonds des cellules",
+  "Personalizar": "Personnaliser",
+  "Filas pares": "Lignes paires",
+  "Filas impares": "Lignes impaires",
+  "Usar color del tema": "Utiliser la couleur du thème",
+  "Tema": "Thème",
+  "Nombre del estilo": "Nom du style",
+  "Guardar estilo": "Enregistrer le style",
+  "Mis estilos": "Mes styles",
+  "Sin estilos guardados": "Aucun style enregistré"
 }

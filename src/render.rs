@@ -217,7 +217,7 @@ fn table(c: &C, d: &Deck, o: &Obj) {
     for cell in &cells {
         let [x, y, w, h] = cell.xywh;
         let paint = o.sheet.look.paint(d, cell.r, cell.k, rows.len(), &cell.bg);
-        let bg = paint.bg;
+        let bg = &paint.bg;
         c.save().unwrap();
         c.rectangle(x, y, w, h);
         c.clip();

@@ -301,7 +301,7 @@ fn ppt(d: &Deck, z: &mut Archive) -> Res<()> {
                                 )
                             }
                         }
-                        props += &fill(d, paint.bg);
+                        props += &fill(d, &paint.bg);
                         let mut t = o.clone();
                         t.bold = paint.bold;
                         t.ink = paint.ink.into();

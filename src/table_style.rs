@@ -1,9 +1,14 @@
 use super::*;
 use serde::{Deserialize, Serialize};
 
+pub type Library = std::collections::BTreeMap<String, Look>;
+type Colors = [Option<[u8; 3]>; 5];
+
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Look {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub colors: Option<Colors>,
     pub preset: u8,
     pub header: bool,
     pub stripes: bool,
@@ -92,7 +97,7 @@ impl Default for Look {
     }
 }
 pub struct Paint<'a> {
-    pub bg: &'a str,
+    pub bg: String,
     pub ink: &'a str,
     pub bold: bool,
 }
@@ -100,6 +105,7 @@ impl Look {
     fn new(preset: u8) -> Self {
         let [stripes, first, total] = THEMES[preset as usize].flags;
         Self {
+            colors: None,
             preset,
             header: true,
             stripes,
@@ -123,20 +129,54 @@ impl Look {
         }
         self.theme().colors[5]
     }
+    // A missing override stays linked to the local slide palette, even after saving.
+    fn swatch(self, d: &Deck, i: usize) -> String {
+        let [r, g, b] = self.colors.unwrap_or_default()[i].unwrap_or_else(|| {
+            let (key, mix) = [
+                ("accent", 1.),
+                ("accent", 0.10),
+                ("paper", 1.),
+                ("accent", 0.2),
+                ("gold", 0.4),
+            ][i];
+            let (r, g, b) = render::rgb(d.color(key));
+            let (x, y, z) = render::rgb(d.color("paper"));
+            std::array::from_fn(|j| {
+                (([r, g, b][j] * mix + [x, y, z][j] * (1. - mix)) * 255.).round() as u8
+            })
+        });
+        format!("#{r:02x}{g:02x}{b:02x}")
+    }
     pub fn paint<'a>(self, d: &Deck, r: usize, k: usize, n: usize, custom: &'a str) -> Paint<'a> {
         let [head, base, band, highlight, text, _] = self.theme().colors;
         let header = self.header && r == 0;
         let emphasis = (self.first && k == 0) || (self.total && r + 1 == n);
         let bg = if self.keep_colors && !custom.is_empty() {
-            custom
-        } else if header {
-            head
-        } else if emphasis {
-            highlight
-        } else if self.stripes && r % 2 == usize::from(self.header) {
-            if self.preset == 0 { "#E4EBF3" } else { band }
+            custom.to_owned()
+        } else if self.colors.is_some() {
+            let role = if header {
+                0
+            } else if self.total && r + 1 == n {
+                4
+            } else if self.first && k == 0 {
+                3
+            } else if self.stripes && r % 2 == 1 {
+                1
+            } else {
+                2
+            };
+            self.swatch(d, role)
         } else {
-            base
+            (if header {
+                head
+            } else if emphasis {
+                highlight
+            } else if self.stripes && r % 2 == usize::from(self.header) {
+                if self.preset == 0 { "#E4EBF3" } else { band }
+            } else {
+                base
+            })
+            .to_owned()
         };
         let ink = if self.original() {
             if header { "paper" } else { "ink" }
@@ -152,7 +192,7 @@ impl Look {
                 };
                 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
             };
-            let a = luma(bg) + 0.05;
+            let a = luma(&bg) + 0.05;
             let b = luma(text) + 0.05;
             if a.max(b) / a.min(b) >= 4.5 {
                 text
@@ -185,7 +225,7 @@ fn miniature(style: Rc<Deck>, look: Look) -> DrawingArea {
             for k in 0..4 {
                 let cell = look.paint(&style, r, k, 5, "");
                 let (x, y) = (cw * k as f64, rh * r as f64);
-                render::color(c, style.color(cell.bg));
+                render::color(c, style.color(&cell.bg));
                 c.rectangle(x, y, cw + 0.5, rh);
                 c.fill().unwrap();
                 for side in [0, 3] {
@@ -225,11 +265,295 @@ fn miniature(style: Rc<Deck>, look: Look) -> DrawingArea {
     area
 }
 
+struct Customizer {
+    style: Rc<Deck>,
+    draft: Rc<RefCell<Obj>>,
+    saved: Rc<RefCell<Library>>,
+    view: glib::WeakRef<DrawingArea>,
+    stack: glib::WeakRef<gtk::Stack>,
+    checks: Vec<glib::WeakRef<gtk::CheckButton>>,
+    buttons: Vec<glib::WeakRef<gtk::ToggleButton>>,
+}
+const ROLES: [&str; 5] = [
+    "Encabezado",
+    "Filas pares",
+    "Filas impares",
+    "Primera columna",
+    "Fila de totales",
+];
+impl Customizer {
+    fn look(&self) -> Look {
+        self.draft.borrow().sheet.look
+    }
+    fn apply(&self, look: Look) {
+        self.draft.borrow_mut().sheet.look = look;
+        for b in &self.buttons {
+            if let Some(b) = b.upgrade() {
+                b.set_active(false);
+            }
+        }
+        for (b, value) in self.checks.iter().zip([
+            look.header,
+            look.stripes,
+            look.first,
+            look.total,
+            look.keep_colors,
+        ]) {
+            if let Some(b) = b.upgrade() {
+                b.set_active(value)
+            }
+        }
+        if let Some(a) = self.view.upgrade() {
+            a.queue_draw();
+        }
+    }
+    fn change_color(&self, i: usize, color: Option<[u8; 3]>) {
+        let mut look = self.look();
+        look.colors.get_or_insert_default()[i] = color;
+        if color.is_some() {
+            match i {
+                0 => look.header = true,
+                1 | 2 => look.stripes = true,
+                3 => look.first = true,
+                _ => look.total = true,
+            }
+        }
+        self.apply(look);
+    }
+    fn open(self: &Rc<Self>, look: Look, name: &str) {
+        let Some(stack) = self.stack.upgrade() else {
+            return;
+        };
+        if let Some(old) = stack.child_by_name("custom") {
+            stack.remove(&old);
+        }
+        self.apply(look);
+        let body = Row::new(Vertical, 6);
+        let head = Row::new(Horizontal, 8);
+        let back = Button::builder()
+            .icon_name("go-previous-symbolic")
+            .tooltip_text(tr("Estilos"))
+            .css_classes(["flat"])
+            .build();
+        let weak = stack.downgrade();
+        back.connect_clicked(move |_| {
+            if let Some(stack) = weak.upgrade() {
+                stack.set_visible_child_name("tiles");
+            }
+        });
+        head.append(&back);
+        head.append(&label(tr("Personalizar"), "heading"));
+        body.append(&head);
+        let status = label("", "dim-label");
+        let status_ref = status.downgrade();
+        for (i, role) in ROLES.iter().enumerate() {
+            let line = Row::new(Horizontal, 8);
+            let l = label(tr(role), "");
+            l.set_hexpand(true);
+            line.append(&l);
+            let reset = Button::builder()
+                .icon_name("edit-undo-symbolic")
+                .tooltip_text(tr("Usar color del tema"))
+                .css_classes(["flat"])
+                .build();
+            let inherited = label(tr("Tema"), "dim-label");
+            let dialog = gtk::ColorDialog::builder()
+                .with_alpha(false)
+                .title(tr(role))
+                .build();
+            let picker = gtk::ColorDialogButton::new(Some(dialog));
+            picker.set_size_request(88, 32);
+            picker.update_property(&[gtk::accessible::Property::Label(tr(role))]);
+            let refresh = {
+                let picker = picker.downgrade();
+                let inherited = inherited.downgrade();
+                let reset = reset.downgrade();
+                let this = self.clone();
+                move || {
+                    let (Some(picker), Some(inherited), Some(reset)) =
+                        (picker.upgrade(), inherited.upgrade(), reset.upgrade())
+                    else {
+                        return;
+                    };
+                    let look = this.look();
+                    let hex = look.swatch(&this.style, i);
+                    let manual = look.colors.unwrap_or_default()[i].is_some();
+                    reset.set_sensitive(manual);
+                    inherited.set_text(if manual { &hex } else { tr("Tema") });
+                    if let Ok(rgb) = gdk::RGBA::parse(&hex) {
+                        picker.set_rgba(&rgb);
+                    }
+                }
+            };
+            refresh();
+            let this = self.clone();
+            let update = refresh.clone();
+            let msg = status_ref.clone();
+            picker.connect_rgba_notify(move |b| {
+                let rgba = b.rgba();
+                if tools::hex(rgba) == this.look().swatch(&this.style, i) {
+                    return;
+                }
+                this.change_color(
+                    i,
+                    Some([rgba.red(), rgba.green(), rgba.blue()].map(|v| (v * 255.).round() as u8)),
+                );
+                if let Some(l) = msg.upgrade() {
+                    l.set_text("")
+                }
+                update();
+            });
+            let this = self.clone();
+            let msg = status_ref.clone();
+            reset.connect_clicked(move |_| {
+                this.change_color(i, None);
+                refresh();
+                if let Some(l) = msg.upgrade() {
+                    l.set_text("")
+                }
+            });
+            line.append(&inherited);
+            line.append(&picker);
+            line.append(&reset);
+            body.append(&line);
+        }
+        let save_line = Row::new(Horizontal, 6);
+        let entry = gtk::Entry::builder()
+            .placeholder_text(tr("Nombre del estilo"))
+            .max_length(60)
+            .hexpand(true)
+            .text(name)
+            .build();
+        let save = Button::with_label(tr("Guardar estilo"));
+        save.set_sensitive(false);
+        let weak = save.downgrade();
+        let this = self.clone();
+        let msg = status_ref.clone();
+        entry.connect_changed(move |e| {
+            let name = e.text();
+            let name = name.trim();
+            let duplicate = this
+                .saved
+                .borrow()
+                .keys()
+                .any(|s| s.to_lowercase() == name.to_lowercase());
+            if let Some(b) = weak.upgrade() {
+                b.set_sensitive(!name.is_empty() && !duplicate);
+            }
+            if let Some(l) = msg.upgrade() {
+                l.set_text(if duplicate {
+                    tr("Ese nombre ya está en uso.")
+                } else {
+                    ""
+                })
+            }
+        });
+        let weak = entry.downgrade();
+        let this = self.clone();
+        save.connect_clicked(move |b| {
+            if let Some(e) = weak.upgrade() {
+                let name = e.text().trim().to_owned();
+                if name.is_empty() {
+                    return;
+                }
+                this.saved.borrow_mut().insert(name, this.look());
+                b.set_sensitive(false);
+                if let Some(l) = status_ref.upgrade() {
+                    l.set_text(tr("Guardado"))
+                }
+            }
+        });
+        save_line.append(&entry);
+        save_line.append(&save);
+        body.append(&save_line);
+        body.append(&status);
+        stack.add_named(&body, Some("custom"));
+        stack.set_visible_child_name("custom");
+    }
+    fn build(self: Rc<Self>, stack: &gtk::Stack) -> Row {
+        let actions = Row::new(Horizontal, 8);
+        let new = Button::with_label(&format!("+  {}", tr("Personalizar")));
+        new.set_hexpand(true);
+        let this = self.clone();
+        new.connect_clicked(move |_| {
+            let mut look = this.look();
+            if look.colors.is_none() {
+                look = Look {
+                    colors: Some(Default::default()),
+                    stripes: true,
+                    ..look
+                }
+            }
+            this.open(look, "");
+        });
+        let menu = gtk::MenuButton::builder()
+            .label(tr("Mis estilos"))
+            .hexpand(true)
+            .build();
+        let popup = gtk::Popover::new();
+        menu.set_popover(Some(&popup));
+        let this = self.clone();
+        popup.connect_show(move |pop| {
+            let list = Row::new(Vertical, 4);
+            let saved = this.saved.borrow();
+            if saved.is_empty() {
+                list.append(&label(tr("Sin estilos guardados"), "dim-label"));
+            }
+            for (name, &look) in saved.iter() {
+                let row = Row::new(Horizontal, 10);
+                let sample = miniature(this.style.clone(), look);
+                sample.set_content_width(85);
+                sample.set_content_height(45);
+                row.append(&sample);
+                let text = label(name, "heading");
+                text.set_max_width_chars(24);
+                text.set_width_chars(16);
+                text.set_hexpand(true);
+                text.set_ellipsize(gtk::pango::EllipsizeMode::End);
+                row.append(&text);
+                let b = Button::builder()
+                    .child(&row)
+                    .css_classes(["flat"])
+                    .tooltip_text(name)
+                    .build();
+                let weak = pop.downgrade();
+                let this = this.clone();
+                let name = name.clone();
+                b.connect_clicked(move |_| {
+                    if let Some(pop) = weak.upgrade() {
+                        pop.popdown()
+                    }
+                    this.open(look, &name);
+                });
+                list.append(&b);
+            }
+            let scroll = gtk::ScrolledWindow::builder()
+                .width_request(320)
+                .propagate_natural_height(true)
+                .max_content_height(280)
+                .hscrollbar_policy(gtk::PolicyType::Never)
+                .child(&list)
+                .build();
+            pop.set_child(Some(&scroll));
+        });
+        actions.append(&new);
+        actions.append(&menu);
+        let weak = new.downgrade();
+        stack.connect_visible_child_name_notify(move |s| {
+            if let Some(b) = weak.upgrade() {
+                b.set_visible(s.visible_child_name().as_deref() != Some("custom"));
+            }
+        });
+        actions
+    }
+}
+
 pub fn gallery(
     style: Rc<Deck>,
     draft: Rc<RefCell<Obj>>,
     view: &DrawingArea,
     keep: &gtk::CheckButton,
+    saved: Rc<RefCell<Library>>,
 ) -> Row {
     let panel = Row::new(Vertical, 10);
     let tiles = gtk::Grid::builder()
@@ -237,7 +561,9 @@ pub fn gallery(
         .column_spacing(8)
         .row_spacing(8)
         .build();
-    panel.append(&tiles);
+    let stack = gtk::Stack::new();
+    stack.add_named(&tiles, Some("tiles"));
+    panel.append(&stack);
     let options = gtk::Grid::builder()
         .column_homogeneous(true)
         .column_spacing(6)
@@ -281,6 +607,7 @@ pub fn gallery(
         checks.push(check);
     }
     let mut group = None;
+    let mut buttons = Vec::new();
     for (i, theme) in THEMES.iter().enumerate() {
         let look = Look::new(i as u8);
         let b = gtk::ToggleButton::builder()
@@ -293,7 +620,8 @@ pub fn gallery(
         b.update_property(&[gtk::accessible::Property::Label(tr(theme.name))]);
         b.set_group(group.as_ref());
         group.get_or_insert_with(|| b.clone());
-        b.set_active(initial.preset == i as u8);
+        b.set_active(initial.colors.is_none() && initial.preset == i as u8);
+        buttons.push(b.downgrade());
         let obj = draft.clone();
         let area = view.downgrade();
         let checks = checks.clone();
@@ -319,6 +647,17 @@ pub fn gallery(
         });
         tiles.attach(&b, i as i32 % 3, i as i32 / 3, 1, 1);
     }
+    let custom = Customizer {
+        style,
+        draft,
+        view: view.downgrade(),
+        stack: stack.downgrade(),
+        saved,
+        checks: checks.iter().map(|c| c.downgrade()).collect(),
+        buttons,
+    };
+    let actions = Rc::new(custom).build(&stack);
+    panel.insert_child_after(&actions, Some(&stack));
     panel
 }
 
@@ -346,6 +685,36 @@ mod tests {
             assert!(look.paint(&d, 3, 1, 4, "").bold);
             assert!(!look.paint(&d, 3, 1, 5, "").bold);
         }
+    }
+    #[test]
+    fn named_style_follows_theme_and_keeps_manual_overrides() {
+        let mut d = Deck::default();
+        let mut look = Look {
+            colors: Some([None, Some([12, 34, 56]), None, None, None]),
+            stripes: true,
+            total: true,
+            first: true,
+            ..Look::default()
+        };
+        let original = look.swatch(&d, 0);
+        d.table_styles.insert("Empresa".to_string(), look);
+        d.slides[0].local = Some(d.brand());
+        d.palette[2] = "#b12367".into();
+        assert_eq!(look.paint(&d, 0, 0, 5, "").bg, "#b12367");
+        assert_eq!(look.paint(&d, 1, 1, 5, "").bg, "#0c2238");
+        assert_eq!(look.paint(&d, 2, 1, 5, "").bg, look.swatch(&d, 2));
+        assert_eq!(look.paint(&d, 1, 0, 5, "").bg, look.swatch(&d, 3));
+        assert_eq!(look.paint(&d, 4, 0, 5, "").bg, look.swatch(&d, 4));
+        let local = d.local_style(0).unwrap();
+        assert_eq!(local.table_styles["Empresa"].swatch(&local, 0), original);
+        look.colors.as_mut().unwrap()[1] = None;
+        assert_ne!(look.swatch(&d, 1), d.table_styles["Empresa"].swatch(&d, 1));
+        let file = std::env::temp_dir().join(format!("{}.mslide", glib::uuid_string_random()));
+        fs::write(&file, files::native(&d).unwrap()).unwrap();
+        let back = office::read(&file).unwrap();
+        fs::remove_file(file).unwrap();
+        assert_eq!(back.table_styles, d.table_styles);
+        assert_eq!(back.style_only().table_styles, d.table_styles);
     }
     #[test]
     fn styled_table_files() {

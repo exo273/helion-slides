@@ -362,5 +362,14 @@
   "Filas alternas": "Střídavé řádky",
   "Primera columna": "První sloupec",
   "Fila de totales": "Řádek souhrnů",
-  "Fondos de celda": "Pozadí buněk"
+  "Fondos de celda": "Pozadí buněk",
+  "Personalizar": "Přizpůsobit",
+  "Filas pares": "Sudé řádky",
+  "Filas impares": "Liché řádky",
+  "Usar color del tema": "Použít barvu motivu",
+  "Tema": "Motiv",
+  "Nombre del estilo": "Název stylu",
+  "Guardar estilo": "Uložit styl",
+  "Mis estilos": "Moje styly",
+  "Sin estilos guardados": "Žádné uložené styly"
 }

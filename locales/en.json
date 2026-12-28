@@ -362,5 +362,14 @@
   "Filas alternas": "Banded rows",
   "Primera columna": "First column",
   "Fila de totales": "Total row",
-  "Fondos de celda": "Cell backgrounds"
+  "Fondos de celda": "Cell backgrounds",
+  "Personalizar": "Customize",
+  "Filas pares": "Even rows",
+  "Filas impares": "Odd rows",
+  "Usar color del tema": "Use theme color",
+  "Tema": "Theme",
+  "Nombre del estilo": "Style name",
+  "Guardar estilo": "Save style",
+  "Mis estilos": "My styles",
+  "Sin estilos guardados": "No saved styles"
 }

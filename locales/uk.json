@@ -362,5 +362,14 @@
   "Filas alternas": "Чергування рядків",
   "Primera columna": "Перший стовпець",
   "Fila de totales": "Рядок підсумків",
-  "Fondos de celda": "Тло клітинок"
+  "Fondos de celda": "Тло клітинок",
+  "Personalizar": "Налаштувати",
+  "Filas pares": "Парні рядки",
+  "Filas impares": "Непарні рядки",
+  "Usar color del tema": "Використати колір теми",
+  "Tema": "Тема",
+  "Nombre del estilo": "Назва стилю",
+  "Guardar estilo": "Зберегти стиль",
+  "Mis estilos": "Мої стилі",
+  "Sin estilos guardados": "Немає збережених стилів"
 }

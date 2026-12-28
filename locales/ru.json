@@ -362,5 +362,14 @@
   "Filas alternas": "Чередование строк",
   "Primera columna": "Первый столбец",
   "Fila de totales": "Строка итогов",
-  "Fondos de celda": "Фон ячеек"
+  "Fondos de celda": "Фон ячеек",
+  "Personalizar": "Настроить",
+  "Filas pares": "Чётные строки",
+  "Filas impares": "Нечётные строки",
+  "Usar color del tema": "Использовать цвет темы",
+  "Tema": "Тема",
+  "Nombre del estilo": "Название стиля",
+  "Guardar estilo": "Сохранить стиль",
+  "Mis estilos": "Мои стили",
+  "Sin estilos guardados": "Нет сохранённых стилей"
 }

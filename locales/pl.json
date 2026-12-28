@@ -362,5 +362,14 @@
   "Filas alternas": "Naprzemienne wiersze",
   "Primera columna": "Pierwsza kolumna",
   "Fila de totales": "Wiersz sumy",
-  "Fondos de celda": "Tła komórek"
+  "Fondos de celda": "Tła komórek",
+  "Personalizar": "Dostosuj",
+  "Filas pares": "Wiersze parzyste",
+  "Filas impares": "Wiersze nieparzyste",
+  "Usar color del tema": "Użyj koloru motywu",
+  "Tema": "Motyw",
+  "Nombre del estilo": "Nazwa stylu",
+  "Guardar estilo": "Zapisz styl",
+  "Mis estilos": "Moje style",
+  "Sin estilos guardados": "Brak zapisanych stylów"
 }
