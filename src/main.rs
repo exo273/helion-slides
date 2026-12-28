@@ -121,6 +121,7 @@ struct Ui {
     undo: RefCell<Vec<Snapshot>>,
     redo: RefCell<Vec<Snapshot>>,
     clip: RefCell<Option<(gdk::ContentProvider, Vec<Obj>)>>,
+    reset_core: RefCell<Option<Box<dyn Fn()>>>,
     session: String,
     restored: RefCell<Option<PathBuf>>,
     source: RefCell<Option<PathBuf>>,
@@ -557,6 +558,7 @@ fn build(app: &adw::Application) -> Rc<Ui> {
         undo: Default::default(),
         redo: Default::default(),
         clip: Default::default(),
+        reset_core: Default::default(),
         session: glib::uuid_string_random().into(),
         restored: Default::default(),
         source: Default::default(),
@@ -665,6 +667,51 @@ fn build(app: &adw::Application) -> Rc<Ui> {
     let center = Row::new(Vertical, 0);
     body.append(&center);
     layers::wire(&u, &body, &bar);
+    let path = Rc::downgrade(&u);
+    let read = Rc::downgrade(&u);
+    let edit = Rc::downgrade(&u);
+    let reset_core = helion_core::panel::attach(
+        &win,
+        &bar,
+        &body,
+        helion_core::panel::Document {
+            path: Box::new(move || path.upgrade().and_then(|u| u.path.borrow().clone())),
+
+            text: Box::new(move || {
+                let Some(u) = read.upgrade() else {
+                    return String::new();
+                };
+                let deck = editor::autosave(&u);
+                let mut text = String::new();
+                for (i, slide) in deck.slides.iter().enumerate() {
+                    if slide.hidden {
+                        continue;
+                    }
+                    text.push_str(&format!("Diapositiva {}\n", i + 1));
+                    for obj in &slide.objects {
+                        if !obj.hidden && matches!(obj.kind.as_str(), "text" | "table") {
+                            text.push_str(&obj.text);
+                            text.push('\n');
+                        }
+                    }
+                }
+                text
+            }),
+            insert: Box::new(move |s| {
+                if let Some(u) = edit.upgrade() {
+                    let (w, h) = {
+                        let deck = u.deck.borrow();
+                        (deck.w, deck.h)
+                    };
+                    u.insert(Obj::text(s, w * 0.1, h * 0.2, w * 0.8, h * 0.6, 24., false));
+                    u.canvas.grab_focus();
+                }
+            }),
+            insert_label: "Insertar cuadro en la diapositiva",
+        },
+    );
+    u.reset_core.replace(Some(reset_core));
+
     center.append(&u.viewbox);
     let note = Row::new(Horizontal, 4);
     note.add_css_class("notesbar");
@@ -761,6 +808,14 @@ fn build(app: &adw::Application) -> Rc<Ui> {
     u
 }
 fn main() {
+    if std::env::args_os().nth(1).is_some_and(|a| a == "--mcp") {
+        helion_core::mcp::desktop(
+            "slides",
+            "io.github.exo273.HelionSlides",
+            env!("CARGO_PKG_VERSION"),
+        );
+        return;
+    }
     if std::env::args_os().nth(1).is_some_and(|a| a == "--version") {
         println!("Helion Slides {}", env!("CARGO_PKG_VERSION"));
         return;
@@ -776,6 +831,7 @@ fn main() {
         }
     }
     legacy::connect();
+    helion_core::localize(i18n::tr);
     i18n::init();
     unsafe { std::env::set_var("LANGUAGE", i18n::language()) }
     let app = adw::Application::builder()

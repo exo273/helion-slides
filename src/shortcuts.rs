@@ -292,7 +292,9 @@ pub fn wire(u: &Rc<Ui>, scale: &gtk::Scale) {
         }
         let focus = gtk::prelude::GtkWindowExt::focus(&u.win);
         if focus.as_ref().is_some_and(|w| {
-            w.ancestor(gtk::Popover::static_type()).is_some() || w.is::<gtk::Text>()
+            w.ancestor(gtk::Popover::static_type()).is_some()
+                || w.is::<gtk::Text>()
+                || (w.is::<gtk::TextView>() && !u.view.has_focus() && !u.editor.view.has_focus())
         }) {
             return Proceed;
         }
