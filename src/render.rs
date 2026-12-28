@@ -230,11 +230,16 @@ fn path(c: &C, k: &str, w: f64, h: f64) {
         _ => c.rectangle(0., 0., w, h),
     }
 }
-thread_local! {static CACHE:RefCell<Vec<(Arc<String>,Pixbuf)>>=const{RefCell::new(vec![])}}
+thread_local! {static CACHE:RefCell<Vec<(std::sync::Weak<String>,Pixbuf)>>=const{RefCell::new(vec![])}}
 pub fn pix(data: &Arc<String>) -> Option<Pixbuf> {
     CACHE.with_borrow_mut(|cache| {
-        if let Some((_, p)) = cache.iter().find(|(k, _)| Arc::ptr_eq(k, data)) {
-            return Some(p.clone());
+        let key = Arc::downgrade(data);
+        cache.retain(|(k, _)| k.strong_count() > 0);
+        if let Some(idx) = cache.iter().position(|(k, _)| k.ptr_eq(&key)) {
+            let item = cache.remove(idx);
+            let result = item.1.clone();
+            cache.push(item);
+            return Some(result);
         }
         let bytes = glib::Bytes::from_owned(glib::base64_decode(data.as_str()));
         let p = Pixbuf::from_read(std::io::Cursor::new(bytes.clone()))
@@ -243,10 +248,15 @@ pub fn pix(data: &Arc<String>) -> Option<Pixbuf> {
                 let tex = gdk::Texture::from_bytes(&bytes).ok()?;
                 Pixbuf::from_read(std::io::Cursor::new(tex.save_to_png_bytes())).ok()
             })?;
-        if cache.len() >= 20 {
-            cache.remove(0);
+        const LIMIT: u64 = 128 * 1024 * 1024;
+        let bytes = |b: &Pixbuf| b.rowstride() as u64 * b.height() as u64;
+        if bytes(&p) <= LIMIT {
+            let mut total = bytes(&p) + cache.iter().map(|(_, b)| bytes(b)).sum::<u64>();
+            while cache.len() >= 20 || total > LIMIT {
+                total -= bytes(&cache.remove(0).1);
+            }
+            cache.push((key, p.clone()));
         }
-        cache.push((data.clone(), p.clone()));
         Some(p)
     })
 }
