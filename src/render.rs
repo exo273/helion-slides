@@ -252,142 +252,381 @@ pub fn pix(data: &Rc<String>) -> Option<Pixbuf> {
 }
 fn table(c: &C, d: &Deck, o: &Obj) {
     let rows = o.rows();
-    let cols = rows.iter().map(Vec::len).max().unwrap_or(1).max(1);
-    let w = o.w / cols as f64;
-    let h = o.h / rows.len().max(1) as f64;
-    for (r, row) in rows.iter().enumerate() {
-        let mut j = 0;
-        while j < cols {
-            let info = o.cells.iter().find(|a| a.0 == r && a.1 == j);
-            let span = info.map_or(1, |s| s.2.max(1)).min(cols - j);
-            let bg = info
-                .map(|a| a.3.as_str())
-                .filter(|s| !s.is_empty())
-                .unwrap_or(if r == 0 { "accent" } else { "paper" });
-            c.save().unwrap();
-            c.translate(w * j as f64, h * r as f64);
-            c.rectangle(0., 0., w * span as f64, h);
-            color(c, d.color(bg));
-            c.fill_preserve().unwrap();
-            color(
-                c,
-                d.color(if o.border.is_empty() {
-                    "ink"
-                } else {
-                    &o.border
-                }),
-            );
-            c.set_line_width(o.stroke * 0.4);
-            c.stroke().unwrap();
-            let mut t = Obj::text("", 0., 0., w * span as f64 - 4., h - 4., o.size, r == 0);
-            if r == 0 {
-                t.ink = "paper".into()
+    let cells = sheet::boxes(o, &rows);
+    for cell in &cells {
+        let [x, y, w, h] = cell.xywh;
+        let bg = if !cell.bg.is_empty() {
+            &cell.bg
+        } else if cell.r == 0 {
+            "accent"
+        } else {
+            "paper"
+        };
+        c.save().unwrap();
+        c.rectangle(x, y, w, h);
+        c.clip();
+        color(c, d.color(bg));
+        c.paint().unwrap();
+        let mut t = Obj::text(
+            "",
+            0.,
+            0.,
+            (w - 5.).max(1.),
+            (h - 4.).max(1.),
+            o.size,
+            cell.r == 0,
+        );
+        t.font = o.font.clone();
+        if cell.r == 0 {
+            t.ink = "paper".into()
+        }
+        c.translate(x + 2., y + 2.);
+        text(c, d, &t, &cell.content(&rows));
+        c.restore().unwrap()
+    }
+    // Custom edges take priority over the adjacent cell's default grid.
+    let mut custom = std::collections::HashSet::new();
+    for v in &cells {
+        if v.edges.is_some() {
+            for k in v.k..v.k + v.w {
+                custom.insert((true, v.r, k));
+                custom.insert((true, v.r + v.h, k));
             }
-            c.translate(2., 2.);
-            let content = row
-                .iter()
-                .skip(j)
-                .take(span)
-                .cloned()
-                .collect::<Vec<_>>()
-                .join(" ");
-            text(c, d, &t, &content);
-            c.restore().unwrap();
-            j += span;
+            for r in v.r..v.r + v.h {
+                custom.insert((false, r, v.k));
+                custom.insert((false, r, v.k + v.w));
+            }
+        }
+    }
+    let ws = sheet::lengths(
+        &o.sheet.widths,
+        rows.iter().map(Vec::len).max().unwrap_or(1),
+        o.w,
+    );
+    let hs = sheet::lengths(&o.sheet.heights, rows.len(), o.h);
+    for cell in &cells {
+        let [x, y, w, h] = cell.xywh;
+        for (i, (ax, ay, bx, by)) in [
+            (x, y, x + w, y),
+            (x + w, y, x + w, y + h),
+            (x, y + h, x + w, y + h),
+            (x, y, x, y + h),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let default = if o.border.is_empty() {
+                "ink"
+            } else {
+                &o.border
+            };
+            let ink = cell.edges.as_ref().map_or(default, |e| e[i].as_str());
+            if ink.is_empty() {
+                continue;
+            }
+            color(c, d.color(ink));
+            c.set_line_width(o.stroke * if cell.edges.is_some() { 0.85 } else { 0.4 });
+            if cell.edges.is_some() {
+                c.move_to(ax, ay);
+                c.line_to(bx, by)
+            } else if ay == by {
+                let mut pos = ax;
+                for k in cell.k..cell.k + cell.w {
+                    if !custom.contains(&(true, if i == 0 { cell.r } else { cell.r + cell.h }, k)) {
+                        c.move_to(pos, ay);
+                        c.line_to(pos + ws[k], ay)
+                    }
+                    pos += ws[k]
+                }
+            } else {
+                let mut pos = ay;
+                for r in cell.r..cell.r + cell.h {
+                    if !custom.contains(&(false, r, if i == 1 { cell.k + cell.w } else { cell.k }))
+                    {
+                        c.move_to(ax, pos);
+                        c.line_to(ax, pos + hs[r])
+                    }
+                    pos += hs[r]
+                }
+            }
+            c.stroke().unwrap()
         }
     }
 }
+pub fn series_color(j: usize) -> &'static str {
+    const COLORS: [&str; 10] = [
+        "accent", "gold", "#288f83", "#9163c7", "#d66088", "#509bd3", "#b9954f", "#3e6f90",
+        "#ae6250", "ink",
+    ];
+    COLORS[j % COLORS.len()]
+}
 fn chart(c: &C, d: &Deck, o: &Obj) {
-    let values: Vec<_> = o
-        .rows()
-        .iter()
-        .filter_map(|r| {
-            Some((
-                r.first()?.clone(),
-                r.get(1)?.replace(',', ".").parse::<f64>().ok()?,
-            ))
-        })
-        .collect();
-    let min = values.iter().map(|v| v.1).fold(0., f64::min);
-    let max = values.iter().map(|v| v.1).fold(0., f64::max);
-    if (o.kind == "pie" && min < 0.)
-        || values.iter().any(|v| !v.1.is_finite())
-        || !(max - min).is_finite()
-    {
+    let Some(data) = sheet::chart(o) else {
         text(c, d, o, tr("Datos no válidos"));
         return;
+    };
+    let (w, h) = (o.w, o.h);
+    let m = data.names.len();
+    let n = data.values.len();
+    let opt = &o.sheet;
+    let size = o.size.min(h / 10.).min(w / 12.).max(1.);
+    let caption = |s: &str, x: f64, y: f64, width: f64, height: f64, ink: &str| {
+        if width < 2. || height < 2. {
+            return;
+        }
+        let layout = pangocairo::functions::create_layout(c);
+        let mut desc = pango::FontDescription::new();
+        desc.set_family(font(if o.font.is_empty() { &d.font } else { &o.font }));
+        desc.set_absolute_size(size.min(height * 0.72) * 1024.);
+        layout.set_font_description(Some(&desc));
+        layout.set_text(s);
+        layout.set_width((width * 1024.) as i32);
+        layout.set_ellipsize(pango::EllipsizeMode::End);
+        layout.set_alignment(pango::Alignment::Center);
+        layout.set_single_paragraph_mode(true);
+        color(c, d.color(ink));
+        c.move_to(x, y + (height - layout.pixel_size().1 as f64) / 2.);
+        pangocairo::functions::show_layout(c, &layout);
+        c.new_path()
+    };
+    let fmt = |v: f64| {
+        format!(
+            "{}{}",
+            format!("{v:.2}")
+                .trim_end_matches('0')
+                .trim_end_matches('.'),
+            opt.unit
+        )
+    };
+    if o.kind == "pie" {
+        let sum = data.values.iter().map(|v| v[0]).sum::<f64>();
+        if sum <= 0. {
+            text(c, d, o, tr("Datos no válidos"));
+            return;
+        }
+        let mut a = -PI / 2.;
+        let show = opt.legend || !opt.hide_labels;
+        let cx = w * if show { 0.28 } else { 0.5 };
+        let rad = cx.min(h / 2.) * 0.96;
+        let row = (h / n as f64).min(size * 1.75);
+        for (i, v) in data.values.iter().enumerate() {
+            let end = a + TAU * v[0] / sum;
+            color(c, d.color(series_color(i)));
+            c.move_to(cx, h / 2.);
+            c.arc(cx, h / 2., rad, a, end);
+            a = end;
+            let y = (h - row * n as f64) / 2. + row * i as f64;
+            if show {
+                c.rectangle(w * 0.59, y + row * 0.3, row * 0.4, row * 0.4)
+            }
+            c.fill().unwrap();
+            if show {
+                let s = if opt.hide_labels {
+                    data.categories[i].clone()
+                } else {
+                    format!("{}  {}", data.categories[i], fmt(v[0]))
+                };
+                caption(&s, w * 0.63, y, w * 0.36, row, "ink")
+            }
+        }
+        return;
     }
-    let range = if min == max { 1. } else { max - min };
-    let sum = values
-        .iter()
-        .map(|v| v.1)
-        .sum::<f64>()
-        .max(f64::MIN_POSITIVE);
-    let w = o.w;
-    let h = o.h;
-    let n = values.len().max(1) as f64;
-    let mut angle = -PI / 2.;
-    let mut last = None;
-    for (i, (name, v)) in values.iter().enumerate() {
-        let a = i as f64;
-        let shade = d.color(["accent", "gold", "ink", "#649b99", "#a879ba"][i % 5]);
-        color(c, shade);
-        let mut x = a * w / n;
-        let mut y = h - 30.;
-        let mut tw = w / n;
-        match o.kind.as_str() {
-            "pie" => {
-                let r = (w * 0.28).min(h / 2.);
-                c.move_to(r, h / 2.);
-                c.arc(r, h / 2., r, angle, angle + TAU * (v / sum));
-                angle += TAU * (v / sum);
-                x = w * 0.62;
-                y = a * h / n;
-                tw = w - x;
-                c.rectangle(x - 18., y + 4., 12., 12.)
+    let bar = o.kind == "bar";
+    let plot = o.kind == "plot";
+    let stacked = opt.stacked && !plot;
+    let (mut low, mut high) = (0f64, 0f64);
+    for row in &data.values {
+        let (mut neg, mut pos) = (0f64, 0f64);
+        for &v in row {
+            if stacked {
+                neg += v.min(0.);
+                pos += v.max(0.)
+            } else {
+                neg = neg.min(v);
+                pos = pos.max(v)
             }
-            "bar" => {
-                y = a * h / n;
-                tw = w * 0.33;
-                c.rectangle(
-                    tw - (w - tw) * (min / range),
-                    y,
-                    (w - tw) * (v / range),
-                    h / n * 0.68,
-                );
-                x = 0.
+        }
+        low = low.min(neg);
+        high = high.max(pos)
+    }
+    if low == high {
+        high = 1.
+    }
+    let lh = size * 1.5;
+    let mut top = if opt.hide_labels { size * 0.6 } else { lh };
+    if opt.legend {
+        let per = (w / (size * 6.)).floor().max(1.) as usize;
+        let lines = m.div_ceil(per);
+        let line = lh.min(h * 0.3 / lines as f64);
+        for (j, name) in data.names.iter().enumerate() {
+            let slot = (w / per.min(m) as f64).min(size * 9.);
+            let x = (w - slot * per.min(m) as f64) / 2. + (j % per) as f64 * slot;
+            let y = (j / per) as f64 * line;
+            color(c, d.color(series_color(j)));
+            c.rectangle(x + 3., y + line * 0.31, line * 0.38, line * 0.38);
+            c.fill().unwrap();
+            caption(
+                name,
+                x + line * 0.65,
+                y,
+                slot - line * 0.65 - 4.,
+                line,
+                "ink",
+            )
+        }
+        top += line * lines as f64 + 4.
+    }
+    let left = if bar {
+        w * 0.2
+    } else if opt.axes {
+        (size * 4.5).min(w * 0.23)
+    } else {
+        2.
+    };
+    let right = w - if bar && !opt.hide_labels {
+        (size * 4.).min(w * 0.2)
+    } else {
+        4.
+    };
+    let bottom = (h
+        - lh
+        - if low < 0. && !bar && !opt.hide_labels {
+            lh
+        } else {
+            0.
+        })
+    .max(top + 1.);
+    let scale = |v: f64| {
+        let t = (v - low) / (high - low);
+        if bar {
+            left + t * (right - left)
+        } else {
+            bottom - t * (bottom - top)
+        }
+    };
+    if opt.axes {
+        for tick in 0..=4 {
+            let v = low + (high - low) * tick as f64 / 4.;
+            let q = scale(v);
+            let (r, g, b) = rgb(d.color("ink"));
+            c.set_source_rgba(r, g, b, 0.16);
+            c.set_line_width(1.);
+            if bar {
+                c.move_to(q, top);
+                c.line_to(q, bottom)
+            } else {
+                c.move_to(left, q);
+                c.line_to(right, q)
             }
-            "plot" => {
-                let pt = (x + w / n / 2., y * ((max - v) / range) * 0.9 + 5.);
-                if let Some((px, py)) = last {
-                    c.move_to(px, py);
-                    c.line_to(pt.0, pt.1);
-                    c.set_line_width(4.);
+            c.stroke().unwrap();
+            if bar {
+                caption(&fmt(v), q - lh * 1.5, bottom, lh * 3., lh, "ink")
+            } else {
+                caption(&fmt(v), 0., q - lh / 2., left - 3., lh, "ink")
+            }
+        }
+        color(c, d.color("ink"));
+        c.set_line_width(1.5);
+        if bar {
+            c.move_to(scale(0.), top);
+            c.line_to(scale(0.), bottom)
+        } else {
+            c.move_to(left, scale(0.));
+            c.line_to(right, scale(0.))
+        }
+        c.stroke().unwrap()
+    }
+    let slot = if bar { bottom - top } else { right - left } / n as f64;
+    let group = if stacked || plot { 1 } else { m };
+    let thick = slot * 0.79 / group as f64;
+    let mut last = vec![None; m];
+    for (i, row) in data.values.iter().enumerate() {
+        let origin = if bar { top } else { left } + slot * i as f64;
+        if bar {
+            caption(
+                &data.categories[i],
+                0.,
+                origin + (slot - lh).max(0.) / 2.,
+                left - 4.,
+                slot.min(lh),
+                "ink",
+            )
+        } else {
+            caption(&data.categories[i], origin, h - lh, slot, lh, "ink")
+        }
+        let (mut pos, mut neg) = (0., 0.);
+        for (j, &v) in row.iter().enumerate() {
+            let base = if !stacked {
+                0.
+            } else if v < 0. {
+                neg += v;
+                neg - v
+            } else {
+                pos += v;
+                pos - v
+            };
+            let (a, b) = (scale(base), scale(base + v));
+            let p = origin + slot * 0.105 + thick * (j % group) as f64;
+            let ink = series_color(j);
+            color(c, d.color(ink));
+            let center = origin + slot / 2.;
+            if plot {
+                if let Some((x, y)) = last[j] {
+                    c.move_to(x, y);
+                    c.line_to(center, b);
+                    c.set_line_width(3.);
                     c.stroke().unwrap()
                 }
-                last = Some(pt);
-                c.arc(pt.0, pt.1, 6., 0., TAU)
+                last[j] = Some((center, b));
+                c.arc(center, b, 4., 0., TAU)
+            } else if bar {
+                c.rectangle(a, p, b - a, thick * 0.97)
+            } else {
+                c.rectangle(p, a, thick * 0.97, b - a)
             }
-            _ => {
-                let ht = (h - 38.) * (v / range);
-                c.rectangle(
-                    x + tw * 0.18,
-                    4. + (h - 38.) * ((max - v) / range),
-                    tw * 0.64,
-                    ht,
+            c.fill().unwrap();
+            if opt.hide_labels {
+                continue;
+            }
+            let value = fmt(v);
+            if stacked {
+                let (r, g, z) = rgb(d.color(ink));
+                let fg = if r * 0.3 + g * 0.6 + z * 0.1 > 0.6 {
+                    "#161821"
+                } else {
+                    "#ffffff"
+                };
+                if bar {
+                    caption(&value, a.min(b), p, (a - b).abs(), thick, fg)
+                } else {
+                    caption(&value, p, a.min(b), thick, (a - b).abs(), fg)
+                }
+            } else if bar {
+                caption(
+                    &value,
+                    if v < 0. { b - size * 4. } else { b },
+                    p,
+                    size * 4.,
+                    thick,
+                    "ink",
+                )
+            } else {
+                caption(
+                    &value,
+                    p,
+                    if v >= 0. { b - lh } else { b },
+                    thick,
+                    lh,
+                    if plot { ink } else { "ink" },
                 )
             }
         }
-        c.fill().unwrap();
-        c.save().unwrap();
-        c.translate(x, y);
-        let mut t = Obj::text("", 0., 0., tw, 28., o.size, false);
-        t.align = 1;
-        text(c, d, &t, &format!("{name} {v}"));
-        c.restore().unwrap();
     }
 }
 pub fn draw(c: &C, d: &Deck, o: &Obj, index: usize) {
+    draw_live(c, d, o, index, None)
+}
+fn draw_live(c: &C, d: &Deck, o: &Obj, index: usize, live: Option<(&media::Players, usize)>) {
     let (w, h) = (o.w, o.h);
     c.save().unwrap();
     c.translate(o.x + w / 2., o.y + h / 2.);
@@ -455,18 +694,14 @@ pub fn draw(c: &C, d: &Deck, o: &Obj, index: usize) {
         }
         "table" => table(c, d, o),
         "bar" | "column" | "pie" | "plot" => chart(c, d, o),
-        "media" => text(
-            c,
-            d,
-            o,
-            &format!(
-                "▶   {}",
-                Path::new(&o.text)
-                    .file_name()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-            ),
-        ),
+        "media" => {
+            let caption = live
+                .and_then(|(players, j)| players.paint(c, j, o))
+                .unwrap_or_else(|| media::caption(o));
+            if !caption.is_empty() {
+                text(c, d, o, &caption)
+            }
+        }
         "number" => text(c, d, o, &(index + 1).to_string()),
         _ => {
             if !o.text.is_empty() {
@@ -485,6 +720,16 @@ pub fn scene(c: &C, d: &Deck, i: usize, stage: Option<&[animation::Pose]>) {
     numbered_scene(c, d, i, i, stage)
 }
 pub fn numbered_scene(c: &C, d: &Deck, i: usize, number: usize, stage: Option<&[animation::Pose]>) {
+    live_scene(c, d, i, number, stage, None)
+}
+pub fn live_scene(
+    c: &C,
+    d: &Deck,
+    i: usize,
+    number: usize,
+    stage: Option<&[animation::Pose]>,
+    players: Option<&media::Players>,
+) {
     let s = &d.slides[i];
     let scoped = d.local_style(i);
     let d = scoped.as_ref().unwrap_or(d);
@@ -522,7 +767,7 @@ pub fn numbered_scene(c: &C, d: &Deck, i: usize, number: usize, stage: Option<&[
             let _ = c.pop_group_to_source();
             let _ = c.paint_with_alpha(alpha);
         } else {
-            draw(c, d, &o, number)
+            draw_live(c, d, &o, number, players.map(|p| (p, j)))
         }
     }
     for o in d.decorations(number, false) {

@@ -9,6 +9,22 @@ pub fn native(d: &Deck) -> Res<Vec<u8>> {
     .map_err(msg)?;
     out.write_all(&serde_json::to_vec(d).map_err(msg)?)
         .map_err(msg)?;
+    for (i, s) in d.slides.iter().enumerate() {
+        for (j, o) in s.objects.iter().enumerate() {
+            if o.embedded && o.kind == "media" {
+                if o.payload.is_empty() || o.payload.len() as u64 > media::LIMIT {
+                    return Err(tr("Archivo no válido").into());
+                }
+                out.start_file(
+                    format!("media/{i}-{j}"),
+                    zip::write::SimpleFileOptions::default()
+                        .compression_method(zip::CompressionMethod::Stored),
+                )
+                .map_err(msg)?;
+                out.write_all(&o.payload).map_err(msg)?;
+            }
+        }
+    }
     Ok(out.finish().map_err(msg)?.into_inner())
 }
 pub fn msg(e: impl ToString) -> String {
@@ -244,7 +260,7 @@ pub fn picture(u: &Rc<Ui>, key: &str, slot: Option<usize>) {
                 o.text = path.to_string_lossy().into();
                 o.fill = "accent".into();
                 o.ink = "paper".into();
-                u.insert(o);
+                media::options(&u, None, o);
                 return;
             }
             let Ok(bytes) = fs::read(path) else {

@@ -68,6 +68,11 @@ pub struct Obj {
     pub order: usize,
     pub trigger: usize,
     pub connector: Option<(usize, usize)>,
+    pub sheet: sheet::Style,
+    pub autoplay: bool,
+    pub embedded: bool,
+    #[serde(skip)]
+    pub payload: Rc<Vec<u8>>,
     pub cells: Vec<(usize, usize, usize, String)>,
 }
 impl Default for Obj {
@@ -118,6 +123,10 @@ impl Default for Obj {
             order: 1,
             trigger: 0,
             connector: None,
+            sheet: Default::default(),
+            autoplay: false,
+            embedded: false,
+            payload: Default::default(),
             cells: vec![],
         }
     }
@@ -155,9 +164,8 @@ impl Obj {
     }
     pub fn rows(&self) -> Vec<Vec<String>> {
         self.text
-            .lines()
-            .take(80)
-            .map(|l| l.split('\t').take(32).map(str::to_owned).collect())
+            .split('\n')
+            .map(|l| l.split('\t').map(str::to_owned).collect())
             .collect()
     }
 }
@@ -357,6 +365,14 @@ impl Deck {
         s
     }
     pub fn validate(self) -> Result<Self, String> {
+        for o in self.slides.iter().flat_map(|s| &s.objects) {
+            if sheet::supported(o) {
+                sheet::check(&o.text)?;
+            }
+            if !o.sheet.valid() {
+                return Err(tr("Datos no válidos").into());
+            }
+        }
         if !design::valid(&self.frames)
             || self.slides.is_empty()
             || self.slides.len() > 3000

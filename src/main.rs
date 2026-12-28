@@ -4,8 +4,10 @@ mod editor;
 mod gallery;
 mod geometry;
 mod layers;
+mod media;
 mod pictures;
 mod rich;
+mod sheet;
 mod sorter;
 use rich::{Para, Run, Style};
 mod canvas;
@@ -74,6 +76,7 @@ fn data() -> PathBuf {
 }
 type Snapshot = (Deck, usize, Vec<usize>);
 struct Ui {
+    players: media::Players,
     editor: editor::Editor,
     win: ApplicationWindow,
     deck: RefCell<Deck>,
@@ -239,6 +242,7 @@ impl Ui {
         })
     }
     fn refresh(self: &Rc<Self>) {
+        self.players.stop();
         self.typing.set(0);
         self.updating.set(true);
         let d = self.deck.borrow();
@@ -401,6 +405,7 @@ fn build(app: &adw::Application) {
         .vexpand(true)
         .build();
     let u = Rc::new(Ui {
+        players: Default::default(),
         win: win.clone(),
         deck: RefCell::new(Deck::default()),
         index: Cell::new(0),

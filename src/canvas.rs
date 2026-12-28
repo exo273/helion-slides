@@ -49,7 +49,7 @@ fn draw(u: &Ui, c: &cairo::Context, w: i32, h: i32) {
         tmp.slides[i].objects[s.id].text.clear();
         render::scene(c, &tmp, i, None)
     } else {
-        render::scene(c, &d, i, None)
+        render::live_scene(c, &d, i, i, None, Some(&u.players))
     }
     c.set_line_width(1. / z);
     if u.grid.get() {
@@ -380,7 +380,16 @@ pub fn wire(u: &Rc<Ui>) {
                 ids.retain(|&k| k != j);
                 ids.push(j);
                 drop(ids);
-                tools::edit(&u)
+                if u.deck.borrow().slides[u.index.get()].objects[j].kind == "table" {
+                    let weak = Rc::downgrade(&u);
+                    glib::idle_add_local_once(move || {
+                        if let Some(u) = weak.upgrade() {
+                            sheet::direct(&u, j, x, y, a, b)
+                        }
+                    });
+                } else {
+                    tools::edit(&u)
+                }
             }
             u.canvas.queue_draw()
         }

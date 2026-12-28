@@ -169,9 +169,9 @@ fn ppt(d: &Deck, z: &mut Archive) -> Res<()> {
                 (o.angle * 60000.) as i32
             );
             let nv = format!(r#"<p:cNvPr id="{id}" name="Object {id}"/>"#);
-            if let Some(series) = charts::series(o) {
+            if let Some(series) = sheet::chart(o) {
                 let key = format!("chart{n}_{id}");
-                charts::write_chart(z, d, &o.kind, &key, &series)?;
+                charts::write_chart(z, d, o, &key, &series)?;
                 types += &format!(
                     r#"<Override PartName="/ppt/charts/{key}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/><Override PartName="/ppt/embeddings/{key}.xlsx" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"/>"#
                 );
@@ -190,36 +190,54 @@ fn ppt(d: &Deck, z: &mut Archive) -> Res<()> {
             } else if o.kind == "table" {
                 let rows = o.rows();
                 let cols = rows.iter().map(Vec::len).max().unwrap_or(1).max(1);
-                let grid = format!(r#"<a:gridCol w="{}"/>"#, em(o.w / cols as f64)).repeat(cols);
+                let grid = sheet::lengths(&o.sheet.widths, cols, o.w)
+                    .into_iter()
+                    .map(|w| format!(r#"<a:gridCol w="{}"/>"#, em(w)))
+                    .collect::<String>();
+                let heights = sheet::lengths(&o.sheet.heights, rows.len(), o.h);
+                let boxes = sheet::boxes(o, &rows);
                 let mut body = String::new();
-                for (r, row) in rows.iter().enumerate() {
-                    body += &format!(r#"<a:tr h="{}">"#, em(o.h / rows.len() as f64));
-                    let mut end = 0;
+                for (r, height) in heights.into_iter().enumerate() {
+                    body += &format!(r#"<a:tr h="{}">"#, em(height));
                     for k in 0..cols {
-                        let info = o.cells.iter().find(|cell| cell.0 == r && cell.1 == k);
-                        let span = info.map_or(1, |cell| cell.2).clamp(1, cols - k);
-                        let bg = info
-                            .map(|cell| cell.3.as_str())
-                            .filter(|v| !v.is_empty())
-                            .unwrap_or(if r == 0 { "accent" } else { "paper" });
-                        let (merge, value) = if k < end {
-                            (r#" hMerge="1""#.to_string(), String::new())
+                        let cell = boxes
+                            .iter()
+                            .find(|v| v.contains(r, k))
+                            .ok_or_else(|| tr("Datos no válidos").to_owned())?;
+                        let mut merge = String::new();
+                        if cell.k < k {
+                            merge += r#" hMerge="1""#
+                        } else if cell.w > 1 {
+                            merge += &format!(r#" gridSpan="{}""#, cell.w)
+                        }
+                        if cell.r < r {
+                            merge += r#" vMerge="1""#
+                        } else if cell.h > 1 {
+                            merge += &format!(r#" rowSpan="{}""#, cell.h)
+                        }
+                        let value = if cell.r == r && cell.k == k {
+                            cell.content(&rows)
                         } else {
-                            end = k + span;
-                            (
-                                if span > 1 {
-                                    format!(r#" gridSpan="{span}""#)
-                                } else {
-                                    String::new()
-                                },
-                                row.iter()
-                                    .skip(k)
-                                    .take(span)
-                                    .cloned()
-                                    .collect::<Vec<_>>()
-                                    .join(" "),
-                            )
+                            String::new()
                         };
+                        let bg = if !cell.bg.is_empty() {
+                            &cell.bg
+                        } else if cell.r == 0 {
+                            "accent"
+                        } else {
+                            "paper"
+                        };
+                        let mut props = String::new();
+                        if let Some(edges) = &cell.edges {
+                            for (name, n) in [("lnL", 3), ("lnR", 1), ("lnT", 0), ("lnB", 2)] {
+                                props += &format!(
+                                    r#"<a:{name} w="{}">{}</a:{name}>"#,
+                                    em(o.stroke * 0.85),
+                                    fill(d, &edges[n])
+                                )
+                            }
+                        }
+                        props += &fill(d, bg);
                         let mut t = o.clone();
                         t.bold = r == 0;
                         if r == 0 {
@@ -233,7 +251,7 @@ fn ppt(d: &Deck, z: &mut Archive) -> Res<()> {
                                 t.paras.clear();
                                 text::write_text(d, &t, id, &mut rel)
                             },
-                            fill(d, bg)
+                            props
                         );
                     }
                     body += "</a:tr>"
@@ -511,6 +529,29 @@ fn read_ppt(z: &mut Z) -> Res<Deck> {
                 o.data = Rc::new(glib::base64_encode(&bytes(z, k)?).to_string());
             } else if let Some(tbl) = find(n, "tbl") {
                 o.kind = "table".into();
+                let widths = tbl
+                    .descendants()
+                    .filter(|n| n.has_tag_name("gridCol"))
+                    .map(|n| num(n, "w"))
+                    .collect::<Vec<_>>();
+                let heights = tbl
+                    .children()
+                    .filter(|n| n.has_tag_name("tr"))
+                    .map(|n| num(n, "h"))
+                    .collect::<Vec<_>>();
+                if widths.len() > 32 || heights.len() > 80 {
+                    return Err(tr(sheet::LIMIT).into());
+                }
+                let relative = |vals: Vec<f64>| {
+                    let avg = vals.iter().sum::<f64>() / vals.len().max(1) as f64;
+                    if avg > 0. && avg.is_finite() {
+                        vals.iter().map(|v| (v / avg).clamp(0.1, 100.)).collect()
+                    } else {
+                        vec![]
+                    }
+                };
+                o.sheet.widths = relative(widths);
+                o.sheet.heights = relative(heights);
                 for (r, row) in tbl
                     .children()
                     .filter(|v| v.has_tag_name("tr"))
@@ -523,8 +564,25 @@ fn read_ppt(z: &mut Z) -> Res<Deck> {
                         .take(32)
                         .enumerate()
                     {
-                        if matches!(attr(cell, "hMerge"), "1" | "true") {
+                        if matches!(attr(cell, "hMerge"), "1" | "true")
+                            || matches!(attr(cell, "vMerge"), "1" | "true")
+                        {
                             continue;
+                        }
+                        let vertical = (num(cell, "rowSpan") as usize).clamp(1, 80);
+                        if vertical > 1 {
+                            o.sheet.vertical.push((r, k, vertical))
+                        }
+                        if let Some(props) = find(cell, "tcPr")
+                            && ["lnT", "lnR", "lnB", "lnL"]
+                                .iter()
+                                .any(|name| find(props, name).is_some())
+                        {
+                            o.sheet.edges.push((
+                                r,
+                                k,
+                                ["lnT", "lnR", "lnB", "lnL"].map(|name| pptcolor(props, name)),
+                            ))
                         }
                         let span = (num(cell, "gridSpan") as usize).clamp(1, 32);
                         let bg = find(cell, "tcPr")
@@ -853,6 +911,13 @@ pub fn read(p: &Path) -> Res<Deck> {
         let mut d = serde_json::from_slice::<Deck>(&bytes(&mut z, "presentation.json")?)
             .map_err(msg)?
             .validate()?;
+        for (i, s) in d.slides.iter_mut().enumerate() {
+            for (j, o) in s.objects.iter_mut().enumerate() {
+                if o.kind == "media" && o.embedded {
+                    o.payload = Rc::new(bytes(&mut z, &format!("media/{i}-{j}"))?);
+                }
+            }
+        }
         d.recognize_layouts();
         Ok(d)
     }

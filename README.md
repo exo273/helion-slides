@@ -2,7 +2,7 @@
 
 [Plan de mejoras y pruebas por versión](ROADMAP.md)
 
-Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 0.6.0 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
+Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 0.7.0 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
 
 ![Editor con la presentación de bienvenida](assets/editor.png)
 
@@ -13,6 +13,18 @@ Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La v
 3. Prueba los temas en **Diseño**. El tema claro u oscuro de la interfaz es independiente de los colores de la presentación.
 4. Añade notas bajo el lienzo y pulsa **F5** para presentar.
 5. Guarda el original en **.mslide**. Usa **Archivo → Exportar** para compartir copias.
+
+## Tablas, gráficos y multimedia en 0.7.0
+
+Abre **Archivo → Abrir plantilla → Datos** o descarga [Datos.mslide](assets/Datos.mslide). La presentación compara dos plantas solares y termina con un vídeo incluido.
+
+![Producción mensual de dos plantas en columnas apiladas](assets/datos.png)
+
+- **Gráficos.** Haz doble clic en el gráfico de la segunda diapositiva. Puedes pegar un rango de Calc con las categorías a la izquierda y una columna por serie. Para nombrar las series, incluye una primera fila de texto. Activa la leyenda, los ejes y las etiquetas, cambia la unidad o apila barras y columnas. El gráfico circular admite una sola serie.
+- **Tablas.** En la tercera diapositiva, haz doble clic en una celda y pulsa Intro para guardar. Pega un rango con Ctrl+V desde una celda. En **Celda** puedes combinar filas y columnas, ajustar sus proporciones y elegir el fondo y cada borde. El editor avisa si los datos superan 80 filas o 32 columnas.
+- **Multimedia.** Pulsa F5 y Fin para ver el vídeo en la última diapositiva. Haz clic sobre el clip para pausarlo o reanudarlo. En **Insertar → Audio y vídeo**, elige entre enlazar un archivo o incluirlo en el .mslide (hasta 256 MB por archivo). Puedes activar el inicio automático. Para reparar un enlace roto, haz doble clic en el objeto y usa **Reemplazar archivo**.
+
+La reproducción integrada se conserva en **.mslide**. Para comprobar los códecs del equipo de destino, prueba el vídeo antes de presentar.
 
 ## Animaciones y presentación en 0.6.0
 
@@ -71,8 +83,8 @@ Esta entrega incluye las correcciones previstas para 0.2.1. Al exportar PDF, fol
 - Ocho diseños y ocho temas. Ajustes comunes de tipo de letra, logo, pie, numeración y paleta. Tamaños panorámicos, clásico y personalizado.
 - Cuadros de texto con autoajuste, columnas, listas, alineación y formato por selección. Sustitución de familias como Calibri por Carlito según las fuentes instaladas.
 - Formas, conectores, imágenes, recorte centrado o circular, capas, grupos, bloqueo, distribución, guías, reglas y cuadrícula.
-- Tablas con combinación horizontal y color de celda. Gráficos de columnas, barras, líneas y sectores con etiquetas y una serie de valores. Los sectores requieren valores no negativos.
-- Mermaid, MathJax y Excalidraw con fuente editable. El audio y vídeo se enlazan por ruta local y su reproducción depende de los códecs disponibles. Conserva los archivos vinculados al mover el proyecto.
+- Tablas con celdas combinadas, bordes y fondos individuales. Gráficos de columnas, barras, líneas y sectores con etiquetas y unidades. Los sectores requieren valores no negativos.
+- Mermaid, MathJax y Excalidraw con fuente editable. El audio y el vídeo pueden incluirse en el archivo o enlazarse por ruta local. La reproducción depende de los códecs disponibles. Conserva los archivos vinculados al mover el proyecto.
 - Transiciones, secuencias de efectos por objeto y vista del presentador con notas, reloj y siguiente diapositiva. La fluidez depende del equipo.
 - Español por defecto e interfaz en inglés, francés, alemán, italiano, portugués, neerlandés, polaco, sueco, checo, rumano, griego, ucraniano y ruso. Reinicia tras cambiar el idioma. Algunas traducciones automáticas requieren revisión. El corrector usa diccionarios Hunspell UTF-8 instalados.
 
@@ -101,16 +113,16 @@ Esta entrega incluye las correcciones previstas para 0.2.1. Al exportar PDF, fol
 
 El formato nativo es un ZIP con `presentation.json`. Guarda objetos, notas, imágenes y fuentes de bloques. Cada cinco segundos se comprueba si hay cambios para guardar una copia de recuperación en `~/.local/share/meridian-slides/recovery.mslide`. Tras un cierre inesperado, abre la aplicación y elige **Recuperar**. Guarda la copia con Ctrl+S. Las plantillas se almacenan en `templates` dentro del mismo directorio. Se respeta XDG_DATA_HOME.
 
-| Formato | Alcance en 0.6 |
+| Formato | Alcance en 0.7 |
 | --- | --- |
-| PPTX | Importación y exportación básica de texto, formas, imágenes, notas y tablas. Los gráficos de una serie con datos válidos se exportan como gráficos nativos con un libro XLSX incrustado. |
+| PPTX | Importación y exportación básica de texto, formas, imágenes, notas y tablas. Los gráficos con datos válidos se exportan como gráficos nativos con un libro XLSX incrustado. |
 | ODP | Intercambio básico con Impress. Tablas y gráficos se exportan como imágenes. |
 | PDF | Diapositivas, páginas con notas o folletos de 2, 4 o 6 por hoja con líneas para apuntes. |
 | PNG, JPG, SVG | Diapositiva actual o todas. |
 
 El editor en línea trabaja en un cuadro horizontal de una columna. En cuadros girados o de varias columnas se vuelve a aplicar la distribución de presentación al confirmar. Los estilos parciales y los enlaces se conservan en .mslide y se exportan a PDF y PPTX. ODP mantiene formato básico por cuadro. Las sangrías pueden variar al abrir en Impress.
 
-El intercambio PPTX incluye listas numeradas y con viñetas, superíndices y subíndices, espaciado, columnas, celdas con color y combinaciones horizontales. Se conservan las transiciones de desvanecer, deslizar y empujar hacia la izquierda con su duración. La importación de gráficos lee los datos almacenados en el XML del gráfico. Admite una serie de hasta 80 puntos. Un gráfico incompatible se señala mediante un aviso en la diapositiva. Las animaciones por objeto siguen siendo propias de .mslide.
+El intercambio PPTX incluye listas numeradas y con viñetas, superíndices y subíndices, espaciado, columnas, celdas con color y combinaciones horizontales y verticales. Se conservan las transiciones de desvanecer, deslizar y empujar hacia la izquierda con su duración. La importación de gráficos lee los datos almacenados en el XML del gráfico. Admite hasta 31 series de 80 puntos cada una, salvo en gráficos circulares. Un gráfico incompatible se señala mediante un aviso en la diapositiva. Las animaciones por objeto siguen siendo propias de .mslide.
 
 Los archivos de Office se abren como copias sin ruta de guardado nativa. Revisa las fuentes, los diseños, los objetos complejos y los efectos al intercambiar archivos. Las pruebas en LibreOffice cubren ejemplos sencillos. Quedan por comprobar PowerPoint de escritorio, un proyector físico y pasadores USB.
 

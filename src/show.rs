@@ -1,30 +1,8 @@
 use super::*;
 use std::time::Instant;
-pub fn media(u: &Rc<Ui>, path: &str) {
-    play(u.win.upcast_ref(), path)
-}
-fn play(parent: &gtk::Window, path: &str) {
-    if !Path::new(path).is_file() {
-        gtk::AlertDialog::builder()
-            .message(tr("No se pudo abrir"))
-            .build()
-            .show(Some(parent));
-        return;
-    }
-    let w = gtk::Window::builder()
-        .transient_for(parent)
-        .default_width(900)
-        .default_height(530)
-        .title("Meridian Slides")
-        .modal(true)
-        .build();
-    let video = gtk::Video::for_filename(Some(path));
-    video.set_autoplay(true);
-    w.set_child(Some(&video));
-    w.present()
-}
 type Stroke = (u8, Vec<(f64, f64)>);
 struct Run {
+    players: media::Players,
     deck: Deck,
     screen: gtk::Window,
     area: DrawingArea,
@@ -96,6 +74,7 @@ impl Run {
         if !self.deck.slides.get(i).is_some_and(|s| !s.hidden) {
             return;
         }
+        self.players.stop();
         self.record();
         self.previous.replace(self.frame());
         self.last.set(self.index.replace(i));
@@ -183,7 +162,14 @@ impl Run {
         } else if trans > 1 {
             c.translate((1. - t) * width, 0.)
         }
-        render::scene(c, &self.deck, i, Some(&self.frame()));
+        render::live_scene(
+            c,
+            &self.deck,
+            i,
+            i,
+            Some(&self.frame()),
+            Some(&self.players),
+        );
         if trans == 1 {
             let _ = c.pop_group_to_source();
             let _ = c.paint_with_alpha(t);
@@ -289,6 +275,7 @@ fn launch(
     practice: bool,
     target: Option<gdk::Monitor>,
 ) -> Option<Rc<Run>> {
+    u.players.stop();
     let (public, private) = monitors(u, target);
     let solo = console && private.is_none();
     let outputs = if console {
@@ -319,6 +306,7 @@ fn launch(
         presenter.set_modal(true)
     }
     let r = Rc::new(Run {
+        players: Default::default(),
         lines: deck.slides.iter().map(animation::Timeline::new).collect(),
         elapsed: RefCell::new(vec![0.; deck.slides.len()]),
         deck,
@@ -389,7 +377,7 @@ fn launch(
                     return;
                 }
                 if o.kind == "media" && o.hit(x, y) {
-                    play(&r.screen, &o.text);
+                    r.players.toggle(j, &o, &[&r.area, &r.preview]);
                     return;
                 }
             }
@@ -441,6 +429,7 @@ fn launch(
         if let Some(r) = weak.upgrade()
             && !r.ended.replace(true)
         {
+            r.players.stop();
             r.record();
             if !r.solo {
                 r.console.destroy()
@@ -515,6 +504,10 @@ fn launch(
             return glib::ControlFlow::Break;
         }
         r.tick.set(r.since.get().elapsed().as_secs_f64());
+        let slide = &r.deck.slides[r.index.get()];
+        if r.tick.get() >= r.transition() && slide.objects.iter().any(|o| o.kind == "media") {
+            r.players.sync(slide, &r.frame(), &[&r.area, &r.preview])
+        }
         let active =
             !r.final_frame.get() && r.tick.get() < r.transition() + r.line().duration(r.step.get());
         if active || final_draw {

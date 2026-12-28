@@ -2,7 +2,7 @@
 
 Punto de partida — [0.2.0](https://github.com/exo273/meridian-slides/commit/7d6abd47f1d845d29ac4422abc0c2aa0339aec16). Las versiones siguientes son propuestas. Cada casilla representa un resultado que se puede probar.
 
-La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, miniaturas, temas, diseños, notas, tablas, gráficos de una serie, herramientas de presentación y exportación. La 0.6.0 supera 23 pruebas ordinarias y una prueba gráfica con dos monitores virtuales de GNOME. La compatibilidad con PowerPoint de escritorio sigue pendiente de verificación.
+La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, miniaturas, temas, diseños, notas, tablas, gráficos multiserie, herramientas de presentación y exportación. La 0.7.0 supera 27 pruebas ordinarias y una prueba gráfica con dos monitores virtuales de GNOME. La compatibilidad con PowerPoint de escritorio sigue pendiente de verificación.
 
 ## 0.2.1 · Correcciones incluidas en 0.3.0
 
@@ -51,11 +51,13 @@ La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, 
 
 ## 0.7 · Tablas, gráficos y multimedia
 
-- [ ] Editar celdas directamente, pegar rangos desde Calc, ajustar filas y columnas, combinar en vertical y aplicar bordes individuales.
-- [ ] Admitir varias series, leyenda, ejes, unidades, etiquetas y gráficos apilados. Avisar al superar el límite actual de 80 filas.
-- [ ] Elegir entre enlazar o incluir audio y vídeo en el archivo. Añadir reproducción dentro del lienzo, inicio automático y reparación de enlaces rotos.
+- [x] Editar celdas directamente, pegar rangos desde Calc, ajustar filas y columnas, combinar en vertical y aplicar bordes individuales.
+- [x] Admitir varias series, leyenda, ejes, unidades, etiquetas y gráficos apilados. Avisar al superar el límite actual de 80 filas.
+- [x] Elegir entre enlazar o incluir audio y vídeo en el archivo. Añadir reproducción dentro del lienzo, inicio automático y reparación de enlaces rotos.
 
 **Prueba de salida.** Transportar un archivo con vídeo incluido a otro equipo sin acceso a la ruta original y editar un gráfico de dos series.
+
+**Verificación de 0.7.0.** [Datos.mslide](assets/Datos.mslide) reprodujo el vídeo en una sesión aislada tras retirar el original. Se editó el gráfico de dos series y se verificaron los valores exportados a PPTX con LibreOffice Impress. Se probó el pegado de datos tabulados exportados por Calc. Falta repetir el traslado en otro equipo físico.
 
 ## 0.8 · Intercambio con PowerPoint e Impress
 

@@ -15,6 +15,9 @@ fi
 if [[ ! -e "$base/meridian-slides/templates/Ensayo.mslide" ]]; then
   install -Dm644 assets/Ensayo.mslide "$base/meridian-slides/templates/Ensayo.mslide"
 fi
+if [[ ! -e "$base/meridian-slides/templates/Datos.mslide" ]]; then
+  install -Dm644 assets/Datos.mslide "$base/meridian-slides/templates/Datos.mslide"
+fi
 install -Dm644 assets/LICENSE-python-pptx "$base/meridian-slides/licenses/python-pptx"
 install -Dm644 meridian-slides.svg "$base/icons/hicolor/scalable/apps/$id.svg"
 if [[ -d "$base/icons/TahoeFino/scalable/apps" ]]; then
