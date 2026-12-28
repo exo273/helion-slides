@@ -156,6 +156,11 @@ La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, 
 - [x] Abrir el diálogo de impresión desde Ctrl+P y activar el lápiz con la misma combinación al presentar.
 - [x] Navegar con N y P, elegir una diapositiva desde Ctrl+S, controlar la tinta y añadir controles de reproducción.
 
+## 1.0 RC12 · Galerías visuales
+
+- [x] Cuadrícula de inserción de tablas y tamaños de letra compartidos con Docs.
+- [x] Vistas previas de exportación, patrón, variantes, animaciones y pantalla.
+
 ## Comprobaciones para cada entrega
 
 1. Ejecutar `cargo fmt --check` y `cargo test --locked`. Añadir una prueba de regresión por cada fallo corregido cuando sea automatizable.

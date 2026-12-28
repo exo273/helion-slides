@@ -1,5 +1,6 @@
 mod export;
 mod library;
+mod picker;
 mod search;
 mod shortcuts;
 use std::sync::Arc;
@@ -675,6 +676,10 @@ fn build(app: &adw::Application) -> Rc<Ui> {
     u
 }
 fn main() {
+    if std::env::args_os().nth(1).is_some_and(|a| a == "--version") {
+        println!("Meridian Slides {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
     if Path::new("/.flatpak-info").is_file() {
         for name in ["Bienvenida", "Patron", "Ensayo", "Datos", "Materiales"] {
             let path = data().join("templates").join(format!("{name}.mslide"));

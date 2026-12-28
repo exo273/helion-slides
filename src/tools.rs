@@ -36,9 +36,21 @@ pub fn apply(u: &Rc<Ui>, w: &gtk::Window, col: &Row, f: impl Fn(&Rc<Ui>) + 'stat
     w.set_default_widget(Some(&go));
     w.present()
 }
-pub fn choice(u: &Rc<Ui>, name: &str, items: &[&str], f: impl Fn(&Rc<Ui>, usize) + 'static) {
+pub fn export_choices(
+    u: &Rc<Ui>,
+    name: &str,
+    items: &[&str],
+    f: impl Fn(&Rc<Ui>, usize) + 'static,
+) {
     let (w, col) = dialog(u, name);
     let f = Rc::new(f);
+    w.set_default_size(620, -1);
+    let rows = [0, 1, 2, 3].map(|_| {
+        let row = Row::new(Horizontal, 8);
+        row.set_homogeneous(true);
+        col.append(&row);
+        row
+    });
     for (i, item) in items.iter().enumerate() {
         let f = f.clone();
         let win = w.downgrade();
@@ -48,10 +60,33 @@ pub fn choice(u: &Rc<Ui>, name: &str, items: &[&str], f: impl Fn(&Rc<Ui>, usize)
             }
             f(u, i)
         });
-        b.remove_css_class("flat");
-        col.append(&b)
+        picker::card(&b, item, false, move |c, w, h| {
+            gallery::export_icon(c, w, h, i)
+        });
+        rows[match i {
+            0 | 1 => 0,
+            2..=4 => 1,
+            5 | 6 => 2,
+            _ => 3,
+        }]
+        .append(&b)
     }
     w.present()
+}
+pub fn size_dialog(u: &Rc<Ui>, s: f64, f: impl Fn(&Rc<Ui>, f64) + 'static) {
+    let (w, col) = dialog(u, "Tamaño");
+    let spin = gtk::SpinButton::with_range(6., 400., 1.);
+    spin.set_value(s);
+    picker::sizes(&col, &spin);
+    let row = Row::new(Horizontal, 8);
+    row.append(&label(tr("Tamaño"), "heading"));
+    spin.set_hexpand(true);
+    row.append(&spin);
+    col.append(&row);
+    apply(u, &w, &col, move |u| {
+        spin.update();
+        f(u, spin.value())
+    })
 }
 pub fn prompt(u: &Rc<Ui>, title: &str, value: &str, f: impl Fn(&Rc<Ui>, String) + 'static) {
     let (w, col) = dialog(u, title);
@@ -364,9 +399,9 @@ pub fn command(u: &Rc<Ui>, key: &'static str) {
         "Fuente maestra" => font(u, true),
         "Tamaño" => {
             let s = selected(u).map_or(32., |v| v.1.size);
-            fields(u, key, &[("Tamaño", s, 6., 400.)], |u, v| {
+            size_dialog(u, s, |u, value| {
                 u.objects(|o| {
-                    o.size = v[0];
+                    o.size = value;
                     for r in &mut o.runs {
                         r.style.size = None
                     }
@@ -378,18 +413,21 @@ pub fn command(u: &Rc<Ui>, key: &'static str) {
         "Paleta" => {
             let (w, col) = dialog(u, key);
             let mut colors = vec![];
+            let grid = picker::grid();
+            col.append(&grid);
             for (k, s) in u.deck.borrow().palette.iter().enumerate() {
                 let b = gtk::ColorDialogButton::new(Some(
                     gtk::ColorDialog::builder().with_alpha(false).build(),
                 ));
                 b.set_rgba(&gdk::RGBA::parse(s).unwrap_or(gdk::RGBA::BLACK));
-                let row = Row::new(Horizontal, 10);
+                let row = Row::new(Vertical, 6);
+                b.set_height_request(60);
                 row.append(&b);
                 row.append(&label(
                     tr(["Fondo", "Texto", "Acento", "Color"][k]),
                     "heading",
                 ));
-                col.append(&row);
+                grid.attach(&row, k as i32 % 2, k as i32 / 2, 1, 1);
                 colors.push(b)
             }
             apply(u, &w, &col, move |u| {
@@ -454,32 +492,18 @@ pub fn command(u: &Rc<Ui>, key: &'static str) {
         "Imagen" | "Logo" | "Audio y vídeo" => files::media(u, key),
         "Mermaid" | "TeX" | "Pizarrón" => studio::launch(u, key, "", None),
         "Número" => u.insert(Obj::new("number", 1100., 610., 100., 65.)),
-        "Tabla" => fields(
-            u,
-            key,
-            &[("Filas", 4., 1., 80.), ("Columnas", 3., 1., 32.)],
-            |u, v| {
-                let mut o = Obj::new("table", 180., 180., 800., 320.);
-                o.size = 23.;
-                o.text = (0..v[0] as usize)
-                    .map(|r| {
-                        (0..v[1] as usize)
-                            .map(|k| {
-                                format!(
-                                    "{} {}",
-                                    if r == 0 { tr("Columna") } else { tr("Celda") },
-                                    k + 1
-                                )
-                            })
-                            .collect::<Vec<_>>()
-                            .join("\t")
-                    })
-                    .collect::<Vec<_>>()
-                    .join("\n");
-                u.insert(o);
-                edit(u)
-            },
-        ),
+        "Tabla" => {
+            let (w, b) = dialog(u, "Insertar tabla");
+            let weak = Rc::downgrade(u);
+            picker::table(&w, &b, move |text| {
+                if let Some(u) = weak.upgrade() {
+                    let mut o = Obj::new("table", 180., 180., 800., 320.);
+                    o.size = 23.;
+                    o.text = text;
+                    u.insert(o)
+                }
+            })
+        }
         "Celda" => edit(u),
         "+ Fila" | "− Fila" | "+ Columna" | "− Columna" => u.objects(|o| {
             if sheet::supported(o)

@@ -243,7 +243,7 @@ fn settings(
             .position(|(code, _)| *code == i18n::language())
             .unwrap_or(0) as u32,
     );
-    col.append(&ui);
+    col.append(&picker::languages(&ui));
     let toggle = gtk::CheckButton::with_label(tr("Revisar ortografía"));
     toggle.set_active(prefs.enabled);
     toggle.set_sensitive(!paths.is_empty());

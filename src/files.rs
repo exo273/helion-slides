@@ -381,7 +381,7 @@ pub fn image(d: &Deck, i: usize, path: &Path, ext: &str) -> Res<()> {
 }
 pub fn export(u: &Rc<Ui>) {
     editor::finish(u, false);
-    tools::choice(
+    tools::export_choices(
         u,
         "Exportar",
         &[

@@ -113,12 +113,31 @@ pub fn open(u: &Rc<Ui>, key: &'static str) {
     let bar = Row::new(Horizontal, 6);
     right.append(&bar);
     let variants = gtk::DropDown::from_strings(&[tr("Original"), tr("Acento"), tr("Invertir")]);
-    if matches!(key, "Temas" | "Abrir plantilla") {
-        bar.append(&variants)
-    }
     let items = Rc::new(items);
     let current = Rc::new(Cell::new(selected));
     let page = Rc::new(Cell::new(0usize));
+    if matches!(key, "Temas" | "Abrir plantilla") {
+        let names = ["Original", "Acento", "Invertir"];
+        let menu = picker::menu(&variants, &names, 3, |b, i| {
+            let current = current.clone();
+            let items = items.clone();
+            picker::card(b, names[i], false, move |c, w, _| {
+                let mut d = items[current.get()].1.style_only();
+                variant(&mut d, i as u32);
+                for (k, s) in d.palette.iter().enumerate() {
+                    let color = gdk::RGBA::parse(s).unwrap_or(gdk::RGBA::BLACK);
+                    c.set_source_rgb(
+                        color.red() as f64,
+                        color.green() as f64,
+                        color.blue() as f64,
+                    );
+                    c.rectangle(w / 2. - 38. + 19. * k as f64, 7., 19., 40.);
+                    let _ = c.fill();
+                }
+            });
+        });
+        bar.append(&menu);
+    }
     let count = label("", "dim-label");
     count.set_hexpand(true);
     let update = Rc::new({
@@ -458,7 +477,7 @@ pub fn motion_tile(b: &Button, key: &'static str) {
     }
     illustrate(b, key, &a);
 }
-fn illustrate(b: &Button, name: &str, a: &DrawingArea) {
+pub fn illustrate(b: &Button, name: &str, a: &DrawingArea) {
     let col = Row::new(Vertical, 2);
     col.append(a);
     let l = Label::new(Some(tr(name)));
@@ -646,4 +665,63 @@ pub fn gradients(u: &Rc<Ui>) {
     });
     col.append(&custom);
     win.present();
+}
+
+pub fn export_icon(c: &gtk::cairo::Context, w: f64, h: f64, i: usize) {
+    let rect = |x: f64, y: f64, width: f64, height: f64| {
+        c.rectangle(x, y, width, height);
+        let _ = c.fill();
+    };
+    c.translate(w / 2., h / 2.);
+    if (3..=6).contains(&i) {
+        c.set_source_rgb(0.99, 0.98, 0.95);
+        rect(-19., -27., 38., 54.);
+        let n = [1, 2, 4, 6][i - 3];
+        let step = 48. / n as f64;
+        for j in 0..n {
+            let y = -24. + step * j as f64;
+            c.set_source_rgb(0.91, 0.35, 0.22);
+            if n == 1 {
+                rect(-16., y, 32., 18.)
+            } else {
+                rect(-16., y, 17., (step - 2.).min(12.))
+            }
+            c.set_source_rgb(0.56, 0.54, 0.52);
+            for k in 0..if n == 1 { 5 } else { 2 } {
+                if n == 1 {
+                    rect(-16., y + 23. + k as f64 * 5., 30., 1.)
+                } else {
+                    rect(4., y + 1. + k as f64 * 3., 12., 1.)
+                }
+            }
+        }
+    } else {
+        let (r, g, b) = match i {
+            0 => (0.84, 0.27, 0.12),
+            1 => (0.98, 0.59, 0.1),
+            2 => (0.9, 0.19, 0.24),
+            7 => (0.20, 0.55, 0.87),
+            8 => (0.18, 0.65, 0.51),
+            _ => (0.56, 0.43, 0.88),
+        };
+        c.set_source_rgb(r, g, b);
+        rect(-37., -21., 74., 42.);
+        c.set_source_rgb(1., 1., 1.);
+        if i < 3 {
+            rect(-30., -10., 30., 4.);
+            rect(-30., -1., 24., 2.);
+            rect(-30., 5., 20., 2.);
+            c.arc(18., 0., 11., 0., std::f64::consts::TAU);
+            let _ = c.fill();
+        } else {
+            c.arc(18., -9., 5., 0., std::f64::consts::TAU);
+            let _ = c.fill();
+            c.move_to(-32., 16.);
+            c.line_to(-12., -10.);
+            c.line_to(4., 9.);
+            c.line_to(13., 0.);
+            c.line_to(30., 16.);
+            let _ = c.fill();
+        }
+    }
 }

@@ -462,9 +462,7 @@ pub fn command(u: &Rc<Ui>, key: &'static str) -> bool {
             let s = u.editor.session.borrow();
             let o = &s.as_ref().unwrap().draft;
             let size = o.style_at(selection(&b).0).size.unwrap_or(o.size);
-            tools::fields(u, key, &[(key, size, 6., 400.)], |u, v| {
-                format(u, "Tamaño", &v[0].to_string())
-            })
+            tools::size_dialog(u, size, |u, v| format(u, "Tamaño", &v.to_string()))
         }
         "Color" | "Resaltado" => tools::paint(u, key),
         "Quitar resaltado" => format(u, "Resaltado", ""),
