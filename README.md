@@ -2,7 +2,7 @@
 
 [Plan de mejoras y pruebas por versión](ROADMAP.md)
 
-Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 1.0.0-rc.4 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
+Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 1.0.0-rc.5 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
 
 ![Editor con la presentación de bienvenida](assets/editor.png)
 
@@ -14,7 +14,17 @@ Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La v
 4. Añade notas bajo el lienzo y pulsa **F5** para presentar.
 5. Guarda el original en **.mslide**. Usa **Archivo → Exportar** para compartir copias.
 
-## Transparencia y esquinas en 1.0 RC4
+## Gráficos de cristal mate en 1.0 RC5
+
+Haz doble clic en un gráfico. En **Datos del gráfico** edita las filas y en **Materiales y 3D** revisa el resultado antes de pulsar **Aplicar**. Para comprobar la versión instalada, deja el puntero sobre el título de la ventana.
+
+**Columnas 3D** y **Anillo 3D** ya usan **Cristal mate**. En barras, columnas, pasteles y anillos existentes elige el material manualmente para mantener intactos los diseños anteriores. Prueba 18 % de transparencia (82 % de opacidad), 45 % de rugosidad y 16 % de redondeo. Al elegir el material se conserva cualquier transparencia explícita. Sube el redondeo hasta el 100 % para obtener una sección circular en las columnas 3D.
+
+Con profundidad positiva y una GPU compatible, un shader GLSL ES 3.0 dibuja prismas y sectores biselados con luz direccional y ambiental, reflejos GGX y Fresnel. Cairo aplica la transparencia al volumen completo y dibuja las sombras. La transmisión se aproxima con mezcla alfa, sin refracción del fondo. El motor utiliza EGL de Mesa fuera de pantalla, lee los píxeles y reutiliza imágenes en caché. Las regiones muy pequeñas, los circulares con más de 32 sectores y los equipos sin contexto compatible usan una aproximación con degradados de Cairo. Los efectos acelerados se incrustan como imágenes en PDF y SVG.
+
+Para compilar el shader se requieren un compilador C, cabeceras EGL y GLES 3 y bibliotecas EGL y GLESv2. Si faltan las cabeceras se compila la variante Cairo. Usa `MERIDIAN_GL_DEBUG=1 meridian-slides` para ver el dispositivo al mostrar un gráfico compatible o `MERIDIAN_CAIRO=1 meridian-slides` para desactivar esta ruta. La prueba `cargo test hardware_frost -- --ignored --nocapture` requiere aceleración por hardware.
+
+## Transparencia y esquinas
 
 En **Formato → Materiales y 3D**, escribe un porcentaje o mueve el deslizador. La cuadrícula de la vista previa solo sirve de referencia y se queda fuera de la presentación.
 
@@ -25,7 +35,7 @@ En **Formato → Materiales y 3D**, escribe un porcentaje o mueve el deslizador.
 
 Prueba los valores en el [ejemplo editable con franjas de contraste](assets/Cristal.mslide). Para conservar los ajustes de material usa el formato nativo. En otros formatos editables algunos efectos se simplifican.
 
-## Materiales y relieve en 1.0 RC3
+## Materiales y relieve
 
 Abre la plantilla [Materiales](assets/Materiales.mslide) o elige **Insertar → Gráfico → Columnas 3D** o **Anillo 3D**. Los valores son de ejemplo y puedes editarlos con doble clic. La galería de degradados incluye nueve combinaciones y permite seleccionar un color personalizado.
 
@@ -36,7 +46,7 @@ Abre la plantilla [Materiales](assets/Materiales.mslide) o elige **Insertar → 
 3. Para gráficos, selecciona una de las cuatro paletas. El botón **Anillo** cambia la forma de un gráfico circular. En los gráficos de líneas se aplica relieve a los marcadores.
 4. Pulsa **Aplicar** para actualizar la selección en un solo paso. Esc descarta la prueba. El degradado y los materiales son acabados alternativos para la misma figura.
 
-El relieve se dibuja mediante proyección y sombreado con Cairo. El ángulo modifica la proyección, sin rotación libre de cámara. El archivo nativo guarda los parámetros. PDF, SVG e imágenes conservan el aspecto. PPTX y ODP exportan gráficos editables, incluido el anillo, con una representación simplificada de los materiales y la perspectiva.
+Los demás acabados emplean proyección y sombreado con Cairo. El ángulo modifica la proyección, sin rotación libre de cámara. El archivo nativo guarda los parámetros. PDF, SVG e imágenes conservan el aspecto. PPTX y ODP exportan gráficos editables, incluido el anillo, con una representación simplificada de los materiales y la perspectiva.
 
 En la cinta, pasa el puntero por las miniaturas de **Transiciones** o **Animaciones** para ver el movimiento. **Organizar → Alinear** ilustra las seis alineaciones y las dos distribuciones.
 
@@ -197,7 +207,7 @@ En Linux x86-64 con bibliotecas compatibles, extrae el paquete y ejecuta `./inst
 
 ### Paquete Flatpak
 
-El paquete x86-64 requiere GNOME Platform 51. Instala el paquete local con `flatpak install --user ./Meridian-Slides-1.0.0-rc.4-Linux-x86_64.flatpak`. Usa `flatpak run io.github.exo273.MeridianSlides` para abrirlo. El paquete usa los selectores de archivos del escritorio y tiene sus propios datos. Para el corrector puedes añadir los pares .aff y .dic en el subdirectorio dictionaries de los datos de la aplicación. Para empaquetarlo desde el binario compilado ejecuta `bash packaging/flatpak.sh` con la plataforma 51 instalada.
+El paquete x86-64 requiere GNOME Platform 51. Instala el paquete local con `flatpak install --user ./Meridian-Slides-1.0.0-rc.5-Linux-x86_64.flatpak`. Usa `flatpak run io.github.exo273.MeridianSlides` para abrirlo. El paquete usa los selectores de archivos del escritorio y tiene sus propios datos. Para el corrector puedes añadir los pares .aff y .dic en el subdirectorio dictionaries de los datos de la aplicación. Para empaquetarlo desde el binario compilado ejecuta `bash packaging/flatpak.sh` con la plataforma 51 instalada.
 
 ### Compilación
 

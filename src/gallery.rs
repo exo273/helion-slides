@@ -232,7 +232,8 @@ fn chart_sample(n: usize) -> Obj {
     o.text = "A\t25\nB\t50\nC\t40\nD\t70".into();
     if n >= 4 {
         o.surface = surface::Finish {
-            material: surface::Material::Glass,
+            material: surface::Material::Frosted,
+            rounding: Some(16),
             depth: 72,
             angle: 77,
             shade: true,

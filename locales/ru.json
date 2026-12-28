@@ -353,5 +353,7 @@
   "Columnas 3D": "Столбцы 3D",
   "Anillo 3D": "Кольцо 3D",
   "Transparencia": "Прозрачность",
-  "Redondeo": "Скругление углов"
+  "Redondeo": "Скругление углов",
+  "Cristal mate": "Матовое стекло",
+  "Rugosidad": "Шероховатость"
 }
