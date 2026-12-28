@@ -1,0 +1,79 @@
+# Meridian Slides · Plan de mejoras
+
+Punto de partida — [0.2.0](https://github.com/exo273/meridian-slides/commit/7d6abd47f1d845d29ac4422abc0c2aa0339aec16). Las versiones siguientes son propuestas. Cada casilla representa un resultado que se puede probar.
+
+La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, miniaturas, temas, diseños, notas, tablas, gráficos de una serie, herramientas de presentación y exportación. Las seis pruebas automatizadas pasan. La compatibilidad con PowerPoint de escritorio sigue pendiente de verificación.
+
+## 0.2.1 · Corregir antes de ampliar
+
+- [ ] **Pegado entre aplicaciones.** Copiar una forma, copiar después texto en otra aplicación y pegar en Slides debe insertar el texto más reciente. Duplicar tampoco debe reemplazar el portapapeles. [Código](src/tools.rs)
+- [ ] **Recuperación al abrir desde Archivos.** Con una copia pendiente, abrir otro archivo y descartar la recuperación debe abrir el archivo solicitado. Si se recupera el trabajo, ofrecer guardarlo antes de continuar. [Código](src/files.rs)
+- [ ] **Diapositivas ocultas.** Indicar cuántas hay y ofrecer incluirlas o excluirlas en PDF, folletos e imágenes por lote. Comprobar también Inicio y Fin al presentar. [Exportación](src/files.rs) y [presentación](src/show.rs)
+- [ ] **Grupos.** Al duplicar dos grupos conectados, conservar los grupos y conectores internos con identificadores independientes de los originales. [Código](src/tools.rs)
+
+## 0.3 · Escribir directamente sobre la diapositiva
+
+- [ ] Doble clic para colocar el cursor en la palabra elegida. Escribir con un cuadro seleccionado inicia la edición. Esc cancela y un clic fuera confirma.
+- [ ] Aplicar negrita, cursiva, subrayado, color, resaltado, tamaño y enlaces a una selección parcial. Reflejar el formato activo en Inicio.
+- [ ] Editar viñetas y numeración por párrafo con sangría, Tab y Mayús+Tab. Mantener el corrector y las sugerencias en el lienzo.
+- [ ] Conservar el formato parcial al deshacer, rehacer, guardar, presentar y exportar a PDF y PPTX. Abrir archivos anteriores sin convertirlos manualmente.
+
+**Prueba de salida.** En la plantilla Bienvenida, destacar solo «Slides», editar a 150 % de zoom y comparar el resultado tras reabrir y exportar. El cursor y el texto deben coincidir con la posición del ratón.
+
+## 0.4 · Manipular objetos con precisión
+
+- [ ] Ocho tiradores de tamaño, control de rotación y ajuste proporcional para fotografías. Respetar la rotación al seleccionar.
+- [ ] Panel de capas a la derecha con nombre, visibilidad, bloqueo y reordenación. Añadir subir o bajar una posición.
+- [ ] Alinear a cada borde, al centro o a la selección. Mostrar distancias al distribuir objetos.
+- [ ] Pegar capturas e imágenes desde el sistema, arrastrar archivos desde Archivos y recortar con un marco desplazable.
+
+**Prueba de salida.** Construir una cuadrícula de imágenes, recortar una sin deformarla y mover un grupo sin perder los conectores.
+
+## 0.5 · Patrón visual y plantillas
+
+- [ ] Editor del patrón con marcadores de título, texto, imagen, pie, logo y número. Distinguir propiedades heredadas de cambios locales.
+- [ ] Cambiar el diseño de una diapositiva existente sin perder contenido. Restablecer el diseño y deshacer el cambio.
+- [ ] Galería de temas y plantillas con miniaturas, previsualización y variantes.
+- [ ] Vista de clasificador para seleccionar, mover y duplicar varias diapositivas o secciones completas.
+
+**Prueba de salida.** Actualizar logo y tipografía en veinte diapositivas y mantener una portada personalizada.
+
+## 0.6 · Animaciones y presentación
+
+- [ ] Panel de animaciones con arrastre, varios efectos por objeto, duración y retraso independientes de la transición.
+- [ ] Sincronizar «Con la anterior» y «Después de la anterior». Previsualizar la secuencia y retroceder un paso.
+- [ ] Mostrar al orador la etapa de animación que ve el público. Elegir e intercambiar monitores y recuperar la vista al desconectar el proyector.
+- [ ] Ensayar tiempos, pausar el cronómetro y saltar mediante miniaturas sin proyectar las notas.
+
+**Prueba de salida.** Ensayar con dos pantallas y un pasador USB. Verificar que las notas nunca aparezcan en la pantalla del público.
+
+## 0.7 · Tablas, gráficos y multimedia
+
+- [ ] Editar celdas directamente, pegar rangos desde Calc, ajustar filas y columnas, combinar en vertical y aplicar bordes individuales.
+- [ ] Admitir varias series, leyenda, ejes, unidades, etiquetas y gráficos apilados. Avisar al superar el límite actual de 80 filas.
+- [ ] Elegir entre enlazar o incluir audio y vídeo en el archivo. Añadir reproducción dentro del lienzo, inicio automático y reparación de enlaces rotos.
+
+**Prueba de salida.** Transportar un archivo con vídeo incluido a otro equipo sin acceso a la ruta original y editar un gráfico de dos series.
+
+## 0.8 · Intercambio con PowerPoint e Impress
+
+- [ ] Mostrar al importar un informe por diapositiva de fuentes sustituidas, objetos incompatibles y elementos convertidos en imágenes.
+- [ ] Conservar patrones, diseños, grupos, recortes, degradados y efectos compatibles en PPTX. Evitar que una segunda exportación duplique elementos del patrón.
+- [ ] Mantener tablas y gráficos editables en ODP. Hoy se exportan como imágenes.
+- [ ] Comparar archivos creados en PowerPoint, Impress y Slides al abrir, editar, guardar y volver a abrir. Registrar diferencias en texto, geometría, notas y reproducción.
+
+**Prueba de salida.** Publicar una matriz de compatibilidad por función con aplicaciones y versiones realmente probadas. Distinguir fidelidad visual de editabilidad.
+
+## 0.9 · Trabajo diario y preparación de 1.0
+
+- [ ] Varias presentaciones abiertas, recientes, búsqueda y reemplazo, historial y recuperación independiente por documento.
+- [ ] Medir apertura, edición, memoria y guardado con 100 diapositivas y fotografías grandes. Evitar bloqueos durante exportaciones largas y permitir cancelarlas.
+- [ ] Revisar traducciones en los 14 idiomas, navegación por teclado, lector de pantalla, contraste y escalado fraccionario.
+- [ ] Probar instalación limpia y actualizaciones en Wayland y X11. Preparar paquete Flatpak y documentación de respaldo.
+
+## Comprobaciones para cada entrega
+
+1. Ejecutar `cargo fmt --check` y `cargo test --locked`. Añadir una prueba de regresión por cada fallo corregido cuando sea automatizable.
+2. Abrir una copia de [Bienvenida](assets/Bienvenida.mslide), editarla, deshacer, guardar, reabrir, presentar y exportar.
+3. Revisar los modos claro y oscuro, la cinta compacta y el escalado a 100 % y 150 %.
+4. Marcar únicamente lo verificado y documentar en el README cualquier limitación de intercambio.
