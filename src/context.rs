@@ -249,6 +249,7 @@ fn context_smoke() {
     adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceDark);
     settle();
 
+    assert!(u.title.text().ends_with("·   Helion Slides"));
     eprintln!("HEIGHT {}", u.ribbon.height());
     assert!(u.ribbon.height() <= 44);
     let shot = gtk::WidgetPaintable::new(Some(&u.win));
@@ -296,12 +297,29 @@ fn context_smoke() {
         settle();
     };
 
+    let control = |key: &str| {
+        u.editor
+            .buttons
+            .borrow()
+            .iter()
+            .find(|(k, _)| *k == key)
+            .unwrap()
+            .1
+            .label()
+            .unwrap()
+            .to_string()
+    };
+    assert_eq!(control("Fuente"), tr("Fuente"));
+    assert_eq!(control("Tamaño"), tr("Tamaño"));
     u.insert(Obj::text("Texto", 120., 120., 280., 100., 24., false));
     let id = u.sel.borrow()[0];
     editor::start(&u, Some(id), None, None);
     let buffer = u.editor.view.buffer();
     buffer.select_range(&buffer.start_iter(), &buffer.iter_at_offset(3));
 
+    editor::sync(&u);
+    assert_eq!(control("Tamaño"), "24  ▾");
+    assert!(control("Fuente").ends_with("  ▾"));
     let bar = u.ribbon.upcast_ref::<gtk::Widget>();
     let ink = find(bar, "Color").unwrap();
     let high = find(bar, "Resaltado").unwrap();
@@ -354,6 +372,8 @@ fn context_smoke() {
     find(bar, "Relleno").unwrap().emit_clicked();
     assert_eq!(u.deck.borrow().slides[0].objects[id].fill, "#4472c4");
     u.insert(Obj::new("rect", 180., 180., 140., 90.));
+    assert_eq!(control("Fuente"), tr("Fuente"));
+    assert_eq!(control("Tamaño"), tr("Tamaño"));
     let n = u.deck.borrow().slides[0].objects.len();
     canvas(&u, None);
     check(u.canvas.upcast_ref(), "Duplicar");
