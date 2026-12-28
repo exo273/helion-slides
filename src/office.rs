@@ -304,7 +304,7 @@ fn ppt(d: &Deck, z: &mut Archive) -> Res<()> {
                         props += &fill(d, &paint.bg);
                         let mut t = o.clone();
                         t.bold = paint.bold;
-                        t.ink = paint.ink.into();
+                        t.ink = paint.ink;
                         body += &format!(
                             "<a:tc{merge}><a:txBody><a:bodyPr/><a:lstStyle/>{}</a:txBody><a:tcPr>{}</a:tcPr></a:tc>",
                             {

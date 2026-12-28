@@ -143,6 +143,12 @@ La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, 
 - [x] Guardar estilos por nombre en la presentación y las plantillas nativas.
 - [x] Comprobar la reutilización tras reabrir el documento y la herencia de diapositivas independientes.
 
+## 1.0.0-rc.10 · Color de las letras en tablas
+
+- [x] Elegir un color de texto común o por zona y volver al contraste automático.
+- [x] Conservar el fondo de los estilos oscuros al entrar en Personalizar.
+- [x] Comprobar que los estilos guardados y los archivos nativos conservan los colores y que PPTX y ODP incluyen el color aplicado.
+
 ## Comprobaciones para cada entrega
 
 1. Ejecutar `cargo fmt --check` y `cargo test --locked`. Añadir una prueba de regresión por cada fallo corregido cuando sea automatizable.

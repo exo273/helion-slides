@@ -371,5 +371,7 @@
   "Nombre del estilo": "Style name",
   "Guardar estilo": "Save style",
   "Mis estilos": "My styles",
-  "Sin estilos guardados": "No saved styles"
+  "Sin estilos guardados": "No saved styles",
+  "Texto de toda la tabla": "Text for entire table",
+  "Contraste automático": "Automatic contrast"
 }

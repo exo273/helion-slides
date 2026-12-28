@@ -233,7 +233,7 @@ fn table(c: &C, d: &Deck, o: &Obj) {
             paint.bold,
         );
         t.font = o.font.clone();
-        t.ink = paint.ink.into();
+        t.ink = paint.ink;
         c.translate(x + 2., y + 2.);
         text(c, d, &t, &cell.content(&rows));
         c.restore().unwrap()
