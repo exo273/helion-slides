@@ -1,4 +1,7 @@
-# Helion Slides
+<div align="center">
+  <img src="helion-slides.svg" width="88" alt="">
+  <h1>Helion Slides</h1>
+</div>
 
 [Plan de mejoras y pruebas por versión](ROADMAP.md)
 
@@ -350,3 +353,7 @@ Los recursos de los editores se incluyen en `engines/assets` y sus licencias en 
 [Helion Notes](https://github.com/exo273/helion-notes) · [Helion Docs](https://github.com/exo273/helion-docs) · [Helion Slides](https://github.com/exo273/helion-slides) · Helion Sheets (próximamente)
 
 [Icono completo](helion-slides.svg) · [Icono tipo sticker](helion-slides-sticker.svg)
+
+## Recursos del proyecto
+
+[Logo](helion-slides.svg) · [Icono tipo sticker](helion-slides-sticker.svg) · [Convenciones de commits](CONTRIBUTING.md)
