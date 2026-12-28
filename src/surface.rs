@@ -17,6 +17,8 @@ use Material::*;
 #[serde(default)]
 pub struct Finish {
     pub material: Material,
+    pub transparency: Option<u8>,
+    pub rounding: Option<u8>,
     pub depth: u8,
     pub angle: i16,
     pub light: u8,
@@ -28,6 +30,8 @@ impl Default for Finish {
     fn default() -> Self {
         Self {
             material: Flat,
+            transparency: None,
+            rounding: None,
             depth: 0,
             angle: 55,
             light: 65,
@@ -63,6 +67,34 @@ pub fn series(o: &Obj, i: usize) -> &'static str {
     }
 }
 impl Finish {
+    pub fn transparency(self) -> u8 {
+        self.transparency
+            .unwrap_or(if self.material == Glass { 40 } else { 0 })
+            .min(100)
+    }
+    pub fn alpha(self) -> f64 {
+        1. - self.transparency() as f64 / 100.
+    }
+    pub fn round(self) -> f64 {
+        self.rounding.unwrap_or(0).min(100) as f64 / 200.
+    }
+    // Composite the whole solid once, including the extruded back layers.
+    // Limit the intermediate surface to the painted region.
+    pub fn layer(self, c: &C, draw: impl FnOnce()) {
+        let alpha = self.alpha();
+        if alpha >= 1. {
+            draw();
+            return;
+        }
+        if alpha <= 0. {
+            return;
+        }
+        c.push_group();
+        draw();
+        c.pop_group_to_source().unwrap();
+        c.paint_with_alpha(alpha).unwrap();
+    }
+
     pub fn active(self) -> bool {
         self.material != Flat || self.depth > 0 || self.shade
     }
@@ -80,7 +112,14 @@ impl Finish {
         let stops: &[(f64, f64)] = match self.material {
             Flat => &[(0., 0.), (1., 0.)],
             Matte => &[(0., 0.35), (0.7, 0.), (1., -0.13)],
-            Glass => &[(0., 0.72), (0.3, 0.28), (0.64, 0.04), (1., 0.47)],
+            Glass => &[
+                (0., 0.83),
+                (0.26, 0.16),
+                (0.45, 0.34),
+                (0.47, 0.02),
+                (0.77, -0.14),
+                (1., 0.53),
+            ],
             Metal => &[
                 (0., -0.42),
                 (0.21, 0.32),
@@ -95,13 +134,7 @@ impl Finish {
         for &(t, v) in stops {
             let k = (shade + v * self.light.min(100) as f64 / 80.).clamp(-1., 1.);
             let tone = |n: f64| n * (1. - k.abs()) + k.max(0.);
-            grad.add_color_stop_rgba(
-                t,
-                tone(r),
-                tone(g),
-                tone(b),
-                if self.material == Glass { 0.76 } else { 1. },
-            );
+            grad.add_color_stop_rgba(t, tone(r), tone(g), tone(b), 1.);
         }
         c.set_source(&grad).unwrap()
     }
@@ -178,14 +211,32 @@ impl Finish {
         );
         c.scale(1., tilt);
         c.new_path();
-        c.arc(0., 0., r, start + gap, end - gap);
-        if self.ring {
-            c.arc_negative(0., 0., r * 0.56, end - gap, start + gap)
+        let (a, b) = (start + gap, end - gap);
+        let inner = if self.ring { r * 0.56 } else { 0. };
+        let radius = if gap == 0. {
+            0.
         } else {
-            c.line_to(0., 0.)
+            (r - inner).min(r * 0.6).min((b - a) * r * 0.54) * self.round()
+        };
+        let corner = |angle: f64, dist: f64, to: f64, len: f64| {
+            let (x, y) = (angle.cos() * dist, angle.sin() * dist);
+            c.curve_to(x, y, x, y, to.cos() * len, to.sin() * len)
+        };
+        c.arc(0., 0., r, a + radius / r, b - radius / r);
+        corner(b, r, b, r - radius);
+        if self.ring {
+            c.line_to(b.cos() * (inner + radius), b.sin() * (inner + radius));
+            corner(b, inner, b - radius / inner, inner);
+            c.arc_negative(0., 0., inner, b - radius / inner, a + radius / inner);
+            corner(a, inner, a, inner + radius);
+        } else {
+            c.line_to(b.cos() * radius, b.sin() * radius);
+            corner(0., 0., a, radius);
         }
+        c.line_to(a.cos() * (r - radius), a.sin() * (r - radius));
+        corner(a, r, a + radius / r, r);
         c.close_path();
-        self.face(c, base, depth * dx, depth * dy / tilt);
+        self.layer(c, || self.face(c, base, depth * dx, depth * dy / tilt));
         c.new_path();
         c.restore().unwrap()
     }
@@ -218,46 +269,74 @@ impl Finish {
             c.set_line_join(cairo::LineJoin::Round);
             c.stroke().unwrap();
         };
-        if self.shade {
-            c.save().unwrap();
-            c.translate(width / 2., rise / 2.);
-            c.scale(width.max(0.1) * 0.84, (depth * 0.9).max(3.));
-            let g = cairo::RadialGradient::new(0., 0., 0., 0., 0., 1.);
-            let (r, gc, b) = render::rgb(base);
-            g.add_color_stop_rgba(0., r * 0.6, gc * 0.6, b * 0.6, 0.37);
-            g.add_color_stop_rgba(1., r, gc, b, 0.);
-            c.arc(0., 0., 1., 0., TAU);
-            c.set_source(&g).unwrap();
-            c.fill().unwrap();
-            c.restore().unwrap();
-        }
-        if depth < 0.1 {
-            surface(&[(0., 0.), (width, 0.), (width, h), (0., h)], 0.);
-        } else {
-            let t = h - rise;
-            surface(
-                &[(0., rise), (split, 0.), (split, h - 2. * rise), (0., t)],
-                -0.04,
-            );
-            surface(
-                &[
-                    (split, 0.),
-                    (width, rise),
-                    (width, t),
-                    (split, h - 2. * rise),
-                ],
-                -0.24,
-            );
-            surface(
-                &[
-                    (0., t),
-                    (width - split, h),
-                    (width, t),
-                    (split, h - 2. * rise),
-                ],
-                0.21,
-            );
-        }
+        let pad = width.max(16.);
+        c.rectangle(-pad, h.min(0.) - pad, width + 2. * pad, h.abs() + 2. * pad);
+        c.clip();
+        self.layer(c, || {
+            if self.shade {
+                c.save().unwrap();
+                c.translate(width / 2., rise / 2.);
+                c.scale(width.max(0.1) * 0.84, (depth * 0.9).max(3.));
+                let g = cairo::RadialGradient::new(0., 0., 0., 0., 0., 1.);
+                let (r, gc, b) = render::rgb(base);
+                g.add_color_stop_rgba(0., r * 0.6, gc * 0.6, b * 0.6, 0.37);
+                g.add_color_stop_rgba(1., r, gc, b, 0.);
+                c.arc(0., 0., 1., 0., TAU);
+                c.set_source(&g).unwrap();
+                c.fill().unwrap();
+                c.restore().unwrap();
+            }
+            if self.round() > 0. {
+                c.new_path();
+                if depth < 0.1 {
+                    c.save().unwrap();
+                    c.translate(0., h.min(0.));
+                    shapes::rounded(c, "rect", width, h.abs(), self.rounding);
+                    c.restore().unwrap()
+                } else {
+                    shapes::polygon(
+                        c,
+                        &[
+                            (0., rise),
+                            (split, 0.),
+                            (width, rise),
+                            (width, h - rise),
+                            (width - split, h),
+                            (0., h - rise),
+                        ],
+                        self.round(),
+                    )
+                }
+                c.clip()
+            }
+            if depth < 0.1 {
+                surface(&[(0., 0.), (width, 0.), (width, h), (0., h)], 0.);
+            } else {
+                let t = h - rise;
+                surface(
+                    &[(0., rise), (split, 0.), (split, h - 2. * rise), (0., t)],
+                    -0.04,
+                );
+                surface(
+                    &[
+                        (split, 0.),
+                        (width, rise),
+                        (width, t),
+                        (split, h - 2. * rise),
+                    ],
+                    -0.24,
+                );
+                surface(
+                    &[
+                        (0., t),
+                        (width - split, h),
+                        (width, t),
+                        (split, h - 2. * rise),
+                    ],
+                    0.21,
+                );
+            }
+        });
         c.restore().unwrap()
     }
 }
@@ -277,7 +356,19 @@ fn preview(d: Rc<Deck>, mut o: Obj, state: Rc<Cell<Finish>>, w: i32, h: i32) -> 
         let (w, h) = (w as f64, h as f64);
         shapes::path(c, "roundRect", w, h);
         render::color(c, d.color("paper"));
-        c.fill().unwrap();
+        c.fill_preserve().unwrap();
+        c.clip();
+        // A checkerboard in the inspector only makes the transmitted light visible.
+        if h > 80. && state.get().transparency() > 0 {
+            let (r, g, b) = render::rgb(d.color("ink"));
+            c.set_source_rgba(r, g, b, 0.14);
+            for row in 0..(h / 18.).ceil() as i32 {
+                for col in ((row % 2)..(w / 18.).ceil() as i32).step_by(2) {
+                    c.rectangle(col as f64 * 18., row as f64 * 18., 18., 18.);
+                }
+            }
+            c.fill().unwrap();
+        }
         let z = (w / o.w).min(h / o.h) * if chart(&o.kind) { 0.92 } else { 0.72 };
         c.translate((w - o.w * z) / 2., (h - o.h * z) / 2.);
         c.scale(z, z);
@@ -328,11 +419,11 @@ pub fn open(u: &Rc<Ui>) {
             .child(&body)
             .hscrollbar_policy(gtk::PolicyType::Never)
             .propagate_natural_height(true)
-            .max_content_height(500)
+            .max_content_height(570)
             .build(),
     );
     let state = Rc::new(Cell::new(o.surface));
-    let view = preview(style.clone(), o.clone(), state.clone(), 400, 186);
+    let view = preview(style.clone(), o.clone(), state.clone(), 400, 154);
     body.append(&view);
     let refresh = Rc::new({
         let state = state.clone();
@@ -347,6 +438,7 @@ pub fn open(u: &Rc<Ui>) {
     let row = Row::new(Horizontal, 6);
     row.set_homogeneous(true);
     body.append(&row);
+    let opacity = gtk::Adjustment::new(o.surface.transparency() as f64, 0., 100., 1., 10., 0.);
     let mut group = None;
     for (name, mat) in [
         ("Plano", Flat),
@@ -376,12 +468,15 @@ pub fn open(u: &Rc<Ui>) {
         b.set_active(mat == o.surface.material);
         let set = refresh.clone();
         let s = state.clone();
+        let adj = opacity.clone();
         b.connect_toggled(move |b| {
             if b.is_active() {
-                set(Finish {
+                let f = Finish {
                     material: mat,
                     ..s.get()
-                })
+                };
+                set(f);
+                adj.set_value(f.transparency() as f64);
             }
         });
         row.append(&b);
@@ -395,14 +490,45 @@ pub fn open(u: &Rc<Ui>) {
         ("Profundidad", 0., 100., o.surface.depth as f64),
         ("Ángulo 3D", -180., 180., o.surface.angle as f64),
         ("Iluminación", 0., 100., o.surface.light as f64),
+        ("Transparencia", 0., 100., o.surface.transparency() as f64),
+        (
+            "Redondeo",
+            0.,
+            100.,
+            o.surface
+                .rounding
+                .unwrap_or(if o.kind == "roundRect" { 33 } else { 0 }) as f64,
+        ),
     ]
     .into_iter()
     .enumerate()
     {
+        if i == 4
+            && matches!(
+                o.kind.as_str(),
+                "ellipse" | "cloud" | "heart" | "donut" | "plot"
+            )
+        {
+            continue;
+        }
         let a = gtk::Scale::with_range(Horizontal, lo, hi, 1.);
+        if i == 3 {
+            a.set_adjustment(&opacity)
+        }
         a.set_hexpand(true);
-        a.set_draw_value(true);
-        a.set_value_pos(gtk::PositionType::Right);
+        a.set_draw_value(false);
+        let spin = gtk::SpinButton::new(Some(&a.adjustment()), 1., 0);
+        spin.set_numeric(true);
+        spin.set_width_chars(4);
+        spin.update_property(&[gtk::accessible::Property::Label(tr(name))]);
+        grid.attach(&spin, 2, i as i32, 1, 1);
+        grid.attach(
+            &Label::new(Some(if i == 1 { "°" } else { "%" })),
+            3,
+            i as i32,
+            1,
+            1,
+        );
         a.set_digits(0);
         a.set_value(value);
         a.update_property(&[gtk::accessible::Property::Label(tr(name))]);
@@ -414,7 +540,13 @@ pub fn open(u: &Rc<Ui>) {
             match i {
                 0 => f.depth = v as u8,
                 1 => f.angle = v as i16,
-                _ => f.light = v as u8,
+                2 => f.light = v as u8,
+                3 => {
+                    if f.transparency() != v as u8 {
+                        f.transparency = Some(v as u8)
+                    }
+                }
+                _ => f.rounding = Some(v as u8),
             }
             set(f)
         });
@@ -526,4 +658,145 @@ pub fn open(u: &Rc<Ui>) {
             }
         })
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn pixel(shape: &Obj, x: usize, y: usize) -> u8 {
+        let mut s = cairo::ImageSurface::create(cairo::Format::ARgb32, 160, 160).unwrap();
+        {
+            let c = C::new(&s).unwrap();
+            render::draw(&c, &Deck::default(), shape, 0);
+        }
+        let i = y * s.stride() as usize + 4 * x;
+        let data = s.data().unwrap();
+        u32::from_ne_bytes(data[i..i + 4].try_into().unwrap()).to_be_bytes()[0]
+    }
+    #[test]
+    fn volume_alpha_applies_once() {
+        let mut shape = Obj::new("rect", 10., 10., 100., 100.);
+        shape.fill = "accent".into();
+        shape.surface = Finish {
+            material: Glass,
+            depth: 100,
+            shade: true,
+            ..Default::default()
+        };
+        assert_eq!(pixel(&shape, 60, 60), 153);
+        for (percent, expected) in [(0, 255), (25, 191), (50, 128), (100, 0)] {
+            shape.surface.transparency = Some(percent);
+            assert!(pixel(&shape, 60, 60).abs_diff(expected) <= 1);
+            assert!(pixel(&shape, 109, 72).abs_diff(expected) <= 1);
+        }
+    }
+    #[test]
+    fn corners_are_scalable_and_persistent() {
+        let mut o = Obj::new("rect", 10., 10., 100., 100.);
+        o.fill = "accent".into();
+        assert_eq!(pixel(&o, 12, 12), 255);
+        o.surface.rounding = Some(100);
+        o.surface.transparency = Some(32);
+        assert_eq!(pixel(&o, 12, 12), 0);
+        assert!(pixel(&o, 60, 60).abs_diff(173) <= 1);
+        let mut d = Deck::default();
+        d.slides[0].objects = vec![o];
+        let dir = std::env::temp_dir().join(glib::uuid_string_random().as_str());
+        fs::create_dir(&dir).unwrap();
+        let file = dir.join("corners.mslide");
+        atomic(&file, &files::native(&d).unwrap()).unwrap();
+        assert_eq!(office::read(&file).unwrap(), d);
+        for od in [true, false] {
+            let p = dir.join(if od { "demo.odp" } else { "demo.pptx" });
+            office::write(&d, &p, od).unwrap();
+            let read = office::read(&p).unwrap();
+            let o = &read.slides[0].objects[0];
+            assert!(pixel(o, 60, 60).abs_diff(173) <= 1);
+            assert_eq!(pixel(o, 12, 12), 0);
+        }
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn chart_faces_respect_transparency() {
+        for p in [0, 40, 100] {
+            let f = Finish {
+                material: Glass,
+                depth: 75,
+                shade: true,
+                transparency: Some(p),
+                rounding: Some(70),
+                ring: true,
+                ..Default::default()
+            };
+            for i in 0..3 {
+                let mut s = cairo::ImageSurface::create(cairo::Format::ARgb32, 220, 220).unwrap();
+                {
+                    let c = C::new(&s).unwrap();
+                    match i {
+                        0 => f.column(&c, "#dd4488", 30., 178., 72., -134., false),
+                        1 => f.column(&c, "#dd4488", 182., 30., -140., 70., true),
+                        _ => f.sector(&c, "#dd4488", 110., 110., 83., 0., 2.9),
+                    }
+                }
+                let peak = s
+                    .data()
+                    .unwrap()
+                    .chunks_exact(4)
+                    .map(|a| u32::from_ne_bytes(a.try_into().unwrap()).to_be_bytes()[0])
+                    .max()
+                    .unwrap();
+                assert!(peak.abs_diff((255. * f.alpha()).round() as u8) <= 1);
+            }
+        }
+    }
+}
+
+#[test]
+fn glass_on_contrasting_background() {
+    let mut d = Deck::default();
+    let s = &mut d.slides[0];
+    s.objects.clear();
+    let mut add =
+        |text: &str, x, y, w, size, bold| s.objects.push(Obj::text(text, x, y, w, 74., size, bold));
+    add("Cristal y esquinas", 72., 50., 1100., 48., true);
+    add("Transparencia", 72., 158., 1000., 26., true);
+    add("Redondeo", 72., 417., 1000., 26., true);
+    for (i, p) in [0, 25, 50, 75, 100].into_iter().enumerate() {
+        let x = 78. + i as f64 * 234.;
+        for y in [348., 610.] {
+            add(&format!("{p} %"), x + 48., y, 136., 22., false);
+        }
+    }
+    for (row, y) in [219., 480.].into_iter().enumerate() {
+        for (offset, color, h) in [(29., "#244e84", 35.), (70., "#20ab9c", 15.)] {
+            let mut o = Obj::new("roundRect", 45., y + offset, 1186., h);
+            o.fill = color.into();
+            o.surface.rounding = Some(100);
+            s.objects.push(o);
+        }
+        for (i, p) in [0, 25, 50, 75, 100].into_iter().enumerate() {
+            let mut o = Obj::new("rect", 78. + i as f64 * 234., y, 170., 112.);
+            o.fill = "accent".into();
+            o.surface = Finish {
+                material: Glass,
+                depth: 54,
+                shade: true,
+                transparency: Some(if row == 0 { p } else { 40 }),
+                rounding: Some(if row == 0 { 45 } else { p }),
+                ..Default::default()
+            };
+            s.objects.push(o);
+        }
+    }
+    let pic = render::bitmap(&d, 0);
+    let bytes = pic.read_pixel_bytes();
+    let row = 260 * pic.rowstride() as usize;
+    let pixel = |x: usize| &bytes.as_ref()[row + x * 4..row + x * 4 + 3];
+    assert_eq!(pixel(1080), pixel(60));
+    assert_ne!(pixel(135), pixel(60));
+    if let Some(folder) = std::env::var_os("SLIDES_FINISH_TEST") {
+        let dir = PathBuf::from(folder);
+        atomic(&dir.join("Cristal.mslide"), &files::native(&d).unwrap()).unwrap();
+        files::image(&d, 0, &dir.join("Cristal.png"), "png").unwrap();
+    }
 }

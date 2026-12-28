@@ -351,5 +351,7 @@
   "Ángulo 3D": "3D angle",
   "Iluminación": "Lighting",
   "Columnas 3D": "3D columns",
-  "Anillo 3D": "3D doughnut"
+  "Anillo 3D": "3D doughnut",
+  "Transparencia": "Transparency",
+  "Redondeo": "Corner rounding"
 }

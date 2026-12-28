@@ -351,5 +351,7 @@
   "Ángulo 3D": "3D-Winkel",
   "Iluminación": "Beleuchtung",
   "Columnas 3D": "3D-Säulen",
-  "Anillo 3D": "3D-Ring"
+  "Anillo 3D": "3D-Ring",
+  "Transparencia": "Transparenz",
+  "Redondeo": "Eckenrundung"
 }

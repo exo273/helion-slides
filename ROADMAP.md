@@ -2,7 +2,7 @@
 
 Punto de partida — [0.2.0](https://github.com/exo273/meridian-slides/commit/7d6abd47f1d845d29ac4422abc0c2aa0339aec16). Las versiones siguientes son propuestas. Cada casilla representa un resultado que se puede probar.
 
-La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, miniaturas, temas, diseños, notas, tablas, gráficos multiserie, herramientas de presentación y exportación. La 1.0 RC3 supera 37 pruebas generales y cinco específicas. La compatibilidad con PowerPoint de escritorio sigue pendiente de verificación.
+La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, miniaturas, temas, diseños, notas, tablas, gráficos multiserie, herramientas de presentación y exportación. La 1.0 RC4 supera 41 pruebas generales y cinco específicas. La compatibilidad con PowerPoint de escritorio sigue pendiente de verificación.
 
 ## 0.2.1 · Correcciones incluidas en 0.3.0
 
@@ -105,6 +105,12 @@ La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, 
 - [x] Galería de degradados, demostraciones de movimiento en la cinta y diagramas para alinear y distribuir.
 - [x] La prueba `materials_and_editable_charts` reabre la plantilla nativa, genera PNG y PDF y verifica que los anillos mantengan sus datos en PPTX y ODP. Con SLIDES_FINISH_TEST se puede indicar un directorio vacío para inspeccionar los resultados.
 - [ ] Conservar los efectos de volumen al intercambiar gráficos editables con otras aplicaciones.
+
+## 1.0.0-rc.4 · Transparencia y esquinas
+
+- [x] Componer cada volumen antes de aplicar la transparencia. Comprobar los canales alfa de formas, barras, columnas y sectores.
+- [x] Ajustar el redondeo en la vista previa, permitir entrada numérica y guardar las preferencias en el objeto.
+- [x] Verificar los extremos de transparencia sobre un fondo de contraste y reabrir un rectángulo redondeado desde MSLIDE, PPTX y ODP.
 
 ## Comprobaciones para cada entrega
 

@@ -50,16 +50,49 @@ fn ratio(k: &str) -> f64 {
         _ => 1.55,
     }
 }
-pub fn path(c: &Context, k: &str, w: f64, h: f64) {
-    c.new_path();
-    c.save().unwrap();
-    c.scale(w, h);
-    let poly = |pts: &[(f64, f64)]| {
+// Round a closed contour with tangent curves. Adjacent corners never
+// consume more than half the length of a shared edge.
+pub fn polygon(c: &Context, pts: &[(f64, f64)], fraction: f64) {
+    if fraction <= 0. {
         for &(x, y) in pts {
             c.line_to(x, y)
         }
-        c.close_path();
-    };
+    } else {
+        let n = pts.len();
+        for (i, &(x, y)) in pts.iter().enumerate() {
+            let lerp = |(a, b): (f64, f64), f: f64| (x + (a - x) * f, y + (b - y) * f);
+            let prev = pts[(i + n - 1) % n];
+            let next = pts[(i + 1) % n];
+            let len = |(a, b): (f64, f64)| (a - x).hypot(b - y).max(1e-9);
+            let radius = fraction.min(0.5) * len(prev).min(len(next));
+            let a = lerp(prev, radius / len(prev));
+            let b = lerp(next, radius / len(next));
+            c.line_to(a.0, a.1);
+            c.curve_to(
+                x + (a.0 - x) / 3.,
+                y + (a.1 - y) / 3.,
+                x + (b.0 - x) / 3.,
+                y + (b.1 - y) / 3.,
+                b.0,
+                b.1,
+            );
+        }
+    }
+    c.close_path()
+}
+pub fn path(c: &Context, k: &str, w: f64, h: f64) {
+    rounded(c, k, w, h, None)
+}
+pub fn rounded(c: &Context, k: &str, w: f64, h: f64, round: Option<u8>) {
+    let t = round
+        .unwrap_or(if k == "roundRect" { 33 } else { 0 })
+        .min(100) as f64
+        / 200.;
+
+    c.new_path();
+    c.save().unwrap();
+    c.scale(w, h);
+    let poly = |pts: &[(f64, f64)]| polygon(c, pts, t);
     match k {
         "line" => {
             c.move_to(0., 0.5);
@@ -74,9 +107,9 @@ pub fn path(c: &Context, k: &str, w: f64, h: f64) {
                 c.close_path();
             }
         }
-        "roundRect" => {
+        "roundRect" | "rect" if t > 0. => {
             c.scale(1. / w, 1. / h);
-            let r = w.min(h) / 6.;
+            let r = w.min(h) * t;
             for (i, (x, y)) in [(w - r, r), (w - r, h - r), (r, h - r), (r, r)]
                 .into_iter()
                 .enumerate()
@@ -123,7 +156,7 @@ pub fn path(c: &Context, k: &str, w: f64, h: f64) {
             (0.3, 0.7),
             (0., 0.7),
         ]),
-        "minus" => c.rectangle(0., 0.38, 1., 0.24),
+        "minus" => poly(&[(0., 0.38), (1., 0.38), (1., 0.62), (0., 0.62)]),
         "arrow" | "upArrow" | "leftArrow" | "downArrow" | "leftRightArrow" | "upDownArrow" => {
             c.translate(0.5, 0.5);
             c.rotate(match k {
@@ -196,10 +229,11 @@ pub fn path(c: &Context, k: &str, w: f64, h: f64) {
                 .collect();
             let x = points.iter().map(|p| p.0).fold(0., f64::max);
             let y = points.iter().map(|p| p.1).fold(0., f64::max);
-            for (a, b) in points {
-                c.line_to(0.5 + 0.5 * a / x, (1. + b) / (1. + y))
-            }
-            c.close_path();
+            let points: Vec<_> = points
+                .into_iter()
+                .map(|(a, b)| (0.5 + 0.5 * a / x, (1. + b) / (1. + y)))
+                .collect();
+            poly(&points);
         }
         "heart" => {
             c.move_to(0.5, 1.);
@@ -332,7 +366,7 @@ pub fn odf_path(o: &Obj) -> Res<String> {
     let c = Context::new(&s).map_err(|e| e.to_string())?;
     let w = 10000.;
     let h = (w * o.h / o.w).clamp(1., 100000.);
-    path(&c, &o.kind, w, h);
+    rounded(&c, &o.kind, w, h, o.surface.rounding);
     let point = |(x, y): (f64, f64)| format!("{:.0} {:.0}", x, y * 10000. / h);
     let mut d = String::new();
     for seg in c.copy_path().map_err(|e| e.to_string())?.iter() {
