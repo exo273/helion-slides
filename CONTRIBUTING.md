@@ -61,3 +61,7 @@ El último commit de cada intervalo coincide exactamente con el árbol original.
 | 302–318 | [`03dfc70e`](https://github.com/exo273/helion-slides/commit/03dfc70e8f4ebf94c97be0fae15b8d91edd410f7) |
 | 319–320 | [`b128aa34`](https://github.com/exo273/helion-slides/commit/b128aa34969743b7512f7e692570f77009e75ae6) |
 | 321–326 | [`1ef8e0c5`](https://github.com/exo273/helion-slides/commit/1ef8e0c541627f35944d12ae65c0da1737e32f01) |
+
+Original Git snapshots are available under the [source-rc](https://github.com/exo273/helion-slides/tree/source-rc) tag.
+
+Las revisiones originales de Git están disponibles en la etiqueta [source-rc](https://github.com/exo273/helion-slides/tree/source-rc).
