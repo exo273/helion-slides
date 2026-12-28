@@ -412,27 +412,31 @@ fn chart(c: &C, d: &Deck, o: &Obj) {
             sectors.push((i, a, end, distance));
             a = end;
         }
-        if finish.material == surface::Material::Frosted && finish.depth > 0 {
+        // All sectors share one projection and one alpha layer. A rear wall
+        // must not bleed through the top face of the neighbouring slice.
+        if finish.depth > 0 {
             sectors.sort_by(|a, b| a.3.total_cmp(&b.3));
         }
-        for (i, a, end, _) in sectors {
-            let v = &data.values[i];
-            color(c, d.color(surface::series(o, i)));
-            if finish.active() || finish.ring || finish.round() > 0. || finish.alpha() < 1. {
-                finish.sector(
-                    c,
-                    d.color(surface::series(o, i)),
-                    cx,
-                    h / 2.,
-                    rad,
-                    a,
-                    end,
-                    n <= 32,
-                );
-            } else {
-                c.move_to(cx, h / 2.);
-                c.arc(cx, h / 2., rad, a, end);
+        let styled = finish.active() || finish.ring || finish.round() > 0. || finish.alpha() < 1.;
+        finish.layer(c, || {
+            let solid = surface::Finish {
+                transparency: Some(0),
+                ..finish
+            };
+            for (i, a, end, _) in sectors {
+                let ink = d.color(surface::series(o, i));
+                if styled {
+                    solid.sector(c, ink, cx, h / 2., rad, a, end, n <= 32);
+                } else {
+                    color(c, ink);
+                    c.move_to(cx, h / 2.);
+                    c.arc(cx, h / 2., rad, a, end);
+                    c.fill().unwrap();
+                }
             }
+        });
+        for (i, v) in data.values.iter().enumerate() {
+            color(c, d.color(surface::series(o, i)));
             let y = (h - row * n as f64) / 2. + row * i as f64;
             if show {
                 c.rectangle(w * 0.59, y + row * 0.3, row * 0.4, row * 0.4)

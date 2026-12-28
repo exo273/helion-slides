@@ -124,6 +124,13 @@ La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, 
 - [x] Eliminar filas y series por posición, conservando los nombres y valores de las demás.
 - [x] Mostrar la galería, los seis ajustes, la vista previa y la paleta sin desplazamiento en el panel de materiales.
 
+## 1.0.0-rc.7 · Tablas y anillos
+
+- [x] Abrir la celda pulsada y sincronizar la selección con la vista previa.
+- [x] Editar el contenido y las proporciones en vivo. Mantener el formato en el borrador hasta confirmar.
+- [x] Verificar el ajuste de combinaciones, bordes y tamaños al eliminar filas y columnas.
+- [x] Comprobar el centro y la opacidad del anillo en cuatro ángulos con OpenGL y Cairo.
+
 ## Comprobaciones para cada entrega
 
 1. Ejecutar `cargo fmt --check` y `cargo test --locked`. Añadir una prueba de regresión por cada fallo corregido cuando sea automatizable.

@@ -390,7 +390,7 @@ pub fn wire(u: &Rc<Ui>) {
                     let weak = Rc::downgrade(&u);
                     glib::idle_add_local_once(move || {
                         if let Some(u) = weak.upgrade() {
-                            sheet::direct(&u, j, x, y, a, b)
+                            sheet::direct(&u, j, a, b)
                         }
                     });
                 } else {
