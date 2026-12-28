@@ -16,7 +16,7 @@ pub fn launch(u: &Rc<Ui>, kind: &str, source: &str, target: Option<usize>) {
         if local.is_dir() {
             local
         } else {
-            glib::user_data_dir().join("meridian-slides/engines/assets")
+            glib::user_data_dir().join("helion-slides/engines/assets")
         }
     };
     if !base.join("board.js").exists() {
@@ -44,9 +44,9 @@ pub fn launch(u: &Rc<Ui>, kind: &str, source: &str, target: Option<usize>) {
     .map(tr);
     let payload = serde_json::json!({"kind":kind,"source":source,"trial":trial,"labels":labels,"lang":i18n::language()}).to_string();
     let html = include_str!("../engines/editor.html")
-        .replace("MERIDIANDATA", &glib::base64_encode(payload.as_bytes()));
+        .replace("HELIONDATA", &glib::base64_encode(payload.as_bytes()));
     let win = gtk::Window::builder()
-        .title(format!("Meridian Slides · {}", tr(kind)))
+        .title(format!("Helion Slides · {}", tr(kind)))
         .modal(true)
         .transient_for(&parent)
         .default_width(1040)
@@ -63,8 +63,8 @@ pub fn launch(u: &Rc<Ui>, kind: &str, source: &str, target: Option<usize>) {
     let view = web.downgrade();
     let w = win.downgrade();
 
-    mgr.register_script_message_handler("meridian", None);
-    mgr.connect_script_message_received(Some("meridian"), move |_, v| {
+    mgr.register_script_message_handler("helion", None);
+    mgr.connect_script_message_received(Some("helion"), move |_, v| {
         let Some(bytes) = v.to_string_as_bytes() else {
             return;
         };

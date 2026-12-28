@@ -9,7 +9,7 @@ bin=$(python3 - "$log" <<'PY'
 import json, sys
 with open(sys.argv[1]) as stream:
     print(next(row["executable"] for row in map(json.loads, stream)
-               if row.get("executable") and row["target"]["name"] == "meridian-slides"))
+               if row.get("executable") and row["target"]["name"] == "helion-slides"))
 PY
 )
 for backend in auto gl cairo; do

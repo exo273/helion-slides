@@ -209,12 +209,12 @@ fn ppt(d: &Deck, z: &mut Archive) -> Res<()> {
                 (o.angle * 60000.) as i32
             );
             let name = if j >= count {
-                format!("Meridian.{}", o.slot)
+                format!("Helion.{}", o.slot)
             } else if !o.data.is_empty() && o.kind != "image" {
-                format!("Meridian.png.{}", esc(&o.kind))
+                format!("Helion.png.{}", esc(&o.kind))
             } else if o.kind == "media" {
-                "Meridian.media".into()
-            } else if o.name.is_empty() || o.name.starts_with("Meridian.") {
+                "Helion.media".into()
+            } else if o.name.is_empty() || o.name.starts_with("Helion.") {
                 format!("Object {id}")
             } else {
                 esc(&o.name)
@@ -614,7 +614,8 @@ fn read_ppt(z: &mut Z, report: &mut Report) -> Res<Deck> {
         if let Some(l) = layout.as_ref() {
             let name = find(l.root(), "cSld").map_or("", |v| attr(v, "name"));
             s.layout_id = name
-                .strip_prefix("Meridian ")
+                .strip_prefix("Helion ")
+                .or_else(|| name.strip_prefix("Meridian "))
                 .and_then(|v| v.split_whitespace().next()?.parse::<usize>().ok())
                 .filter(|v| *v < 8);
             if s.layout_id.is_none() {
@@ -665,6 +666,10 @@ fn read_ppt(z: &mut Z, report: &mut Report) -> Res<Deck> {
             }) {
                 let ph = find(n, "ph");
                 let name = find(n, "cNvPr").map_or("", |v| attr(v, "name"));
+                let normalized = name
+                    .strip_prefix("Meridian.")
+                    .map(|suffix| format!("Helion.{suffix}"));
+                let name = normalized.as_deref().unwrap_or(name);
                 if level < 2
                     && ph
                         .is_some_and(|p| matches!(attr(p, "type"), "ftr" | "dt" | "sldNum" | "hdr"))
@@ -682,10 +687,10 @@ fn read_ppt(z: &mut Z, report: &mut Report) -> Res<Deck> {
                     report.unsupported(i, name);
                     continue;
                 }
-                if let Some(tag) = name.strip_prefix("Meridian.png.") {
+                if let Some(tag) = name.strip_prefix("Helion.png.") {
                     report.image(i, tag)
                 }
-                if name == "Meridian.media"
+                if name == "Helion.media"
                     || find(n, "videoFile").is_some()
                     || find(n, "audioFile").is_some()
                 {
@@ -932,7 +937,7 @@ fn read_ppt(z: &mut Z, report: &mut Report) -> Res<Deck> {
                     text::read_text(n, &mut o, &rel)
                 }
                 shapes::read(n, &mut o, report, i);
-                if !name.starts_with("Meridian.") {
+                if !name.starts_with("Helion.") {
                     o.name = name.into()
                 }
                 if let Some(p) = ph {
@@ -971,11 +976,8 @@ fn read_ppt(z: &mut Z, report: &mut Report) -> Res<Deck> {
                         continue;
                     }
                 }
-                if matches!(
-                    name,
-                    "Meridian.logo" | "Meridian.footer" | "Meridian.number"
-                ) {
-                    let key = &name[9..];
+                if matches!(name, "Helion.logo" | "Helion.footer" | "Helion.number") {
+                    let key = &name["Helion.".len()..];
                     let target = if local { &mut style } else { &mut d };
                     let f = [
                         o.x / target.w,
@@ -1029,7 +1031,7 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
         z,
         "styles.xml",
         format!(
-            r#"<office:document-styles {NS}><office:styles/><office:automatic-styles><style:page-layout style:name="size"><style:page-layout-properties fo:margin-top="0cm" fo:margin-bottom="0cm" fo:margin-left="0cm" fo:margin-right="0cm" fo:page-width="{:.4}cm" fo:page-height="{:.4}cm" style:print-orientation="landscape"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Meridian" style:page-layout-name="size"/></office:master-styles></office:document-styles>"#,
+            r#"<office:document-styles {NS}><office:styles/><office:automatic-styles><style:page-layout style:name="size"><style:page-layout-properties fo:margin-top="0cm" fo:margin-bottom="0cm" fo:margin-left="0cm" fo:margin-right="0cm" fo:page-width="{:.4}cm" fo:page-height="{:.4}cm" style:print-orientation="landscape"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Helion" style:page-layout-name="size"/></office:master-styles></office:document-styles>"#,
             d.w * 2.54 / 96.,
             d.h * 2.54 / 96.
         ),
@@ -1044,15 +1046,15 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
             hex(d, if s.bg.is_empty() { "paper" } else { &s.bg })
         );
         slides += &format!(
-            r#"<draw:page draw:name="Slide {}" draw:master-page-name="Meridian" draw:style-name="bg{i}">"#,
+            r#"<draw:page draw:name="Slide {}" draw:master-page-name="Helion" draw:style-name="bg{i}">"#,
             i + 1
         );
         for (j, o) in objects(d, s, i).iter().enumerate() {
             let id = format!("s{i}_{j}");
             let marker = if o.kind == "media" {
-                r#"draw:name="Meridian.media""#.into()
+                r#"draw:name="Helion.media""#.into()
             } else if !o.data.is_empty() && o.kind != "image" {
-                format!(r#"draw:name="Meridian.png.{}""#, esc(&o.kind))
+                format!(r#"draw:name="Helion.png.{}""#, esc(&o.kind))
             } else {
                 String::new()
             };
@@ -1119,7 +1121,7 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
                     .map(|r| format!(r#"draw:id="radius-{r}-{id}""#))
                     .unwrap_or_default();
                 slides += &format!(
-                    r#"<draw:path {pos} {radius} draw:name="Meridian.shape.{}" svg:viewBox="0 0 10000 10000" svg:d="{path}">{}</draw:path>"#,
+                    r#"<draw:path {pos} {radius} draw:name="Helion.shape.{}" svg:viewBox="0 0 10000 10000" svg:d="{path}">{}</draw:path>"#,
                     o.kind,
                     odtext(&o.text)
                 );
@@ -1242,7 +1244,8 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                 "ellipse" | "circle" => "ellipse",
                 "path"
                     if let Some(item) = attr(n, "name")
-                        .strip_prefix("Meridian.shape.")
+                        .strip_prefix("Helion.shape.")
+                        .or_else(|| attr(n, "name").strip_prefix("Meridian.shape."))
                         .and_then(crate::shapes::lookup) =>
                 {
                     item.0
@@ -1254,7 +1257,7 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                     continue;
                 }
             };
-            if attr(n, "name") == "Meridian.media" {
+            if matches!(attr(n, "name"), "Helion.media" | "Meridian.media") {
                 report.unsupported(i, tr("Audio y vídeo"))
             }
             if let Some(plugin) = find(n, "plugin") {
@@ -1267,7 +1270,10 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                 unit(attr(n, "width")).max(1.),
                 unit(attr(n, "height")).max(1.),
             );
-            if n.has_tag_name("path") && attr(n, "name").starts_with("Meridian.shape.") {
+            if n.has_tag_name("path")
+                && (attr(n, "name").starts_with("Helion.shape.")
+                    || attr(n, "name").starts_with("Meridian.shape."))
+            {
                 o.surface.rounding = attr(n, "id")
                     .strip_prefix("radius-")
                     .and_then(|s| s.split('-').next()?.parse().ok());
@@ -1360,7 +1366,10 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                 && let Ok(b) = bytes(z, attr(img, "href").trim_start_matches("./"))
             {
                 o.kind = "image".into();
-                if let Some(source) = attr(n, "name").strip_prefix("Meridian.png.") {
+                if let Some(source) = attr(n, "name")
+                    .strip_prefix("Helion.png.")
+                    .or_else(|| attr(n, "name").strip_prefix("Meridian.png."))
+                {
                     report.image(i, source)
                 }
                 if object.is_some() {
@@ -1438,7 +1447,7 @@ mod tests {
         s.duration = 0.85;
         d.slides.push(s);
         d.numbers = true;
-        let p = dir.join("Meridian.mslide");
+        let p = dir.join("Helion.mslide");
         fs::write(&p, files::native(&d).unwrap()).unwrap();
         assert_eq!(read(&p).unwrap(), d);
         files::pdf(&d, &dir.join("native.pdf"), 0).unwrap();
@@ -1524,7 +1533,7 @@ fn rich_text_roundtrip() {
     fs::create_dir_all(&dir).unwrap();
     let mut deck = Deck::default();
     let mut o = Obj::text(
-        "Meridian Slides\nDiseña tu presentación\nConsulta la guía",
+        "Helion Slides\nDiseña tu presentación\nConsulta la guía",
         104.,
         106.,
         1040.,
@@ -1673,9 +1682,7 @@ mod exchange {
                 group: 8,
                 crop: 1.4,
                 crop_origin: [0.25, 0.72],
-                data: Arc::new(
-                    glib::base64_encode(include_bytes!("../meridian-slides.svg")).into(),
-                ),
+                data: Arc::new(glib::base64_encode(include_bytes!("../helion-slides.svg")).into()),
                 ..Obj::new("image", 720., 92., 320., 245.)
             },
         ];

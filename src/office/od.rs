@@ -29,7 +29,7 @@ pub(super) fn table(d: &Deck, o: &Obj, id: &str, styles: &mut String) -> String 
             let (ink, bg) = (&paint.ink, &paint.bg);
             let weight = if paint.bold { "bold" } else { "normal" };
             let prefix = if c.edges.is_none() {
-                "MeridianGrid"
+                "HelionGrid"
             } else {
                 "Cell"
             };
@@ -257,7 +257,8 @@ pub(super) fn read_table(
                             let v = field(key);
                             if v.is_empty() { field("border") } else { v }
                         });
-                    if !attr(c, "style-name").starts_with("MeridianGrid")
+                    if !attr(c, "style-name").starts_with("HelionGrid")
+                        && !attr(c, "style-name").starts_with("MeridianGrid")
                         && edges.iter().any(|v| !v.is_empty())
                     {
                         o.sheet.edges.push((

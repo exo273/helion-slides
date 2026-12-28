@@ -34,7 +34,7 @@ impl Default for Preferences {
     }
 }
 fn path() -> PathBuf {
-    glib::user_config_dir().join("meridian-slides/language.json")
+    glib::user_config_dir().join("helion-slides/language.json")
 }
 impl Preferences {
     pub fn load() -> Self {

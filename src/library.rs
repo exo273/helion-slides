@@ -319,10 +319,10 @@ fn independent_history() {
 #[test]
 #[ignore = "Requires an isolated desktop and XDG_DATA_HOME"]
 fn windows_and_recovery() {
-    assert!(std::env::var_os("MERIDIAN_TEST_DESKTOP").is_some());
+    assert!(std::env::var_os("HELION_TEST_DESKTOP").is_some());
     adw::init().unwrap();
     let app = adw::Application::builder()
-        .application_id("io.github.exo273.MeridianSlides.WindowsTest")
+        .application_id("io.github.exo273.HelionSlides.WindowsTest")
         .build();
     app.register(gio::Cancellable::NONE).unwrap();
     let dir = data().join("fixtures");
