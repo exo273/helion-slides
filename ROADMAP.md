@@ -118,6 +118,12 @@ La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, 
 - [x] Probar en Radeon RX 580 el sombreado GLSL, el cambio de rugosidad y la transparencia exterior del prisma.
 - [x] Comprobar el ejemplo de columnas y anillo con aceleración y con Cairo. Verificar la persistencia de los ajustes en MSLIDE.
 
+## 1.0.0-rc.6 · Edición de gráficos
+
+- [x] Previsualizar las ediciones de datos y mostrar los colores de categorías y series.
+- [x] Eliminar filas y series por posición, conservando los nombres y valores de las demás.
+- [x] Mostrar la galería, los seis ajustes, la vista previa y la paleta sin desplazamiento en el panel de materiales.
+
 ## Comprobaciones para cada entrega
 
 1. Ejecutar `cargo fmt --check` y `cargo test --locked`. Añadir una prueba de regresión por cada fallo corregido cuando sea automatizable.

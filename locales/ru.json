@@ -355,5 +355,6 @@
   "Transparencia": "Прозрачность",
   "Redondeo": "Скругление углов",
   "Cristal mate": "Матовое стекло",
-  "Rugosidad": "Шероховатость"
+  "Rugosidad": "Шероховатость",
+  "Cada fila es una categoría. Cada serie añade una columna de valores.": "Каждая строка — категория. Каждый ряд добавляет столбец значений."
 }

@@ -341,6 +341,16 @@ fn chart(c: &C, d: &Deck, o: &Obj) {
         desc.set_absolute_size(size.min(height * 0.72) * 1024.);
         layout.set_font_description(Some(&desc));
         layout.set_text(s);
+        // Keep short numeric labels readable when several series share a slot.
+        if s.starts_with(|ch: char| ch.is_ascii_digit() || ch == '-') && s.chars().count() <= 10 {
+            let natural = layout.pixel_size().0 as f64;
+            if natural > width {
+                desc.set_absolute_size(
+                    size.min(height * 0.72) * 1024. * (width / natural * 0.96).max(0.68),
+                );
+                layout.set_font_description(Some(&desc));
+            }
+        }
         layout.set_width((width * 1024.) as i32);
         layout.set_ellipsize(pango::EllipsizeMode::End);
         layout.set_alignment(pango::Alignment::Center);

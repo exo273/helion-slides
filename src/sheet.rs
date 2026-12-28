@@ -549,14 +549,80 @@ fn properties(u: &Rc<Ui>, j: usize, r: usize, k: usize) {
         })
     })
 }
+// Remove the chosen dimension, keeping custom series names aligned with values.
+fn remove_chart_item(o: &mut Obj, row: Option<usize>, col: usize) {
+    let mut rows = rectangular(o.rows());
+    match row {
+        Some(r) if rows.len() > 1 && r < rows.len() => {
+            rows.remove(r);
+        }
+        None if rows[0].len() > 2 && col > 0 && col < rows[0].len() => {
+            for line in &mut rows {
+                line.remove(col);
+            }
+            if col <= o.sheet.series.len() {
+                o.sheet.series.remove(col - 1);
+            }
+        }
+        _ => return,
+    }
+    let _ = set(o, rows);
+}
 struct Editor {
+    view: DrawingArea,
+    legend: gtk::CheckButton,
+    style: Rc<Deck>,
+    finish: Rc<Cell<surface::Finish>>,
+
     draft: Rc<RefCell<Obj>>,
     grid: gtk::Grid,
     selected: Cell<(usize, usize)>,
     error: Label,
 }
 impl Editor {
+    fn remove(self: &Rc<Self>, row: Option<usize>, col: usize) -> Button {
+        let tip = tr(if row.is_some() {
+            "− Fila"
+        } else {
+            "− Serie"
+        });
+        let b = Button::builder()
+            .icon_name("window-close-symbolic")
+            .css_classes(["flat", "circular"])
+            .tooltip_text(tip)
+            .build();
+        let weak = Rc::downgrade(self);
+        b.connect_clicked(move |_| {
+            if let Some(p) = weak.upgrade() {
+                remove_chart_item(&mut p.draft.borrow_mut(), row, col);
+                p.refresh();
+            }
+        });
+        b
+    }
+    fn marker(&self, i: usize) -> DrawingArea {
+        let dot = DrawingArea::builder()
+            .content_width(12)
+            .content_height(12)
+            .build();
+        let d = self.style.clone();
+        let f = self.finish.clone();
+        dot.set_draw_func(move |_, c, _, h| {
+            let o = Obj {
+                surface: f.get(),
+                ..Default::default()
+            };
+            render::color(c, d.color(surface::series(&o, i)));
+            c.arc(6., h as f64 / 2., 5., 0., std::f64::consts::TAU);
+            c.fill().unwrap();
+        });
+        dot
+    }
     fn refresh(self: &Rc<Self>) {
+        self.view.queue_draw();
+        let legend = self.draft.borrow().sheet.legend;
+        self.legend.set_active(legend);
+
         while let Some(c) = self.grid.first_child() {
             self.grid.remove(&c)
         }
@@ -564,7 +630,10 @@ impl Editor {
         let o = self.draft.borrow();
         let rows = rectangular(o.rows());
         let table = o.kind == "table";
-        for j in 0..rows[0].len() {
+        let count = rows[0].len();
+        let by_row =
+            o.kind == "pie" || count == 2 && o.kind != "plot" && self.finish.get().palette != 0;
+        for j in 0..count {
             let col = (j + 1).to_string();
             if j == 0 || table {
                 self.grid.attach(
@@ -577,7 +646,8 @@ impl Editor {
             } else {
                 let name = gtk::Entry::builder()
                     .text(series_name(&o, j - 1))
-                    .width_chars(13)
+                    .width_chars(6)
+                    .hexpand(true)
                     .build();
                 name.add_css_class("heading");
                 let weak = Rc::downgrade(self);
@@ -587,22 +657,79 @@ impl Editor {
                         while o.sheet.series.len() < j {
                             o.sheet.series.push(String::new())
                         }
-                        o.sheet.series[j - 1] = e.text().to_string()
+                        o.sheet.series[j - 1] = e.text().to_string();
+                        p.view.queue_draw()
                     }
                 });
-                self.grid.attach(&name, j as i32 + 1, 0, 1, 1)
+                let head = Row::new(Horizontal, 4);
+                if !by_row {
+                    head.append(&self.marker(j - 1));
+                }
+                head.append(&name);
+                if count > 2 {
+                    head.append(&self.remove(None, j));
+                }
+                self.grid.attach(&head, j as i32 + 1, 0, 1, 1)
             }
         }
         for (r, line) in rows.iter().enumerate() {
-            self.grid.attach(
-                &label(&(r + 1).to_string(), "dim-label"),
-                0,
-                r as i32 + 1,
-                1,
-                1,
-            );
+            let idx = Row::new(Horizontal, 6);
+            idx.append(&label(&(r + 1).to_string(), "dim-label"));
+            if !table && by_row {
+                idx.append(&self.marker(r));
+            }
+            self.grid.attach(&idx, 0, r as i32 + 1, 1, 1);
+            if !table && rows.len() > 1 {
+                self.grid.attach(
+                    &self.remove(Some(r), 0),
+                    count as i32 + 1,
+                    r as i32 + 1,
+                    1,
+                    1,
+                );
+            }
             for (k, value) in line.iter().enumerate() {
-                let e = gtk::Entry::builder().text(value).width_chars(13).build();
+                let e = gtk::Entry::builder()
+                    .text(value)
+                    .width_chars(if table { 13 } else { 7 })
+                    .hexpand(!table)
+                    .build();
+                if !table {
+                    e.update_property(&[gtk::accessible::Property::Label(&format!(
+                        "{} {}",
+                        if k == 0 {
+                            tr("Categoría").to_string()
+                        } else {
+                            series_name(&o, k - 1)
+                        },
+                        r + 1
+                    ))]);
+                    if k > 0 {
+                        gtk::prelude::EditableExt::set_alignment(&e, 1.);
+                        let pie = o.kind == "pie";
+                        let validate = move |e: &gtk::Entry| {
+                            if number(&e.text())
+                                .is_some_and(|v| v.abs() <= 1e100 && (!pie || v >= 0.))
+                            {
+                                e.remove_css_class("error");
+                                e.set_tooltip_text(None)
+                            } else {
+                                e.add_css_class("error");
+                                e.set_tooltip_text(Some(tr("Datos no válidos")))
+                            }
+                        };
+                        validate(&e);
+                        e.connect_changed(validate);
+                    }
+                    let weak = Rc::downgrade(self);
+                    e.connect_activate(move |_| {
+                        if let Some(p) = weak.upgrade() {
+                            if let Some(next) = p.grid.child_at(k as i32 + 1, r as i32 + 2) {
+                                next.grab_focus();
+                            }
+                        }
+                    });
+                }
                 let weak = Rc::downgrade(self);
                 e.connect_changed(move |e| {
                     if let Some(p) = weak.upgrade() {
@@ -610,6 +737,8 @@ impl Editor {
                         let mut rows = rectangular(o.rows());
                         rows[r][k] = e.text().replace(['\n', '\r', '\t'], " ");
                         let _ = set(&mut o, rows);
+                        p.view.queue_draw();
+                        p.error.set_text("");
                     }
                 });
                 let weak = Rc::downgrade(self);
@@ -639,16 +768,42 @@ pub fn edit(u: &Rc<Ui>, j: usize, o: Obj) {
     let table = o.kind == "table";
     let (w, col) = tools::dialog(u, if table { "Tabla" } else { "Datos del gráfico" });
     w.set_default_size(745, 485);
+    let draft = Rc::new(RefCell::new(o.clone()));
+    let style = Rc::new({
+        let d = u.deck.borrow();
+        d.local_style(u.index.get())
+            .unwrap_or_else(|| d.style_only())
+    });
+    let material = (!table).then(|| surface::panel(u, draft.clone()));
+    let finish = material
+        .as_ref()
+        .map(|(_, f)| f.clone())
+        .unwrap_or_default();
+    let view = surface::preview(
+        style.clone(),
+        draft.clone(),
+        finish.clone(),
+        250,
+        145,
+        false,
+    );
+    view.set_vexpand(true);
+    view.connect_map(|v| v.queue_draw());
     let p = Rc::new(Editor {
+        view,
+        style,
+        finish,
+        legend: gtk::CheckButton::with_label(tr("Leyenda")),
         grid: gtk::Grid::builder()
             .column_spacing(4)
             .row_spacing(3)
             .build(),
-        draft: Rc::new(RefCell::new(o.clone())),
+        draft,
         selected: Cell::new((0, 0)),
         error: label("", "error"),
     });
     let root = col;
+    let aside = Row::new(Vertical, 10);
     let (col, finish) = if table {
         (root.clone(), None)
     } else {
@@ -658,13 +813,27 @@ pub fn edit(u: &Rc<Ui>, j: usize, o: Obj) {
             .halign(gtk::Align::Center)
             .build();
         let data = Row::new(Vertical, 10);
-        let (panel, finish) = surface::panel(u, p.draft.clone());
-        pages.add_titled(&data, Some("data"), tr("Datos del gráfico"));
+        let (panel, finish) = material.unwrap();
+        let split = Row::new(Horizontal, 20);
+        split.set_homogeneous(true);
+        split.append(&data);
+        split.append(&aside);
+        aside.append(&label(tr("Vista previa"), "heading"));
+        aside.append(&p.view);
+        let weak = Rc::downgrade(&p);
+        pages.connect_visible_child_name_notify(move |s| {
+            if s.visible_child_name().as_deref() == Some("data") {
+                if let Some(p) = weak.upgrade() {
+                    p.refresh();
+                }
+            }
+        });
+        pages.add_titled(&split, Some("data"), tr("Datos del gráfico"));
         pages.add_titled(&panel, Some("finish"), tr("Materiales y 3D"));
         pages.set_visible_child_name("data");
         root.append(&tabs);
         root.append(&pages);
-        w.set_default_size(760, 690);
+        w.set_default_size(900, 548);
         (data, Some(finish))
     };
     let buttons = Row::new(Horizontal, 5);
@@ -674,7 +843,7 @@ pub fn edit(u: &Rc<Ui>, j: usize, o: Obj) {
         (if table { "+ Columna" } else { "+ Serie" }, "+ Columna"),
         (if table { "− Columna" } else { "− Serie" }, "− Columna"),
     ] {
-        if o.kind == "pie" && key.ends_with("Columna") {
+        if (!table && key.starts_with('−')) || (o.kind == "pie" && key.ends_with("Columna")) {
             continue;
         }
         let p = p.clone();
@@ -682,7 +851,30 @@ pub fn edit(u: &Rc<Ui>, j: usize, o: Obj) {
             let result = resize(&mut p.draft.borrow_mut(), key);
             match result {
                 Err(s) => p.error.set_text(&s),
-                Ok(()) => p.refresh(),
+                Ok(()) => {
+                    p.refresh();
+                    if !table {
+                        let rows = p.draft.borrow().rows();
+                        let (x, y) = if key == "+ Fila" {
+                            (1, rows.len() as i32)
+                        } else {
+                            (rows[0].len() as i32, 0)
+                        };
+                        if let Some(cell) = p.grid.child_at(x, y) {
+                            let entry = if y == 0 {
+                                cell.first_child().and_then(|a| a.next_sibling())
+                            } else {
+                                Some(cell)
+                            };
+                            if let Some(e) = entry.and_then(|w| w.downcast::<gtk::Entry>().ok()) {
+                                glib::idle_add_local_once(move || {
+                                    e.grab_focus();
+                                    e.select_region(0, -1);
+                                });
+                            }
+                        }
+                    }
+                }
             }
         }))
     }
@@ -698,6 +890,33 @@ pub fn edit(u: &Rc<Ui>, j: usize, o: Obj) {
             properties(u, j, r, k)
         }))
     }
+    if !table {
+        let weak = Rc::downgrade(&p);
+        let paste_btn = Button::with_label(tr("Pegar"));
+        paste_btn.add_css_class("flat");
+        paste_btn.connect_clicked(move |b| {
+            let weak = weak.clone();
+            b.clipboard()
+                .read_text_async(None::<&gio::Cancellable>, move |result| {
+                    if let Some(p) = weak.upgrade() {
+                        let Ok(Some(text)) = result else {
+                            p.error.set_text(tr("Datos no válidos"));
+                            return;
+                        };
+                        if !text.contains('\t') {
+                            p.error.set_text(tr("Datos no válidos"));
+                            return;
+                        }
+                        let result = paste(&mut p.draft.borrow_mut(), 0, 0, &text);
+                        match result {
+                            Ok(()) => p.refresh(),
+                            Err(s) => p.error.set_text(&s),
+                        }
+                    }
+                });
+        });
+        buttons.append(&paste_btn);
+    }
     col.append(&buttons);
     col.append(
         &gtk::ScrolledWindow::builder()
@@ -706,7 +925,21 @@ pub fn edit(u: &Rc<Ui>, j: usize, o: Obj) {
             .build(),
     );
     if !table {
-        let opts = Row::new(Horizontal, 4);
+        let hint = label(
+            tr("Cada fila es una categoría. Cada serie añade una columna de valores."),
+            "dim-label",
+        );
+        hint.set_wrap(true);
+        hint.set_max_width_chars(46);
+        hint.add_css_class("caption");
+        if o.kind != "pie" {
+            col.append(&hint);
+        }
+        let opts = gtk::Grid::builder()
+            .column_spacing(14)
+            .row_spacing(3)
+            .build();
+        let mut pos = 0;
         for (key, on) in [
             ("Leyenda", o.sheet.legend),
             ("Ejes", o.sheet.axes),
@@ -718,10 +951,16 @@ pub fn edit(u: &Rc<Ui>, j: usize, o: Obj) {
             {
                 continue;
             }
-            let b = gtk::CheckButton::with_label(tr(key));
+            let b = if key == "Leyenda" {
+                p.legend.clone()
+            } else {
+                gtk::CheckButton::with_label(tr(key))
+            };
             b.set_active(on);
-            let p = p.clone();
+            let weak = Rc::downgrade(&p);
             b.connect_toggled(move |b| {
+                let Some(p) = weak.upgrade() else { return };
+                p.view.queue_draw();
                 let mut o = p.draft.borrow_mut();
                 let v = b.is_active();
                 match key {
@@ -731,7 +970,8 @@ pub fn edit(u: &Rc<Ui>, j: usize, o: Obj) {
                     _ => o.sheet.stacked = v,
                 }
             });
-            opts.append(&b)
+            opts.attach(&b, pos % 2, pos / 2, 1, 1);
+            pos += 1;
         }
         let unit = gtk::Entry::builder()
             .placeholder_text(tr("Unidad"))
@@ -739,9 +979,13 @@ pub fn edit(u: &Rc<Ui>, j: usize, o: Obj) {
             .width_chars(8)
             .build();
         let p = p.clone();
-        unit.connect_changed(move |e| p.draft.borrow_mut().sheet.unit = e.text().to_string());
-        opts.append(&unit);
-        col.append(&opts)
+        unit.connect_changed(move |e| {
+            p.draft.borrow_mut().sheet.unit = e.text().to_string();
+            p.view.queue_draw()
+        });
+        opts.attach(&label(tr("Unidad"), "dim-label"), 0, 2, 1, 1);
+        opts.attach(&unit, 1, 2, 1, 1);
+        aside.append(&opts)
     }
     root.append(&p.error);
     p.refresh();
@@ -768,6 +1012,29 @@ pub fn edit(u: &Rc<Ui>, j: usize, o: Obj) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn chart_removes_selected_row_and_series() {
+        let mut o = Obj::new("column", 0., 0., 400., 200.);
+        paste(
+            &mut o,
+            0,
+            0,
+            "Mes\tA\tB\tC\nEne\t1\t2\t3\nFeb\t4\t5\t6\nMar\t7\t8\t9",
+        )
+        .unwrap();
+        remove_chart_item(&mut o, Some(1), 0);
+        remove_chart_item(&mut o, None, 2);
+        let data = chart(&o).unwrap();
+        assert_eq!(data.names, ["A", "C"]);
+        assert_eq!(data.categories, ["Ene", "Mar"]);
+        assert_eq!(data.values, [[1., 3.], [7., 9.]]);
+        for _ in 0..2 {
+            remove_chart_item(&mut o, Some(0), 0);
+            remove_chart_item(&mut o, None, 1);
+        }
+        assert_eq!(o.text, "Mar\t9");
+        assert_eq!(chart(&o).unwrap().names, ["C"]);
+    }
     #[test]
     fn paste_preserves_data_on_overflow() {
         let mut t = Obj::new("table", 0., 0., 500., 300.);
