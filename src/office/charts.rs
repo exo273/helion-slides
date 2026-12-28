@@ -101,14 +101,14 @@ pub(super) fn write_chart(z: &mut Archive, d: &Deck, o: &Obj, key: &str, rows: &
             .enumerate()
             .map(|(i, v)| format!(r#"<c:pt idx="{i}"><c:v>{}</c:v></c:pt>"#, v[j]))
             .collect::<String>();
-        let color = fill(d, render::series_color(j));
+        let color = fill(d, surface::series(o, j));
         let mut style = match kind {
             "plot" => format!(r#"<c:spPr><a:ln w="28575">{color}</a:ln></c:spPr>"#),
             _ => format!("<c:spPr>{color}</c:spPr>"),
         };
-        if kind == "pie" {
+        if kind == "pie" || (o.surface.palette != 0 && rows.names.len() == 1 && kind != "plot") {
             for i in 0..count {
-                let color = fill(d, render::series_color(i));
+                let color = fill(d, surface::series(o, i));
                 style += &format!(r#"<c:dPt><c:idx val="{i}"/><c:spPr>{color}</c:spPr></c:dPt>"#)
             }
         }
@@ -121,6 +121,7 @@ pub(super) fn write_chart(z: &mut Archive, d: &Deck, o: &Obj, key: &str, rows: &
         )
     }
     let (tag, options) = match kind {
+        "pie" if o.surface.ring => ("doughnutChart", ""),
         "pie" => ("pieChart", ""),
         "plot" => ("lineChart", r#"<c:grouping val="standard"/>"#),
         "bar" => (
@@ -138,7 +139,9 @@ pub(super) fn write_chart(z: &mut Archive, d: &Deck, o: &Obj, key: &str, rows: &
     } else {
         options.into()
     };
-    let overlap = if stacked {
+    let overlap = if tag == "doughnutChart" {
+        r#"<c:holeSize val="56"/>"#
+    } else if stacked {
         r#"<c:overlap val="100"/>"#
     } else {
         ""
@@ -181,6 +184,10 @@ pub(super) fn read_chart(src: &str, o: &mut Obj) -> Res<()> {
 
     o.kind = match chart.tag_name().name() {
         "lineChart" => "plot",
+        "doughnutChart" => {
+            o.surface.ring = true;
+            "pie"
+        }
         "pieChart" => "pie",
         "barChart" if find(chart, "barDir").is_some_and(|v| attr(v, "val") == "bar") => "bar",
         "barChart" => "column",

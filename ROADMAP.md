@@ -2,7 +2,7 @@
 
 Punto de partida — [0.2.0](https://github.com/exo273/meridian-slides/commit/7d6abd47f1d845d29ac4422abc0c2aa0339aec16). Las versiones siguientes son propuestas. Cada casilla representa un resultado que se puede probar.
 
-La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, miniaturas, temas, diseños, notas, tablas, gráficos multiserie, herramientas de presentación y exportación. La 1.0 RC2 supera 36 pruebas generales y cinco específicas. La compatibilidad con PowerPoint de escritorio sigue pendiente de verificación.
+La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, miniaturas, temas, diseños, notas, tablas, gráficos multiserie, herramientas de presentación y exportación. La 1.0 RC3 supera 37 pruebas generales y cinco específicas. La compatibilidad con PowerPoint de escritorio sigue pendiente de verificación.
 
 ## 0.2.1 · Correcciones incluidas en 0.3.0
 
@@ -98,6 +98,13 @@ La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, 
 - [x] Ampliar de 6 a 28 formas con previsualizaciones agrupadas y nombres accesibles en los 14 idiomas de la interfaz.
 - [x] Previsualizar los cuatro tipos de gráfico y los cinco estilos con la paleta de la diapositiva.
 - [x] Comprobar los 28 tipos y la posición vertical al reabrir MSLIDE, PPTX y ODP con `cargo test editable_shapes_roundtrip`. Con la variable SLIDES_SHAPE_TEST se puede indicar un directorio de salida vacío para inspeccionar los tres archivos. Se revisaron las exportaciones en LibreOffice Impress.
+
+## 1.0.0-rc.3 · Materiales y galerías
+
+- [x] Seis materiales para formas y gráficos. Vista previa con ángulo, profundidad, sombra e iluminación. Cuatro paletas para gráficos y dos modelos con relieve.
+- [x] Galería de degradados, demostraciones de movimiento en la cinta y diagramas para alinear y distribuir.
+- [x] La prueba `materials_and_editable_charts` reabre la plantilla nativa, genera PNG y PDF y verifica que los anillos mantengan sus datos en PPTX y ODP. Con SLIDES_FINISH_TEST se puede indicar un directorio vacío para inspeccionar los resultados.
+- [ ] Conservar los efectos de volumen al intercambiar gráficos editables con otras aplicaciones.
 
 ## Comprobaciones para cada entrega
 

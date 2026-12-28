@@ -167,6 +167,7 @@ pub fn paint(u: &Rc<Ui>, key: &'static str) {
                     if o.fill.is_empty() {
                         o.fill = "accent".into()
                     }
+                    o.surface = Default::default();
                     o.gradient = s.clone()
                 }
                 _ => {
@@ -265,6 +266,7 @@ pub fn command(u: &Rc<Ui>, key: &'static str) {
         return;
     }
     match key {
+        "Materiales y 3D" => surface::open(u),
         "Bloquear" => {
             let lock = u
                 .sel
@@ -366,7 +368,8 @@ pub fn command(u: &Rc<Ui>, key: &'static str) {
                 })
             })
         }
-        "Color" | "Relleno" | "Borde" | "Degradado" | "Fondo" | "Acento" => paint(u, key),
+        "Degradado" => gallery::gradients(u),
+        "Color" | "Relleno" | "Borde" | "Fondo" | "Acento" => paint(u, key),
         "Paleta" => {
             let (w, col) = dialog(u, key);
             let mut colors = vec![];
@@ -675,6 +678,7 @@ const TABS: &[(&str, &[&str])] = &[
     (
         "Formato",
         &[
+            "Materiales y 3D",
             "Propiedades",
             "Relleno",
             "Sin relleno",
@@ -842,6 +846,7 @@ fn action(u: &Rc<Ui>, key: &'static str) -> Button {
         return button;
     }
     let b = btn(u, key, f);
+    gallery::motion_tile(&b, key);
     if key == "Tamaño" {
         b.set_tooltip_text(Some(tr(key)));
         b.set_width_request(78)

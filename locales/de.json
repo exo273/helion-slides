@@ -338,5 +338,18 @@
   "Corazón": "Herz",
   "Rayo": "Blitz",
   "Anillo": "Ring",
-  "Nube": "Wolke"
+  "Nube": "Wolke",
+  "Materiales y 3D": "Materialien und 3D",
+  "Selecciona una forma o un gráfico": "Form oder Diagramm auswählen",
+  "Plano": "Flach",
+  "Mate": "Matt",
+  "Cristal": "Glas",
+  "Metal": "Metall",
+  "Perla": "Perlmutt",
+  "Brillo": "Glanz",
+  "Profundidad": "Tiefe",
+  "Ángulo 3D": "3D-Winkel",
+  "Iluminación": "Beleuchtung",
+  "Columnas 3D": "3D-Säulen",
+  "Anillo 3D": "3D-Ring"
 }

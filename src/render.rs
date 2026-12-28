@@ -368,13 +368,18 @@ fn chart(c: &C, d: &Deck, o: &Obj) {
         let mut a = -PI / 2.;
         let show = opt.legend || !opt.hide_labels;
         let cx = w * if show { 0.28 } else { 0.5 };
-        let rad = cx.min(h / 2.) * 0.96;
+        let rad = cx.min(h / 2.) * (0.96 - o.surface.amount() * 0.16);
         let row = (h / n as f64).min(size * 1.75);
         for (i, v) in data.values.iter().enumerate() {
             let end = a + TAU * v[0] / sum;
-            color(c, d.color(series_color(i)));
-            c.move_to(cx, h / 2.);
-            c.arc(cx, h / 2., rad, a, end);
+            color(c, d.color(surface::series(o, i)));
+            if o.surface.active() || o.surface.ring {
+                o.surface
+                    .sector(c, d.color(surface::series(o, i)), cx, h / 2., rad, a, end);
+            } else {
+                c.move_to(cx, h / 2.);
+                c.arc(cx, h / 2., rad, a, end);
+            }
             a = end;
             let y = (h - row * n as f64) / 2. + row * i as f64;
             if show {
@@ -423,7 +428,7 @@ fn chart(c: &C, d: &Deck, o: &Obj) {
             let slot = (w / per.min(m) as f64).min(size * 9.);
             let x = (w - slot * per.min(m) as f64) / 2. + (j % per) as f64 * slot;
             let y = (j / per) as f64 * line;
-            color(c, d.color(series_color(j)));
+            color(c, d.color(surface::series(o, j)));
             c.rectangle(x + 3., y + line * 0.31, line * 0.38, line * 0.38);
             c.fill().unwrap();
             caption(
@@ -528,7 +533,14 @@ fn chart(c: &C, d: &Deck, o: &Obj) {
             };
             let (a, b) = (scale(base), scale(base + v));
             let p = origin + slot * 0.105 + thick * (j % group) as f64;
-            let ink = series_color(j);
+            let ink = surface::series(
+                o,
+                if m == 1 && !plot && o.surface.palette != 0 {
+                    i
+                } else {
+                    j
+                },
+            );
             color(c, d.color(ink));
             let center = origin + slot / 2.;
             if plot {
@@ -539,7 +551,21 @@ fn chart(c: &C, d: &Deck, o: &Obj) {
                     c.stroke().unwrap()
                 }
                 last[j] = Some((center, b));
-                c.arc(center, b, 4., 0., TAU)
+                if o.surface.active() {
+                    c.arc(center, b, 6., 0., TAU);
+                    o.surface.shape(c, d.color(ink), 12., 12.);
+                    c.new_path();
+                } else {
+                    c.arc(center, b, 4., 0., TAU)
+                }
+            } else if o.surface.active() {
+                if bar {
+                    o.surface
+                        .column(c, d.color(ink), a, p, b - a, thick * 0.97, true)
+                } else {
+                    o.surface
+                        .column(c, d.color(ink), p, a, thick * 0.97, b - a, false)
+                }
             } else if bar {
                 c.rectangle(a, p, b - a, thick * 0.97)
             } else {
@@ -610,7 +636,9 @@ fn draw_live(c: &C, d: &Deck, o: &Obj, index: usize, live: Option<(&media::Playe
     }
     if !o.fill.is_empty() || !o.border.is_empty() {
         path(c, kind, w, h);
-        if !o.fill.is_empty() {
+        if !o.fill.is_empty() && o.surface.active() && shapes::lookup(kind).is_some() {
+            o.surface.shape(c, d.color(&o.fill), w, h)
+        } else if !o.fill.is_empty() {
             color(c, d.color(&o.fill));
             if !o.gradient.is_empty() {
                 let g = cairo::LinearGradient::new(0., 0., w, h);

@@ -236,6 +236,7 @@ pub fn sync(u: &Ui) {
             .and_then(|j| d.slides[u.index.get()].objects.get(*j))
     });
     let b = e.view.buffer();
+    let slide_transition = d.slides[u.index.get()].transition;
     let scoped = d.local_style(u.index.get());
     let d = scoped.as_ref().unwrap_or(&d);
     let (a, end) = selection(&b);
@@ -288,7 +289,9 @@ pub fn sync(u: &Ui) {
                 btn.set_label(tr(key))
             }
         }
-        if on || (*key == "Independiente" && scoped.is_some()) {
+        let transition =
+            ["Ninguna", "Desvanecer", "Deslizar", "Empujar"].get(slide_transition) == Some(key);
+        if transition || on || (*key == "Independiente" && scoped.is_some()) {
             btn.add_css_class("chosen")
         } else {
             btn.remove_css_class("chosen")
