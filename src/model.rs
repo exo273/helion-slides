@@ -64,6 +64,7 @@ pub struct Obj {
     pub oval: bool,
     pub data: Rc<String>,
     pub effect: usize,
+    pub effects: Vec<animation::Effect>,
     pub order: usize,
     pub trigger: usize,
     pub connector: Option<(usize, usize)>,
@@ -113,6 +114,7 @@ impl Default for Obj {
             oval: false,
             data: Rc::default(),
             effect: 0,
+            effects: vec![],
             order: 1,
             trigger: 0,
             connector: None,
@@ -173,6 +175,7 @@ pub struct Slide {
     pub transition: usize,
     pub duration: f64,
     pub note_style: usize,
+    pub rehearsal: Option<f64>,
 }
 impl Slide {
     pub fn layout(layout: usize) -> Self {
@@ -370,6 +373,9 @@ impl Deck {
                             || o.size <= 0.
                             || o.size > 4096.
                             || o.order > 10000
+                            || o.effects.iter().any(|e| !e.valid())
+                            || o.trigger > 2
+                            || o.effect > 5
                             || o.runs.iter().any(|r| {
                                 r.start >= r.end
                                     || r.style.size.is_some_and(|v| !(0.1..=4096.).contains(&v))

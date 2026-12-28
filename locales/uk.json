@@ -253,5 +253,21 @@
   "Texto 2": "Текст 2",
   "Subtítulo 2": "Підзаголовок 2",
   "Logo": "Логотип",
-  "Original": "Оригінал"
+  "Original": "Оригінал",
+  "Panel de animación": "Область анімації",
+  "Vista previa": "Попередній перегляд",
+  "Retraso": "Затримка",
+  "Añadir efecto": "Додати ефект",
+  "Detener": "Зупинити",
+  "Ensayar tiempos": "Репетиція з таймером",
+  "Pantallas": "Екрани",
+  "Paso": "Крок",
+  "Pausar / reanudar": "Пауза / продовжити",
+  "Anterior": "Назад",
+  "Siguiente": "Далі",
+  "Intercambiar pantallas": "Поміняти екрани місцями",
+  "La presentación cambió": "Презентацію змінено",
+  "Pantalla del público": "Екран для аудиторії",
+  "Objeto": "Об’єкт",
+  "Efecto": "Ефект"
 }

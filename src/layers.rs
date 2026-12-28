@@ -37,7 +37,7 @@ pub fn toggle(u: &Rc<Ui>) {
     refresh(u)
 }
 
-fn title(o: &Obj, j: usize) -> String {
+pub fn title(o: &Obj, j: usize) -> String {
     if !o.name.trim().is_empty() {
         return o.name.clone();
     }

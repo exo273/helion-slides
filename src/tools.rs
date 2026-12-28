@@ -706,17 +706,19 @@ pub fn command(u: &Rc<Ui>, key: &'static str) {
                 s.duration = h
             }
         }),
-        "Orden" => fields(
-            u,
-            key,
-            &[(
-                "Orden",
-                selected(u).map_or(1., |p| p.1.order as f64),
-                1.,
-                100.,
-            )],
-            |u, v| u.objects(|o| o.order = v[0] as usize),
-        ),
+        "Orden" | "Panel de animación" => animation::panel(u, false),
+        "Vista previa" => animation::panel(u, true),
+        "Sin efecto"
+        | "Aparecer"
+        | "Fundido"
+        | "Entrar"
+        | "Salir"
+        | "Énfasis"
+        | "Al hacer clic"
+        | "Con la anterior"
+        | "Después de la anterior" => animation::quick(u, key),
+        "Ensayar tiempos" => show::rehearse(u),
+        "Pantallas" => show::choose(u),
         "Desde el principio" => show::start(u, 0, false),
         "Desde aquí" => show::start(u, u.index.get(), false),
         "Vista del presentador" => show::start(u, u.index.get(), true),
@@ -788,24 +790,7 @@ pub fn command(u: &Rc<Ui>, key: &'static str) {
             "Sombra" => o.shadow ^= true,
             "Recorte circular" => o.oval ^= true,
             "Sin relleno" => o.fill.clear(),
-            "Al hacer clic" => o.trigger = 0,
-            "Con la anterior" => o.trigger = 1,
-            "Después de la anterior" => o.trigger = 2,
-            _ => {
-                if let Some(n) = [
-                    "Sin efecto",
-                    "Aparecer",
-                    "Fundido",
-                    "Entrar",
-                    "Salir",
-                    "Énfasis",
-                ]
-                .iter()
-                .position(|k| *k == key)
-                {
-                    o.effect = n
-                }
-            }
+            _ => {}
         }),
     }
 }
@@ -937,6 +922,9 @@ const TABS: &[(&str, &[&str])] = &[
     (
         "Animaciones",
         &[
+            "Panel de animación",
+            "Vista previa",
+            "|",
             "Sin efecto",
             "Aparecer",
             "Fundido",
@@ -944,7 +932,6 @@ const TABS: &[(&str, &[&str])] = &[
             "Énfasis",
             "Salir",
             "|",
-            "Orden",
             "Al hacer clic",
             "Con la anterior",
             "Después de la anterior",
@@ -956,6 +943,8 @@ const TABS: &[(&str, &[&str])] = &[
             "Desde el principio",
             "Desde aquí",
             "Vista del presentador",
+            "Pantallas",
+            "Ensayar tiempos",
             "Ocultar",
             "Sección",
             "Duplicar diapositiva",

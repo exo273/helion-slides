@@ -1,3 +1,4 @@
+mod animation;
 mod design;
 mod editor;
 mod gallery;
