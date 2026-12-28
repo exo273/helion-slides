@@ -361,7 +361,7 @@ pub fn wire(u: &Rc<Ui>) {
             let hit = u.deck.borrow().slides[u.index.get()]
                 .objects
                 .iter()
-                .rposition(|o| o.hit(a, b));
+                .rposition(|o| !o.hidden && o.hit(a, b));
             if let Some(j) = hit
                 && !u.sel.borrow().contains(&j)
             {
@@ -369,7 +369,14 @@ pub fn wire(u: &Rc<Ui>) {
                     .replace(u.deck.borrow().slides[u.index.get()].group_ids(j));
             }
             if g.current_button() == 3 {
-                tools::context(&u, x, y)
+                if hit.is_none() {
+                    u.sel.take();
+                }
+                u.canvas.grab_focus();
+                layers::refresh(&u);
+                editor::sync(&u);
+                u.canvas.queue_draw();
+                context::canvas(&u, Some((x, y)))
             } else if let Some(j) = hit
                 && u.deck.borrow().slides[u.index.get()].objects[j].kind == "text"
             {

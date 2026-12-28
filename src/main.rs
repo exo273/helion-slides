@@ -1,3 +1,4 @@
+mod context;
 mod export;
 mod library;
 mod picker;
@@ -400,6 +401,7 @@ impl Ui {
                 }
             });
             row.append(&pic);
+            context::thumbnail(self, &row, n);
             let click = gtk::GestureClick::new();
             let weak = Rc::downgrade(self);
             click.connect_released(move |_, _, _, _| {

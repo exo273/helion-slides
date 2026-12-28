@@ -1116,39 +1116,6 @@ fn ribbon_wraps_at_button_boundaries() {
     assert_eq!(fit_actions(&[60, 60, 50], 124), 2);
     assert_eq!(fit_actions(&[60], 12), 0)
 }
-pub fn context(u: &Rc<Ui>, x: f64, y: f64) {
-    let p = gtk::Popover::new();
-    let col = Row::new(Vertical, 2);
-    p.set_child(Some(&col));
-    p.set_parent(&u.canvas);
-    p.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
-    for key in [
-        "Editar",
-        "Propiedades",
-        "Cortar",
-        "Copiar",
-        "Pegar",
-        "Duplicar",
-        "Al frente",
-        "Al fondo",
-        "Agrupar",
-        "Desagrupar",
-        "Bloquear",
-        "Eliminar",
-    ] {
-        let pop = p.downgrade();
-        let b = btn(u, key, move |u| {
-            if let Some(p) = pop.upgrade() {
-                p.popdown()
-            }
-            command(u, key)
-        });
-        col.append(&b)
-    }
-    p.connect_closed(|p| p.unparent());
-    p.popup()
-}
-
 pub fn scheme(key: &str) {
     adw::StyleManager::default().set_color_scheme(match key {
         "Claro" => adw::ColorScheme::ForceLight,
