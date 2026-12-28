@@ -1,0 +1,68 @@
+# Meridian Slides
+
+Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 0.1.0 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
+
+![Editor con la presentación de bienvenida](assets/editor.png)
+
+## Primeros pasos
+
+1. Abre **Archivo → Abrir plantilla → Bienvenida** para empezar con una copia de [cuatro diapositivas editables](assets/Bienvenida.mslide).
+2. Haz doble clic en un texto o gráfico para editar su contenido. Arrastra un objeto para moverlo y usa la esquina inferior derecha para cambiar su tamaño. Selecciona varios con Mayús y clic o dibuja un marco de selección.
+3. Prueba los temas en **Diseño**. El tema claro u oscuro de la interfaz es independiente de los colores de la presentación.
+4. Añade notas bajo el lienzo y pulsa **F5** para presentar.
+5. Guarda el original en **.mslide**. Usa **Archivo → Exportar** para compartir copias.
+
+## Herramientas
+
+- Cinta compacta, miniaturas reordenables, secciones, diapositivas ocultas, comentarios locales y notas del orador.
+- Siete diseños y ocho temas. Ajustes comunes de tipo de letra, logo, pie, numeración y paleta. Tamaños panorámicos, clásico y personalizado.
+- Cuadros de texto con autoajuste, columnas, listas, alineación y formato por cuadro. Sustitución de familias como Calibri por Carlito según las fuentes instaladas.
+- Formas, conectores, imágenes, recorte centrado o circular, capas, grupos, bloqueo, distribución, guías, reglas y cuadrícula.
+- Tablas con combinación horizontal y color de celda. Gráficos de columnas, barras, líneas y sectores con etiquetas y una serie de valores. Los sectores requieren valores no negativos.
+- Mermaid, MathJax y Excalidraw con fuente editable. El audio y vídeo se enlazan por ruta local y su reproducción depende de los códecs disponibles. Conserva los archivos vinculados al mover el proyecto.
+- Transiciones, efectos básicos por objeto y vista del presentador con notas, reloj y siguiente diapositiva. La fluidez depende del equipo.
+- Español por defecto e interfaz en inglés, francés, alemán, italiano, portugués, neerlandés, polaco, sueco, checo, rumano, griego, ucraniano y ruso. Reinicia tras cambiar el idioma. Algunas traducciones automáticas requieren revisión. El corrector usa diccionarios Hunspell UTF-8 instalados.
+
+## Teclado
+
+| Acción | Teclas |
+| --- | --- |
+| Nueva presentación, abrir, guardar | Ctrl+N, Ctrl+O, Ctrl+S |
+| Nueva diapositiva | Ctrl+M |
+| Deshacer, rehacer | Ctrl+Z, Ctrl+Y |
+| Zoom | Ctrl y rueda |
+| Presentar desde el inicio o desde la actual | F5 o Mayús+F5 |
+| Avanzar o retroceder | Flechas, Av Pág y Re Pág |
+| Saltar | Inicio, Fin o número y Enter |
+| Láser, lápiz, resaltador, cursor | L, P, H, A |
+| Borrar trazos | E |
+| Alternar pantalla negra o blanca | B o W |
+| Salir de la presentación | Esc |
+
+## Archivos y compatibilidad
+
+El formato nativo es un ZIP con `presentation.json`. Guarda objetos, notas, imágenes y fuentes de bloques. Cada cinco segundos se comprueba si hay cambios para guardar una copia de recuperación en `~/.local/share/meridian-slides/recovery.mslide`. Tras un cierre inesperado, abre la aplicación y elige **Recuperar**. Guarda la copia con Ctrl+S. Las plantillas se almacenan en `templates` dentro del mismo directorio. Se respeta XDG_DATA_HOME.
+
+| Formato | Alcance en 0.1 |
+| --- | --- |
+| PPTX | Importación y exportación básica de texto, formas, imágenes, notas y tablas. Los gráficos se exportan como imágenes. |
+| ODP | Intercambio básico con Impress. Tablas y gráficos se exportan como imágenes. |
+| PDF | Diapositivas, páginas con notas o folletos de 2, 4 o 6 por hoja con líneas para apuntes. |
+| PNG, JPG, SVG | Diapositiva actual o todas. |
+
+Los archivos de Office se abren como copias sin ruta de guardado nativa. Revisa las fuentes, los diseños, los objetos complejos y los efectos al intercambiar archivos. Las pruebas en LibreOffice cubren ejemplos sencillos. Quedan por comprobar PowerPoint de escritorio, un proyector físico y pasadores USB.
+
+## Instalación
+
+En Linux x86-64 con bibliotecas compatibles, extrae el paquete y ejecuta `./instalar.sh` desde la carpeta MeridianSlides. El instalador coloca el ejecutable en `~/.local/bin`, registra la aplicación, el icono y la extensión .mslide para el usuario actual. También puedes ejecutar `./meridian-slides` desde la carpeta extraída.
+
+Para compilar instala Rust estable con edición 2024, Cargo, pkg-config, GTK 4.12 o posterior, libadwaita 1.5 o posterior, WebKitGTK 6.0, Cairo, Pango, Hunspell y sus archivos de desarrollo. Para instalar el lanzador necesitas shared-mime-info, desktop-file-utils y gtk-update-icon-cache. Para multimedia instala GStreamer y los complementos correspondientes.
+
+```sh
+cargo test --locked
+cargo build --release --locked
+cp "${CARGO_TARGET_DIR:-target}/release/meridian-slides" .
+./instalar.sh
+```
+
+Los recursos de los editores se incluyen en `engines/assets` y sus licencias en `engines/licenses`. La base de exportación PPTX deriva de la plantilla de python-pptx. Consulta [su licencia](assets/LICENSE-python-pptx).

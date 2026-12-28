@@ -1,0 +1,561 @@
+mod canvas;
+mod files;
+mod i18n;
+mod model;
+mod office;
+mod render;
+mod show;
+mod spell;
+mod studio;
+mod tools;
+use gtk::{
+    ApplicationWindow, Box as Row, Button, DrawingArea, Label, Orientation::*, TextView, gdk, gio,
+    glib, prelude::*,
+};
+use i18n::tr;
+use model::*;
+use std::{
+    cell::{Cell, RefCell},
+    fs,
+    path::{Path, PathBuf},
+    rc::Rc,
+    time::Duration,
+};
+type Res<T> = Result<T, String>;
+fn label(s: &str, style: &str) -> Label {
+    Label::builder()
+        .label(s)
+        .xalign(0.)
+        .css_classes([style])
+        .build()
+}
+fn bind<T: 'static>(btn: &Button, u: &Rc<T>, f: impl Fn(&Rc<T>) + 'static) {
+    let weak = Rc::downgrade(u);
+    btn.connect_clicked(move |_| {
+        if let Some(u) = weak.upgrade() {
+            f(&u)
+        }
+    });
+}
+fn scroll(child: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
+    gtk::ScrolledWindow::builder()
+        .vexpand(true)
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .child(child)
+        .build()
+}
+fn btn(u: &Rc<Ui>, title: &str, f: impl Fn(&Rc<Ui>) + 'static) -> Button {
+    let b = Button::with_label(tr(title));
+    b.add_css_class("flat");
+    bind(&b, u, f);
+    b
+}
+fn icon(u: &Rc<Ui>, img: &str, tip: &str, f: impl Fn(&Rc<Ui>) + 'static) -> Button {
+    let b = Button::builder()
+        .icon_name(img)
+        .tooltip_text(tr(tip))
+        .css_classes(["flat"])
+        .build();
+    bind(&b, u, f);
+    b
+}
+fn data() -> PathBuf {
+    glib::user_data_dir().join("meridian-slides")
+}
+type Snapshot = (Deck, usize, Vec<usize>);
+struct Ui {
+    win: ApplicationWindow,
+    deck: RefCell<Deck>,
+    index: Cell<usize>,
+    sel: RefCell<Vec<usize>>,
+    undo: RefCell<Vec<Snapshot>>,
+    redo: RefCell<Vec<Snapshot>>,
+    clip: RefCell<Vec<Obj>>,
+    rail: Row,
+    canvas: DrawingArea,
+    view: TextView,
+    status: Label,
+    title: Label,
+    position: Label,
+    zoom: Cell<f64>,
+    grid: Cell<bool>,
+    rulers: Cell<bool>,
+    snap: Cell<bool>,
+    guides: Cell<(Option<f64>, Option<f64>)>,
+    lasso: Cell<Option<[f64; 4]>>,
+    path: RefCell<Option<PathBuf>>,
+    dirty: Cell<bool>,
+    updating: Cell<bool>,
+    typing: Cell<i64>,
+    autosave: Cell<bool>,
+    collapsed: RefCell<Vec<usize>>,
+    viewbox: gtk::ScrolledWindow,
+}
+impl Ui {
+    fn error(&self, s: &str) {
+        gtk::AlertDialog::builder()
+            .message(tr("Meridian Slides"))
+            .detail(s)
+            .build()
+            .show(Some(&self.win))
+    }
+    fn snapshot(&self) -> Snapshot {
+        (
+            self.deck.borrow().clone(),
+            self.index.get(),
+            self.sel.borrow().clone(),
+        )
+    }
+    fn remember(&self, s: Snapshot) {
+        let mut h = self.undo.borrow_mut();
+        if h.len() >= 80 {
+            h.remove(0);
+        }
+        h.push(s);
+        self.redo.borrow_mut().clear();
+        self.typing.set(0);
+        self.changed()
+    }
+    fn changed(&self) {
+        self.dirty.set(true);
+        self.autosave.set(true);
+        self.caption()
+    }
+    fn caption(&self) {
+        let name = self
+            .path
+            .borrow()
+            .as_ref()
+            .and_then(|p| p.file_name())
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or_else(|| tr("Sin título").into());
+        self.title.set_text(&format!(
+            "{}{}   ·   Meridian Slides",
+            if self.dirty.get() { "•  " } else { "" },
+            name
+        ));
+        self.win
+            .set_title(Some(&format!("{name} — Meridian Slides")))
+    }
+    fn change(self: &Rc<Self>, f: impl FnOnce(&mut Deck, usize)) {
+        let old = self.snapshot();
+        f(&mut self.deck.borrow_mut(), self.index.get());
+        if self.deck.borrow().ne(&old.0) {
+            self.remember(old)
+        }
+        self.refresh()
+    }
+    fn objects(self: &Rc<Self>, mut f: impl FnMut(&mut Obj)) {
+        if self.sel.borrow().is_empty() {
+            self.status.set_text(tr("Selecciona un objeto"));
+            return;
+        }
+        self.change(|d, i| {
+            for &j in self.sel.borrow().iter() {
+                f(&mut d.slides[i].objects[j])
+            }
+        })
+    }
+    fn insert(self: &Rc<Self>, mut o: Obj) {
+        self.change(|d, i| {
+            let objs = &mut d.slides[i].objects;
+            let n = objs.len();
+            o.x = o.x.min((d.w - o.w).max(0.));
+            o.y = o.y.min((d.h - o.h).max(0.));
+            objs.push(o);
+            self.sel.replace(vec![n]);
+        })
+    }
+    fn history(self: &Rc<Self>, redo: bool) {
+        let (a, b) = if redo {
+            (&self.redo, &self.undo)
+        } else {
+            (&self.undo, &self.redo)
+        };
+        let Some((deck, i, ids)) = a.borrow_mut().pop() else {
+            return;
+        };
+        b.borrow_mut().push(self.snapshot());
+        self.deck.replace(deck);
+        self.index.set(i);
+        self.sel.replace(ids);
+        self.collapsed.borrow_mut().clear();
+        self.changed();
+        self.refresh()
+    }
+    fn go(self: &Rc<Self>, i: usize) {
+        if i >= self.deck.borrow().slides.len() {
+            return;
+        }
+        self.sel.take();
+        self.index.set(i);
+        self.refresh();
+        self.canvas.grab_focus();
+    }
+    fn add(self: &Rc<Self>, layout: Option<usize>) {
+        self.change(|d, i| {
+            let mut s = if let Some(n) = layout {
+                d.layout(n)
+            } else {
+                d.slides[i].clone()
+            };
+            s.section.clear();
+            d.slides.insert(i + 1, s);
+            self.index.set(i + 1);
+            self.sel.take();
+            self.collapsed.take();
+        })
+    }
+    fn remove(self: &Rc<Self>) {
+        self.change(|d, i| {
+            if d.slides.len() > 1 {
+                d.slides.remove(i);
+                self.index.set(i.min(d.slides.len() - 1));
+                self.sel.take();
+                self.collapsed.take();
+            }
+        })
+    }
+    fn refresh(self: &Rc<Self>) {
+        self.typing.set(0);
+        self.updating.set(true);
+        let d = self.deck.borrow();
+        let i = self.index.get();
+        let s = &d.slides[i];
+        self.sel.borrow_mut().retain(|&j| j < s.objects.len());
+        let b = self.view.buffer();
+        if b.text(&b.start_iter(), &b.end_iter(), true).as_str() != s.notes {
+            b.set_text(&s.notes)
+        }
+        self.view.set_css_classes(&[
+            "notes",
+            ["plain", "strong", "em", "mono"][s.note_style.min(3)],
+        ]);
+        self.position.set_text(&format!(
+            "{} {} / {}   ·   {} × {}",
+            tr("Diapositiva"),
+            i + 1,
+            d.slides.len(),
+            d.w as i32,
+            d.h as i32
+        ));
+        self.status.set_text(if !s.comment.is_empty() {
+            &s.comment
+        } else if s.hidden {
+            tr("Oculta")
+        } else {
+            tr("Doble clic para editar")
+        });
+        self.caption();
+        self.canvas.queue_draw();
+        while let Some(w) = self.rail.first_child() {
+            self.rail.remove(&w)
+        }
+        let mut hide = false;
+        for (n, slide) in d.slides.iter().enumerate() {
+            if !slide.section.is_empty() {
+                hide = self.collapsed.borrow().contains(&n);
+                let sec = btn(
+                    self,
+                    &format!("{}  {}", if hide { "▸" } else { "▾" }, slide.section),
+                    move |u| {
+                        let mut list = u.collapsed.borrow_mut();
+                        if list.contains(&n) {
+                            list.retain(|&v| v != n)
+                        } else {
+                            list.push(n)
+                        }
+                        drop(list);
+                        u.refresh()
+                    },
+                );
+                self.rail.append(&sec)
+            }
+            if hide {
+                continue;
+            }
+            let row = Row::new(Horizontal, 6);
+            row.add_css_class("thumb");
+            if n == i {
+                row.add_css_class("active")
+            }
+            let no = label(
+                &format!("{}{}", n + 1, if slide.hidden { " ×" } else { "" }),
+                "dim-label",
+            );
+            no.set_width_chars(3);
+            row.append(&no);
+            let pic = DrawingArea::builder()
+                .content_width(152)
+                .content_height((152. * d.h / d.w).clamp(45., 210.) as i32)
+                .build();
+            let weak = Rc::downgrade(self);
+            pic.set_draw_func(move |_, c, w, h| {
+                if let Some(u) = weak.upgrade() {
+                    let d = u.deck.borrow();
+                    if n < d.slides.len() {
+                        canvas::fit(c, &d, w, h, 0.);
+                        render::scene(c, &d, n, None)
+                    }
+                }
+            });
+            row.append(&pic);
+            let click = gtk::GestureClick::new();
+            let weak = Rc::downgrade(self);
+            click.connect_released(move |_, _, _, _| {
+                if let Some(u) = weak.upgrade() {
+                    u.go(n)
+                }
+            });
+            row.add_controller(click);
+            let src = gtk::DragSource::builder()
+                .actions(gdk::DragAction::MOVE)
+                .build();
+            src.connect_prepare(move |_, _, _| {
+                Some(gdk::ContentProvider::for_value(&(n as u32).to_value()))
+            });
+            row.add_controller(src);
+            let dst = gtk::DropTarget::new(u32::static_type(), gdk::DragAction::MOVE);
+            let weak = Rc::downgrade(self);
+            dst.connect_drop(move |_, value, _, _| {
+                if let (Ok(from), Some(u)) = (value.get::<u32>(), weak.upgrade()) {
+                    u.change(|d, _| {
+                        let s = d.slides.remove(from as usize);
+                        d.slides.insert(n, s);
+                        u.index.set(n);
+                        u.sel.take();
+                        u.collapsed.take();
+                    });
+                    true
+                } else {
+                    false
+                }
+            });
+            row.add_controller(dst);
+            self.rail.append(&row)
+        }
+        self.updating.set(false)
+    }
+}
+thread_local! {static ACTIVE:RefCell<std::rc::Weak<Ui>>=RefCell::new(std::rc::Weak::new());}
+fn build(app: &adw::Application) {
+    if let Some(w) = app.active_window() {
+        w.present();
+        return;
+    }
+    let win = ApplicationWindow::builder()
+        .application(app)
+        .default_width(1320)
+        .default_height(850)
+        .build();
+    let root = Row::new(Vertical, 0);
+    win.set_child(Some(&root));
+    let bar = gtk::HeaderBar::new();
+    win.set_titlebar(Some(&bar));
+    let canvas = DrawingArea::builder()
+        .hexpand(true)
+        .vexpand(true)
+        .focusable(true)
+        .build();
+    let viewbox = gtk::ScrolledWindow::builder()
+        .child(&canvas)
+        .hexpand(true)
+        .vexpand(true)
+        .build();
+    let u = Rc::new(Ui {
+        win: win.clone(),
+        deck: RefCell::new(Deck::default()),
+        index: Cell::new(0),
+        sel: Default::default(),
+        undo: Default::default(),
+        redo: Default::default(),
+        clip: Default::default(),
+        rail: Row::new(Vertical, 6),
+        canvas,
+        view: TextView::builder()
+            .wrap_mode(gtk::WrapMode::WordChar)
+            .left_margin(16)
+            .top_margin(6)
+            .build(),
+        title: label("", "heading"),
+        status: label("", "dim-label"),
+        position: label("", "dim-label"),
+        zoom: Cell::new(1.),
+        grid: Cell::new(false),
+        rulers: Cell::new(false),
+        snap: Cell::new(true),
+        guides: Cell::new((None, None)),
+        lasso: Cell::new(None),
+        path: Default::default(),
+        dirty: Cell::new(false),
+        updating: Cell::new(false),
+        typing: Cell::new(0),
+        autosave: Cell::new(false),
+        collapsed: Default::default(),
+        viewbox,
+    });
+    let logo = gtk::Image::from_paintable(Some(
+        &gdk::Texture::from_bytes(&glib::Bytes::from_static(include_bytes!(
+            "../meridian-slides.svg"
+        )))
+        .unwrap(),
+    ));
+    logo.set_pixel_size(30);
+    bar.pack_start(&logo);
+    bar.set_title_widget(Some(&u.title));
+    u.title.set_max_width_chars(40);
+    u.title.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+    bar.pack_start(&icon(
+        &u,
+        "document-new-symbolic",
+        "Nueva presentación",
+        files::new,
+    ));
+    bar.pack_start(&icon(&u, "document-open-symbolic", "Abrir", files::open));
+    bar.pack_start(&icon(&u, "document-save-symbolic", "Guardar", |u| {
+        files::save(u, false)
+    }));
+    bar.pack_start(&icon(&u, "edit-undo-symbolic", "Deshacer", |u| {
+        u.history(false)
+    }));
+    bar.pack_start(&icon(&u, "edit-redo-symbolic", "Rehacer", |u| {
+        u.history(true)
+    }));
+    let present = btn(&u, "▶  Presentar", |u| {
+        show::start(u, u.index.get(), false)
+    });
+    present.set_css_classes(&["suggested-action"]);
+    bar.pack_end(&present);
+    bar.pack_end(&icon(
+        &u,
+        "document-send-symbolic",
+        "Exportar",
+        files::export,
+    ));
+    spell::attach(&u.view, &bar, &u.status);
+    tools::ribbon(&u, &root);
+    let body = Row::new(Horizontal, 0);
+    root.append(&body);
+    let left = Row::new(Vertical, 4);
+    left.set_hexpand(false);
+    left.add_css_class("rail");
+    let actions = Row::new(Horizontal, 1);
+    for b in [
+        icon(&u, "list-add-symbolic", "Nueva diapositiva", |u| {
+            u.add(Some(1))
+        }),
+        icon(&u, "edit-copy-symbolic", "Duplicar", |u| u.add(None)),
+        icon(&u, "view-conceal-symbolic", "Ocultar", |u| {
+            u.change(|d, i| d.slides[i].hidden ^= true)
+        }),
+        icon(&u, "user-trash-symbolic", "Eliminar", Ui::remove),
+    ] {
+        b.set_hexpand(true);
+        actions.append(&b)
+    }
+    left.append(&actions);
+    left.append(&scroll(&u.rail));
+    body.append(&left);
+    let center = Row::new(Vertical, 0);
+    body.append(&center);
+    center.append(&u.viewbox);
+    let note = Row::new(Horizontal, 4);
+    note.append(&label(tr("Notas del orador"), "heading"));
+    for (i, s) in ["Aa", "𝐁", "𝘐", "</>"].iter().enumerate() {
+        note.append(&btn(&u, s, move |u| {
+            u.change(|d, n| d.slides[n].note_style = i)
+        }))
+    }
+    center.append(&note);
+    let pane = scroll(&u.view);
+    pane.set_vexpand(false);
+    pane.set_height_request(78);
+    center.append(&pane);
+    let foot = Row::new(Horizontal, 12);
+    foot.add_css_class("foot");
+    foot.append(&u.position);
+    u.status.set_hexpand(true);
+    u.status.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    foot.append(&u.status);
+    let z = gtk::Scale::with_range(Horizontal, 50., 300., 5.);
+    z.set_value(100.);
+    z.set_width_request(178);
+    let weak = Rc::downgrade(&u);
+    z.connect_value_changed(move |z| {
+        if let Some(u) = weak.upgrade() {
+            canvas::zoom(&u, z.value() / 100.)
+        }
+    });
+    foot.append(&btn(&u, "100 %", {
+        let z = z.clone();
+        move |_| z.set_value(100.)
+    }));
+    let wheel = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
+    let scale = z.clone();
+    wheel.connect_scroll(move |g, _, dy| {
+        if g.current_event_state()
+            .contains(gdk::ModifierType::CONTROL_MASK)
+        {
+            scale.set_value(scale.value() - dy * 8.);
+            glib::Propagation::Stop
+        } else {
+            glib::Propagation::Proceed
+        }
+    });
+    wheel.set_propagation_phase(gtk::PropagationPhase::Capture);
+    u.viewbox.add_controller(wheel);
+    foot.append(&z);
+    root.append(&foot);
+    let weak = Rc::downgrade(&u);
+    u.view.buffer().connect_changed(move |b| {
+        if let Some(u) = weak.upgrade()
+            && !u.updating.get()
+        {
+            let now = glib::monotonic_time();
+            if now - u.typing.get() > 900000 {
+                u.remember(u.snapshot())
+            }
+            u.typing.set(now);
+            u.deck.borrow_mut().slides[u.index.get()].notes =
+                b.text(&b.start_iter(), &b.end_iter(), true).to_string();
+            u.changed()
+        }
+    });
+    canvas::wire(&u);
+    files::watch(&u);
+    u.refresh();
+    win.present();
+    u.canvas.grab_focus();
+    ACTIVE.with(|a| a.replace(Rc::downgrade(&u)));
+    win.connect_destroy(move |_| drop(u.clone()));
+}
+fn main() {
+    i18n::init();
+    unsafe { std::env::set_var("LANGUAGE", i18n::language()) }
+    let app = adw::Application::builder()
+        .application_id("io.github.exo273.MeridianSlides")
+        .build();
+    app.connect_startup(|_| {
+        if let Ok(s) = fs::read_to_string(data().join("theme")) {
+            tools::scheme(&s)
+        }
+        let css = gtk::CssProvider::new();
+        css.load_from_string(include_str!("style.css"));
+        gtk::style_context_add_provider_for_display(
+            &gdk::Display::default().unwrap(),
+            &css,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+    });
+    app.set_flags(gio::ApplicationFlags::HANDLES_OPEN);
+    app.connect_open(|app, files, _| {
+        build(app);
+        if let Some(path) = files.first().and_then(|f| f.path())
+            && let Some(u) = ACTIVE.with_borrow(std::rc::Weak::upgrade)
+        {
+            files::requested(&u, path)
+        }
+    });
+    app.connect_activate(build);
+    app.run();
+}

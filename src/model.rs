@@ -1,0 +1,361 @@
+use super::*;
+use serde::{Deserialize, Serialize};
+pub const THEMES: [(&str, [&str; 4]); 8] = [
+    ("Meridian", ["#fff9f2", "#292236", "#e44c34", "#f6b452"]),
+    ("Atlas", ["#f6f9ff", "#122342", "#2365cd", "#60cbcf"]),
+    ("Oliva", ["#f6f4e9", "#17342d", "#237461", "#b3bc6f"]),
+    ("Órbita", ["#19172c", "#faf8ff", "#9c89ff", "#fa9bc0"]),
+    ("Tinta", ["#ffffff", "#181c23", "#434953", "#9ca6b5"]),
+    ("Océano", ["#082737", "#edffff", "#2bc6bb", "#96d6f5"]),
+    ("Arcilla", ["#f5e7db", "#432f29", "#a64332", "#d78d5b"]),
+    ("Lavanda", ["#faf8ff", "#341c52", "#7852d6", "#e8a4d1"]),
+];
+pub const LAYOUTS: [&str; 7] = [
+    "Portada",
+    "Título y contenido",
+    "Dos columnas",
+    "Comparación",
+    "Solo título",
+    "En blanco",
+    "Cita",
+];
+#[derive(Clone, Serialize, Deserialize, PartialEq, Debug)]
+#[serde(default)]
+pub struct Obj {
+    pub kind: String,
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    pub text: String,
+    pub font: String,
+    pub size: f64,
+    pub ink: String,
+    pub fill: String,
+    pub border: String,
+    pub gradient: String,
+    pub stroke: f64,
+    pub angle: f64,
+    pub opacity: f64,
+    pub spacing: f64,
+    pub gap: f64,
+    pub columns: usize,
+    pub list: usize,
+    pub align: usize,
+    pub bold: bool,
+    pub italic: bool,
+    pub underline: bool,
+    pub strike: bool,
+    pub script: i32,
+    pub fit: bool,
+    pub dashed: bool,
+    pub shadow: bool,
+    pub locked: bool,
+    pub group: usize,
+    pub crop: f64,
+    pub oval: bool,
+    pub data: Rc<String>,
+    pub effect: usize,
+    pub order: usize,
+    pub trigger: usize,
+    pub connector: Option<(usize, usize)>,
+    pub cells: Vec<(usize, usize, usize, String)>,
+}
+impl Default for Obj {
+    fn default() -> Self {
+        Self {
+            kind: "text".into(),
+            x: 100.,
+            y: 100.,
+            w: 380.,
+            h: 90.,
+            text: String::new(),
+            font: String::new(),
+            size: 32.,
+            ink: "ink".into(),
+            fill: String::new(),
+            gradient: String::new(),
+            border: String::new(),
+            stroke: 2.,
+            angle: 0.,
+            opacity: 1.,
+            spacing: 1.,
+            gap: 0.,
+            columns: 1,
+            list: 0,
+            align: 0,
+            bold: false,
+            italic: false,
+            underline: false,
+            strike: false,
+            script: 0,
+            fit: true,
+            dashed: false,
+            shadow: false,
+            locked: false,
+            group: 0,
+            crop: 1.,
+            oval: false,
+            data: Rc::default(),
+            effect: 0,
+            order: 1,
+            trigger: 0,
+            connector: None,
+            cells: vec![],
+        }
+    }
+}
+impl Obj {
+    pub fn new(kind: &str, x: f64, y: f64, w: f64, h: f64) -> Self {
+        Self {
+            kind: kind.into(),
+            x,
+            y,
+            w,
+            h,
+            ..Default::default()
+        }
+    }
+    pub fn text(s: &str, x: f64, y: f64, w: f64, h: f64, size: f64, bold: bool) -> Self {
+        Self {
+            text: s.into(),
+            size,
+            bold,
+            ..Self::new("text", x, y, w, h)
+        }
+    }
+    pub fn center(&self) -> (f64, f64) {
+        (self.x + self.w / 2., self.y + self.h / 2.)
+    }
+    pub fn hit(&self, x: f64, y: f64) -> bool {
+        let (cx, cy) = self.center();
+        let (s, c) = self.angle.to_radians().sin_cos();
+        ((x - cx) * c + (y - cy) * s).abs() <= self.w / 2.
+            && ((y - cy) * c - (x - cx) * s).abs() <= self.h / 2.
+    }
+    pub fn rows(&self) -> Vec<Vec<String>> {
+        self.text
+            .lines()
+            .take(80)
+            .map(|l| l.split('\t').take(32).map(str::to_owned).collect())
+            .collect()
+    }
+}
+#[derive(Clone, Serialize, Deserialize, PartialEq, Debug, Default)]
+#[serde(default)]
+pub struct Slide {
+    pub objects: Vec<Obj>,
+    pub notes: String,
+    pub comment: String,
+    pub section: String,
+    pub hidden: bool,
+    pub bg: String,
+    pub transition: usize,
+    pub duration: f64,
+    pub note_style: usize,
+}
+impl Slide {
+    pub fn layout(layout: usize) -> Self {
+        let mut objects = vec![];
+        let mut t = |s: &str, x, y, w, h, size, bold| {
+            objects.push(Obj::text(tr(s), x, y, w, h, size, bold))
+        };
+        match layout {
+            0 => {
+                t(
+                    "Título de la presentación",
+                    76.,
+                    234.,
+                    730.,
+                    198.,
+                    80.,
+                    true,
+                );
+                t("Nombre · Fecha", 80., 467., 666., 76., 29., false);
+                let mut tag = Obj::text("MERIDIAN    /    01", 80., 90., 430., 60., 20., true);
+                tag.ink = "accent".into();
+                objects.push(tag);
+                for (x, y, d, color) in [
+                    (837., 102., 357., "accent"),
+                    (918., 339., 277., "gold"),
+                    (810., 404., 138., "ink"),
+                ] {
+                    objects.push(Obj {
+                        fill: color.into(),
+                        ..Obj::new("ellipse", x, y, d, d)
+                    })
+                }
+            }
+            5 => {}
+            6 => {
+                t(
+                    "«Una idea para recordar»",
+                    120.,
+                    190.,
+                    1040.,
+                    290.,
+                    68.,
+                    true,
+                );
+                t("Autor", 124., 505., 940., 70., 28., false)
+            }
+            _ => {
+                t("Título de la diapositiva", 74., 59., 1132., 112., 55., true);
+                if layout == 1 {
+                    t("Escribe aquí", 77., 208., 1120., 410., 34., false)
+                }
+                if layout == 2 || layout == 3 {
+                    for x in [78., 665.] {
+                        if layout == 3 {
+                            t("Subtítulo", x, 190., 515., 68., 36., true)
+                        }
+                        t(
+                            "Escribe aquí",
+                            x,
+                            if layout == 2 { 200. } else { 282. },
+                            515.,
+                            330.,
+                            30.,
+                            false,
+                        )
+                    }
+                }
+            }
+        }
+        Self {
+            objects,
+            duration: 0.45,
+            ..Default::default()
+        }
+    }
+    pub fn remap(&mut self, indices: &[usize]) {
+        let old = std::mem::take(&mut self.objects);
+        let map = |id| indices.iter().position(|&n| n == id);
+        self.objects = indices
+            .iter()
+            .map(|&i| {
+                let mut o = old[i].clone();
+                o.connector = o.connector.and_then(|(a, b)| Some((map(a)?, map(b)?)));
+                o
+            })
+            .collect();
+    }
+}
+#[derive(Clone, Serialize, Deserialize, PartialEq, Debug)]
+#[serde(default)]
+pub struct Deck {
+    pub slides: Vec<Slide>,
+    pub w: f64,
+    pub h: f64,
+    pub palette: [String; 4],
+    pub font: String,
+    pub footer: String,
+    pub logo: Rc<String>,
+    pub numbers: bool,
+}
+impl Default for Deck {
+    fn default() -> Self {
+        Self {
+            slides: vec![Slide::layout(0)],
+            w: 1280.,
+            h: 720.,
+            palette: THEMES[0].1.map(String::from),
+            font: "Sans".into(),
+            footer: String::new(),
+            logo: Rc::default(),
+            numbers: false,
+        }
+    }
+}
+impl Deck {
+    pub fn color<'a>(&'a self, c: &'a str) -> &'a str {
+        match c {
+            "paper" => &self.palette[0],
+            "ink" => &self.palette[1],
+            "accent" => &self.palette[2],
+            "gold" => &self.palette[3],
+            _ => c,
+        }
+    }
+    pub fn size(&mut self, w: f64, h: f64) {
+        for o in self.slides.iter_mut().flat_map(|s| &mut s.objects) {
+            o.x *= w / self.w;
+            o.w *= w / self.w;
+            o.y *= h / self.h;
+            o.h *= h / self.h;
+            o.size *= (w / self.w).min(h / self.h)
+        }
+        self.w = w;
+        self.h = h
+    }
+    pub fn layout(&self, n: usize) -> Slide {
+        let mut tmp = Deck {
+            slides: vec![Slide::layout(n)],
+            ..Deck::default()
+        };
+        tmp.size(self.w, self.h);
+        tmp.slides.remove(0)
+    }
+    pub fn validate(self) -> Result<Self, String> {
+        if self.slides.is_empty()
+            || self.slides.len() > 3000
+            || ![self.w, self.h].iter().all(|v| (10.0..=8192.).contains(v))
+            || self.slides.iter().any(|s| {
+                s.duration > 60.
+                    || s.objects.iter().any(|o| {
+                        o.w <= 0.
+                            || o.h <= 0.
+                            || o.columns > 10
+                            || o.columns == 0
+                            || o.size <= 0.
+                            || o.size > 4096.
+                            || o.order > 10000
+                            || o.cells
+                                .iter()
+                                .any(|&(r, c, n, _)| r > 80 || c > 32 || n > 32)
+                    })
+            })
+        {
+            return Err(tr("Archivo no válido").into());
+        }
+        Ok(self)
+    }
+}
+pub fn atomic(path: &Path, b: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    let parent = path.parent().unwrap_or(Path::new("."));
+    std::fs::create_dir_all(parent)?;
+    let tmp = path.with_extension(format!("{}.tmp", glib::uuid_string_random()));
+    let mut f = std::fs::OpenOptions::new()
+        .create_new(true)
+        .mode(0o600)
+        .write(true)
+        .open(&tmp)?;
+    let result = (|| {
+        f.write_all(b)?;
+        f.sync_all()?;
+        std::fs::rename(&tmp, path)
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(tmp);
+    }
+    result
+}
+
+#[test]
+fn layer_changes_preserve_connections() {
+    let mut s = Slide::default();
+    s.objects = vec![
+        Obj::default(),
+        Obj::default(),
+        Obj {
+            connector: Some((0, 1)),
+            ..Default::default()
+        },
+    ];
+    s.remap(&[2, 1, 0]);
+    assert_eq!(s.objects[0].connector, Some((2, 1)));
+    s.remap(&[0, 1]);
+    assert_eq!(s.objects[0].connector, None);
+}
