@@ -356,5 +356,11 @@
   "Redondeo": "Rotunjirea colțurilor",
   "Cristal mate": "Sticlă mată",
   "Rugosidad": "Rugozitate",
-  "Cada fila es una categoría. Cada serie añade una columna de valores.": "O categorie pe rând. Fiecare serie adaugă o coloană de valori."
+  "Cada fila es una categoría. Cada serie añade una columna de valores.": "O categorie pe rând. Fiecare serie adaugă o coloană de valori.",
+  "Datos": "Date",
+  "Encabezado": "Antet",
+  "Filas alternas": "Rânduri alternative",
+  "Primera columna": "Prima coloană",
+  "Fila de totales": "Rând de totaluri",
+  "Fondos de celda": "Fundaluri de celule"
 }

@@ -356,5 +356,11 @@
   "Redondeo": "Eckenrundung",
   "Cristal mate": "Milchglas",
   "Rugosidad": "Rauheit",
-  "Cada fila es una categoría. Cada serie añade una columna de valores.": "Jede Zeile ist eine Kategorie. Jede Reihe fügt eine Wertespalte hinzu."
+  "Cada fila es una categoría. Cada serie añade una columna de valores.": "Jede Zeile ist eine Kategorie. Jede Reihe fügt eine Wertespalte hinzu.",
+  "Datos": "Daten",
+  "Encabezado": "Kopfzeile",
+  "Filas alternas": "Gebänderte Zeilen",
+  "Primera columna": "Erste Spalte",
+  "Fila de totales": "Ergebniszeile",
+  "Fondos de celda": "Zellhintergründe"
 }

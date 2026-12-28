@@ -356,5 +356,11 @@
   "Redondeo": "Zaokrąglenie rogów",
   "Cristal mate": "Szkło matowe",
   "Rugosidad": "Chropowatość",
-  "Cada fila es una categoría. Cada serie añade una columna de valores.": "Każdy wiersz to kategoria. Każda seria dodaje kolumnę wartości."
+  "Cada fila es una categoría. Cada serie añade una columna de valores.": "Każdy wiersz to kategoria. Każda seria dodaje kolumnę wartości.",
+  "Datos": "Dane",
+  "Encabezado": "Nagłówek",
+  "Filas alternas": "Naprzemienne wiersze",
+  "Primera columna": "Pierwsza kolumna",
+  "Fila de totales": "Wiersz sumy",
+  "Fondos de celda": "Tła komórek"
 }

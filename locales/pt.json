@@ -356,5 +356,11 @@
   "Redondeo": "Arredondamento",
   "Cristal mate": "Vidro fosco",
   "Rugosidad": "Rugosidade",
-  "Cada fila es una categoría. Cada serie añade una columna de valores.": "Cada linha é uma categoria. Cada série adiciona uma coluna de valores."
+  "Cada fila es una categoría. Cada serie añade una columna de valores.": "Cada linha é uma categoria. Cada série adiciona uma coluna de valores.",
+  "Datos": "Dados",
+  "Encabezado": "Cabeçalho",
+  "Filas alternas": "Linhas alternadas",
+  "Primera columna": "Primeira coluna",
+  "Fila de totales": "Linha de totais",
+  "Fondos de celda": "Fundos das células"
 }

@@ -356,5 +356,11 @@
   "Redondeo": "Στρογγύλευση γωνιών",
   "Cristal mate": "Ματ γυαλί",
   "Rugosidad": "Τραχύτητα",
-  "Cada fila es una categoría. Cada serie añade una columna de valores.": "Μία κατηγορία ανά γραμμή. Κάθε σειρά προσθέτει μια στήλη τιμών."
+  "Cada fila es una categoría. Cada serie añade una columna de valores.": "Μία κατηγορία ανά γραμμή. Κάθε σειρά προσθέτει μια στήλη τιμών.",
+  "Datos": "Δεδομένα",
+  "Encabezado": "Κεφαλίδα",
+  "Filas alternas": "Εναλλαγή γραμμών",
+  "Primera columna": "Πρώτη στήλη",
+  "Fila de totales": "Γραμμή συνόλων",
+  "Fondos de celda": "Φόντο κελιών"
 }

@@ -284,29 +284,27 @@ fn ppt(d: &Deck, z: &mut Archive) -> Res<()> {
                         } else {
                             String::new()
                         };
-                        let bg = if !cell.bg.is_empty() {
-                            &cell.bg
-                        } else if cell.r == 0 {
-                            "accent"
-                        } else {
-                            "paper"
-                        };
+                        let paint = o.sheet.look.paint(d, cell.r, cell.k, rows.len(), &cell.bg);
                         let mut props = String::new();
-                        if let Some(edges) = &cell.edges {
+                        if cell.edges.is_some() || !o.sheet.look.original() {
                             for (name, n) in [("lnL", 3), ("lnR", 1), ("lnT", 0), ("lnB", 2)] {
                                 props += &format!(
                                     r#"<a:{name} w="{}">{}</a:{name}>"#,
                                     em(o.stroke * 0.85),
-                                    fill(d, &edges[n])
+                                    fill(
+                                        d,
+                                        cell.edges
+                                            .as_ref()
+                                            .map_or(o.sheet.look.line(&o.border, n), |e| e[n]
+                                                .as_str())
+                                    )
                                 )
                             }
                         }
-                        props += &fill(d, bg);
+                        props += &fill(d, paint.bg);
                         let mut t = o.clone();
-                        t.bold = r == 0;
-                        if r == 0 {
-                            t.ink = "paper".into()
-                        }
+                        t.bold = paint.bold;
+                        t.ink = paint.ink.into();
                         body += &format!(
                             "<a:tc{merge}><a:txBody><a:bodyPr/><a:lstStyle/>{}</a:txBody><a:tcPr>{}</a:tcPr></a:tc>",
                             {

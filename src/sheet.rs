@@ -5,6 +5,8 @@ pub type Rows = Vec<Vec<String>>;
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Style {
+    #[serde(skip_serializing_if = "table_style::Look::original")]
+    pub look: table_style::Look,
     pub heights: Vec<f64>,
     pub widths: Vec<f64>,
     pub vertical: Vec<(usize, usize, usize)>,
@@ -440,15 +442,10 @@ fn properties(u: &Rc<Ui>, parent: &gtk::Window, editor: Rc<Editor>) {
         spins.push(b)
     }
     let mut colors = vec![];
-    let edges = c.edges.clone().unwrap_or_else(|| {
-        std::array::from_fn(|_| {
-            if o.border.is_empty() {
-                "ink".into()
-            } else {
-                o.border.clone()
-            }
-        })
-    });
+    let edges = c
+        .edges
+        .clone()
+        .unwrap_or_else(|| std::array::from_fn(|i| o.sheet.look.line(&o.border, i).to_string()));
     for (i, name) in ["Fondo", "Arriba", "Derecha", "Abajo", "Izquierda"]
         .iter()
         .enumerate()
@@ -459,7 +456,7 @@ fn properties(u: &Rc<Ui>, parent: &gtk::Window, editor: Rc<Editor>) {
         let v = if i == 0 { &c.bg } else { &edges[i - 1] };
         check.set_active(!v.is_empty());
         let picker = gtk::ColorDialogButton::new(Some(gtk::ColorDialog::new()));
-        if let Ok(rgba) = gdk::RGBA::parse(u.deck.borrow().color(v)) {
+        if let Ok(rgba) = gdk::RGBA::parse(editor.style.color(v)) {
             picker.set_rgba(&rgba)
         }
         let ch = check.clone();
@@ -505,6 +502,9 @@ fn properties(u: &Rc<Ui>, parent: &gtk::Window, editor: Rc<Editor>) {
             o.sheet.widths.resize(m, 1.);
             o.sheet.heights[r] = spins[2].value();
             o.sheet.widths[k] = spins[3].value()
+        }
+        if get(0) != colors[0].2 && !get(0).is_empty() {
+            editor.keep.set_active(true);
         }
         editor.select(r, k);
     })
@@ -596,6 +596,7 @@ fn remove_chart_item(o: &mut Obj, row: Option<usize>, col: usize) {
 struct Editor {
     dimensions: Option<[gtk::SpinButton; 2]>,
     address: Label,
+    keep: gtk::CheckButton,
     view: DrawingArea,
     legend: gtk::CheckButton,
     style: Rc<Deck>,
@@ -665,7 +666,10 @@ impl Editor {
                 let [l, t, w, h] = v.xywh;
                 a >= l && a < l + w && b >= t && b < t + h
             }) {
-                p.focus(cell.r, cell.k);
+                p.select(cell.r, cell.k);
+                if p.grid.is_mapped() {
+                    p.focus(cell.r, cell.k);
+                }
             }
         });
         self.view.add_controller(tap);
@@ -884,7 +888,7 @@ pub fn edit(u: &Rc<Ui>, j: usize, o: Obj) {
 fn edit_at(u: &Rc<Ui>, j: usize, o: Obj, initial: (usize, usize)) {
     let table = o.kind == "table";
     let (w, col) = tools::dialog(u, if table { "Tabla" } else { "Datos del gráfico" });
-    w.set_default_size(1030, 510);
+    w.set_default_size(1030, 596);
     let draft = Rc::new(RefCell::new(o.clone()));
     let style = Rc::new({
         let d = u.deck.borrow();
@@ -920,6 +924,7 @@ fn edit_at(u: &Rc<Ui>, j: usize, o: Obj, initial: (usize, usize)) {
         dimensions: table
             .then(|| std::array::from_fn(|_| gtk::SpinButton::with_range(0.1, 100., 0.1))),
         address: label("", "heading"),
+        keep: gtk::CheckButton::with_label(tr("Fondos de celda")),
         error: label("", "error"),
     });
     let root = col;
@@ -981,8 +986,18 @@ fn edit_at(u: &Rc<Ui>, j: usize, o: Obj, initial: (usize, usize)) {
             });
             aside.append(&line);
         }
-        split.append(&data);
+        let pages = gtk::Stack::builder().hexpand(true).vexpand(true).build();
+        let tabs = gtk::StackSwitcher::builder()
+            .stack(&pages)
+            .halign(gtk::Align::Center)
+            .build();
+        let styles = table_style::gallery(p.style.clone(), p.draft.clone(), &p.view, &p.keep);
+        pages.add_titled(&data, Some("data"), tr("Datos"));
+        pages.add_titled(&styles, Some("styles"), tr("Estilos"));
+        pages.set_visible_child_name("data");
+        split.append(&pages);
         split.append(&aside);
+        root.append(&tabs);
         root.append(&split);
         (data, None)
     } else {

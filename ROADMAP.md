@@ -131,6 +131,12 @@ La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, 
 - [x] Verificar el ajuste de combinaciones, bordes y tamaños al eliminar filas y columnas.
 - [x] Comprobar el centro y la opacidad del anillo en cuatro ángulos con OpenGL y Cairo.
 
+## 1.0.0-rc.8 · Estilos de tabla
+
+- [x] Añadir nueve miniaturas con vista previa interactiva, encabezado, bandas y énfasis de filas y columnas.
+- [x] Permitir ocultar los fondos personalizados de forma reversible.
+- [x] Comprobar la persistencia del diseño nativo y los fondos de las tablas editables en PPTX y ODP.
+
 ## Comprobaciones para cada entrega
 
 1. Ejecutar `cargo fmt --check` y `cargo test --locked`. Añadir una prueba de regresión por cada fallo corregido cuando sea automatizable.

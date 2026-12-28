@@ -15,6 +15,7 @@ mod rich;
 mod sheet;
 mod sorter;
 mod surface;
+mod table_style;
 use rich::{Para, Run, Style};
 mod canvas;
 mod files;
