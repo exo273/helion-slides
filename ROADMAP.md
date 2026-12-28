@@ -2,7 +2,7 @@
 
 Punto de partida — [0.2.0](https://github.com/exo273/meridian-slides/commit/7d6abd47f1d845d29ac4422abc0c2aa0339aec16). Las versiones siguientes son propuestas. Cada casilla representa un resultado que se puede probar.
 
-La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, miniaturas, temas, diseños, notas, tablas, gráficos multiserie, herramientas de presentación y exportación. La 0.7.0 supera 27 pruebas ordinarias y una prueba gráfica con dos monitores virtuales de GNOME. La compatibilidad con PowerPoint de escritorio sigue pendiente de verificación.
+La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, miniaturas, temas, diseños, notas, tablas, gráficos multiserie, herramientas de presentación y exportación. La 0.8.0 supera 29 pruebas ordinarias, una de intercambio con Impress y una gráfica con dos monitores virtuales de GNOME. La compatibilidad con PowerPoint de escritorio sigue pendiente de verificación.
 
 ## 0.2.1 · Correcciones incluidas en 0.3.0
 
@@ -61,12 +61,14 @@ La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, 
 
 ## 0.8 · Intercambio con PowerPoint e Impress
 
-- [ ] Mostrar al importar un informe por diapositiva de fuentes sustituidas, objetos incompatibles y elementos convertidos en imágenes.
-- [ ] Conservar patrones, diseños, grupos, recortes, degradados y efectos compatibles en PPTX. Evitar que una segunda exportación duplique elementos del patrón.
-- [ ] Mantener tablas y gráficos editables en ODP. Hoy se exportan como imágenes.
-- [ ] Comparar archivos creados en PowerPoint, Impress y Slides al abrir, editar, guardar y volver a abrir. Registrar diferencias en texto, geometría, notas y reproducción.
+- [x] Mostrar al importar un informe por diapositiva de fuentes sustituidas, objetos incompatibles y elementos convertidos en imágenes.
+- [x] Conservar patrones, diseños, grupos, recortes, degradados y efectos compatibles en PPTX. Evitar que una segunda exportación duplique elementos del patrón.
+- [x] Mantener tablas y gráficos editables en ODP.
+- [x] Comparar archivos creados en PowerPoint, Impress y Slides al abrir, editar, guardar y volver a abrir. Registrar diferencias en texto, geometría, notas y reproducción.
 
 **Prueba de salida.** Publicar una matriz de compatibilidad por función con aplicaciones y versiones realmente probadas. Distinguir fidelidad visual de editabilidad.
+
+**Resultados de 0.8.0.** [Matriz de compatibilidad](COMPATIBILIDAD.md) y [prueba reproducible](tests/intercambio.sh). Se usaron un archivo creado en PowerPoint 16, conversiones de Impress y originales de Meridian. Sigue pendiente verificar la aplicación de escritorio de Microsoft. Los patrones externos complejos y los efectos avanzados tienen límites descritos en la matriz.
 
 ## 0.9 · Trabajo diario y preparación de 1.0
 

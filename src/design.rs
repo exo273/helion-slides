@@ -647,7 +647,26 @@ mod tests {
         assert_eq!(round.slides.len(), 21);
         assert_eq!(round.slides[0].objects[0].font, "Sans");
         assert_eq!(round.slides[1].objects[0].font, "Serif");
-        assert!(round.slides[20].objects.iter().any(|o| o.kind == "image"));
+        assert!(round.slides[20].objects.iter().all(|o| o.kind != "image"));
+        assert_eq!(round.footer, "Prueba");
+        assert_eq!(round.decorations(20, false).len(), 3);
+        assert!(
+            round
+                .local_style(0)
+                .unwrap()
+                .decorations(0, false)
+                .is_empty()
+        );
+        assert_eq!(round.slides[20].layout_id, Some(1));
+        assert_eq!(round.layout(1).objects[0].x, 160.);
+        assert_eq!(round.decorations(20, false)[2].x, 1120.);
+        office::write(&round, &p, false).unwrap();
+        let twice = office::read(&p).unwrap();
+        fs::remove_file(&p).unwrap();
+        assert_eq!(twice.slides[20].objects.len(), d.slides[20].objects.len());
+        assert_eq!(twice.decorations(20, false).len(), 3);
+        assert_eq!(twice.decorations(20, false)[2].kind, "image");
+        assert!(!twice.logo.is_empty());
         assert!(round.slides[0].objects.iter().all(|o| o.kind != "image"))
     }
     #[test]

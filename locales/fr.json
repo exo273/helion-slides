@@ -290,5 +290,11 @@
   "Reproducir": "Lire",
   "Máximo 256 MB por archivo incluido": "256 Mo maximum par fichier intégré",
   "+ Serie": "+ Série",
-  "− Serie": "− Série"
+  "− Serie": "− Série",
+  "Informe de importación": "Rapport d’importation",
+  "Sin incidencias detectadas": "Aucun problème détecté",
+  "No compatible": "Non pris en charge",
+  "Convertido en imagen": "Converti en image",
+  "Fuente sustituida": "Police remplacée",
+  "Elemento del patrón desvinculado": "Élément dissocié du masque"
 }

@@ -1,3 +1,7 @@
+mod od;
+mod report;
+mod shapes;
+pub use report::Report;
 mod charts;
 mod text;
 use super::*;
@@ -77,6 +81,9 @@ fn objects(d: &Deck, s: &Slide, i: usize) -> Vec<Obj> {
     let mut v: Vec<_> = s.objects.iter().filter(|o| s.visible(o)).cloned().collect();
     v.extend(d.decorations(i, false));
     for o in &mut v {
+        if o.kind == "media" {
+            o.text = media::caption(o)
+        }
         if o.kind == "number" {
             o.text = (i + 1).to_string()
         }
@@ -125,7 +132,24 @@ fn ppt(d: &Deck, z: &mut Archive) -> Res<()> {
         })
         .map(str::to_owned)
         .collect();
+    let mut master = xml(&mut base, "ppt/slideMasters/slideMaster1.xml")?;
+    let mut master_rel = xml(&mut base, "ppt/slideMasters/_rels/slideMaster1.xml.rels")?;
+    let mut master_done = false;
     for k in names {
+        if k == "ppt/slideMasters/slideMaster1.xml"
+            || k == "ppt/slideMasters/_rels/slideMaster1.xml.rels"
+        {
+            continue;
+        }
+        if let Some(n) = k
+            .strip_prefix("ppt/slideLayouts/slideLayout")
+            .and_then(|v| v.strip_suffix(".xml"))
+            .and_then(|v| v.parse::<usize>().ok())
+            .filter(|v| (1..=8).contains(v))
+        {
+            put(z, &k, shapes::layout(d, n - 1))?;
+            continue;
+        }
         put(z, &k, bytes(&mut base, &k)?)?
     }
     let mut types = xml(&mut base, "[Content_Types].xml")?.replace("</Types>", "");
@@ -148,15 +172,33 @@ fn ppt(d: &Deck, z: &mut Archive) -> Res<()> {
                 r#"<Override PartName="/ppt/{k}s/{k}{n}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.{k}+xml"/>"#
             )
         }
-        let mut rel = relation(1, "slideLayout", "../slideLayouts/slideLayout7.xml")
-            + &relation(
-                2,
-                "notesSlide",
-                &format!("../notesSlides/notesSlide{n}.xml"),
-            );
-        let mut items = String::new();
-        for (j, o) in objects(d, s, i).iter().enumerate() {
-            let id = j + 3;
+        let mut rel = relation(
+            1,
+            "slideLayout",
+            &format!(
+                "../slideLayouts/slideLayout{}.xml",
+                s.layout_id.map_or(6, |n| n + 1)
+            ),
+        ) + &relation(
+            2,
+            "notesSlide",
+            &format!("../notesSlides/notesSlide{n}.xml"),
+        );
+        let mut parts = vec![];
+        let count = s.objects.iter().filter(|o| s.visible(o)).count();
+        for (j, o) in objects(d, s, i).into_iter().enumerate() {
+            let shared = j >= count && o.slot != "number" && scoped.is_none();
+            if shared && master_done {
+                continue;
+            }
+            let id = if shared { 1000000 + j } else { j + 3 };
+            let mut items = String::new();
+            let o = &o;
+            let ph = if s.layout_id.is_some() {
+                shapes::placeholder(&o.slot)
+            } else {
+                String::new()
+            };
             let pos = format!(
                 r#"<a:off x="{}" y="{}"/><a:ext cx="{}" cy="{}"/>"#,
                 em(o.x),
@@ -168,7 +210,18 @@ fn ppt(d: &Deck, z: &mut Archive) -> Res<()> {
                 r#"<a:xfrm rot="{}">{pos}</a:xfrm>"#,
                 (o.angle * 60000.) as i32
             );
-            let nv = format!(r#"<p:cNvPr id="{id}" name="Object {id}"/>"#);
+            let name = if j >= count {
+                format!("Meridian.{}", o.slot)
+            } else if !o.data.is_empty() && o.kind != "image" {
+                format!("Meridian.png.{}", esc(&o.kind))
+            } else if o.kind == "media" {
+                "Meridian.media".into()
+            } else if o.name.is_empty() || o.name.starts_with("Meridian.") {
+                format!("Object {id}")
+            } else {
+                esc(&o.name)
+            };
+            let nv = format!(r#"<p:cNvPr id="{id}" name="{name}"/>"#);
             if let Some(series) = sheet::chart(o) {
                 let key = format!("chart{n}_{id}");
                 charts::write_chart(z, d, o, &key, &series)?;
@@ -182,10 +235,23 @@ fn ppt(d: &Deck, z: &mut Archive) -> Res<()> {
                 );
             } else if is_image(o) {
                 let path = format!("media/s{n}-{id}.png");
-                put(z, &format!("ppt/{path}"), raster(d, o, i)?)?;
-                rel += &relation(id, "image", &format!("../{path}"));
+                let (bytes, crop) = match shapes::picture(o) {
+                    Some(v) => v,
+                    None => (raster(d, o, i)?, String::new()),
+                };
+                put(z, &format!("ppt/{path}"), bytes)?;
+                let link = relation(id, "image", &format!("../{path}"));
+                if shared {
+                    master_rel =
+                        master_rel.replace("</Relationships>", &(link + "</Relationships>"))
+                } else {
+                    rel += &link
+                }
+                let kind = if o.oval { "ellipse" } else { "rect" };
+                let shadow = shapes::shadow(o);
+                let alpha = (o.opacity * 100000.) as usize;
                 items += &format!(
-                    r#"<p:pic><p:nvPicPr>{nv}<p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId{id}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>{xfrm}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>"#
+                    r#"<p:pic><p:nvPicPr>{nv}<p:cNvPicPr/><p:nvPr>{ph}</p:nvPr></p:nvPicPr><p:blipFill><a:blip r:embed="rId{id}"><a:alphaModFix amt="{alpha}"/></a:blip>{crop}<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>{xfrm}<a:prstGeom prst="{kind}"><a:avLst/></a:prstGeom>{shadow}</p:spPr></p:pic>"#
                 )
             } else if o.kind == "table" {
                 let rows = o.rows();
@@ -261,12 +327,18 @@ fn ppt(d: &Deck, z: &mut Archive) -> Res<()> {
                 )
             } else {
                 items += &format!(
-                    r#"<p:sp><p:nvSpPr>{nv}<p:cNvSpPr txBox="{}"/><p:nvPr/></p:nvSpPr><p:spPr>{xfrm}<a:prstGeom prst="{}"><a:avLst/></a:prstGeom>{}<a:ln w="{}">{}</a:ln></p:spPr><p:txBody><a:bodyPr lIns="38100" tIns="0" rIns="38100" bIns="0" anchor="t" numCol="{}">{}</a:bodyPr><a:lstStyle/>{}</p:txBody></p:sp>"#,
+                    r#"<p:sp><p:nvSpPr>{nv}<p:cNvSpPr txBox="{}"/><p:nvPr>{ph}</p:nvPr></p:nvSpPr><p:spPr>{xfrm}<a:prstGeom prst="{}"><a:avLst/></a:prstGeom>{}<a:ln w="{}">{}{}</a:ln>{}</p:spPr><p:txBody><a:bodyPr lIns="38100" tIns="0" rIns="38100" bIns="0" anchor="t" numCol="{}">{}</a:bodyPr><a:lstStyle/>{}</p:txBody></p:sp>"#,
                     (o.kind == "text") as u8,
                     geom(&o.kind),
-                    fill(d, &o.fill),
+                    shapes::paint(d, o),
                     em(o.stroke),
                     fill(d, &o.border),
+                    if o.dashed {
+                        r#"<a:prstDash val="dash"/>"#
+                    } else {
+                        ""
+                    },
+                    shapes::shadow(o),
                     o.columns,
                     if o.fit {
                         "<a:normAutofit/>"
@@ -276,7 +348,16 @@ fn ppt(d: &Deck, z: &mut Archive) -> Res<()> {
                     text::write_text(d, o, id, &mut rel)
                 )
             }
+            if shared {
+                master = master.replace("</p:spTree>", &(items + "</p:spTree>"))
+            } else {
+                parts.push((o.clone(), items))
+            }
         }
+        if scoped.is_none() {
+            master_done = true
+        }
+        let items = shapes::assemble(parts);
         let bg = fill(d, if s.bg.is_empty() { "paper" } else { &s.bg });
         let effect = match s.transition {
             1 => "<p:fade/>",
@@ -314,6 +395,11 @@ fn ppt(d: &Deck, z: &mut Archive) -> Res<()> {
                     "<p:sld "
                 },
             );
+        let page = if scoped.is_some() {
+            page.replace("<p:sld ", "<p:sld showMasterSp=\"0\" ")
+        } else {
+            page
+        };
         put(z, &format!("ppt/slides/slide{n}.xml"), page)?;
         put(z, &format!("ppt/slides/_rels/slide{n}.xml.rels"), rels(rel))?;
         let notes =
@@ -328,6 +414,12 @@ fn ppt(d: &Deck, z: &mut Archive) -> Res<()> {
             ),
         )?;
     }
+    put(z, "ppt/slideMasters/slideMaster1.xml", master)?;
+    put(
+        z,
+        "ppt/slideMasters/_rels/slideMaster1.xml.rels",
+        master_rel,
+    )?;
     put(z, "[Content_Types].xml", types + "</Types>")?;
     put(z, "ppt/_rels/presentation.xml.rels", rels(links))?;
     put(
@@ -421,7 +513,7 @@ fn pptcolor(n: N, k: &str) -> String {
     }
     String::new()
 }
-fn read_ppt(z: &mut Z) -> Res<Deck> {
+fn read_ppt(z: &mut Z, report: &mut Report) -> Res<Deck> {
     let mut d = Deck::default();
     d.slides.clear();
     let p = xml(z, "ppt/presentation.xml")?;
@@ -435,6 +527,7 @@ fn read_ppt(z: &mut Z) -> Res<Deck> {
         let Some(path) = id.attribute((REL, "id")).and_then(|k| r.get(k)) else {
             continue;
         };
+        let i = d.slides.len();
         let v = xml(z, path)?;
         let page = parse(&v)?;
         let rel = links(z, path);
@@ -466,234 +559,420 @@ fn read_ppt(z: &mut Z) -> Res<Deck> {
             && let Ok(b) = xml(z, notes)
             && let Ok(nd) = parse(&b)
         {
+            // Impress may export notes as ordinary text boxes without p:ph.
+            let mut body = vec![];
+            let mut boxes = vec![];
             for p in nd.descendants().filter(|n| n.has_tag_name("sp")) {
-                if find(p, "ph").is_some_and(|h| attr(h, "type") == "body") {
-                    s.notes = content(p)
+                let text = content(p);
+                if text.trim().is_empty() {
+                    continue;
+                }
+                match find(p, "ph").map(|h| attr(h, "type")) {
+                    Some("body") => body.push(text),
+                    None => boxes.push(text),
+                    _ => {}
                 }
             }
+            s.notes = if body.is_empty() { boxes } else { body }.join("\n")
         }
         let layout = rel
             .get("slideLayout")
             .and_then(|k| xml(z, k).ok())
             .unwrap_or_default();
         let layout = parse(&layout).ok();
-        for n in page
-            .descendants()
-            .filter(|n| matches!(n.tag_name().name(), "sp" | "pic" | "graphicFrame" | "cxnSp"))
-        {
-            let ph = find(n, "ph");
-            let title = ph.is_some_and(|p| matches!(attr(p, "type"), "title" | "ctrTitle"));
-            let mut o = Obj::text(
-                &content(n),
-                65.,
-                if title { 48. } else { 190. },
-                d.w - 130.,
-                if title { 120. } else { d.h * 0.56 },
-                if title { 56. } else { 31. },
-                title,
-            );
-            let transform = find(n, "xfrm").or_else(|| {
-                let p = ph?;
-                let node = layout
-                    .as_ref()?
-                    .descendants()
-                    .find(|v| v.has_tag_name("ph") && attr(*v, "idx") == attr(p, "idx"))?;
-                find(node.ancestors().find(|v| v.has_tag_name("sp"))?, "xfrm")
-            });
-            if let Some(x) = transform {
-                if let Some(off) = find(x, "off") {
-                    o.x = num(off, "x") / 9525.;
-                    o.y = num(off, "y") / 9525.
+        let layout_rel = rel
+            .get("slideLayout")
+            .map(|k| links(z, k))
+            .unwrap_or_default();
+        let master_src = layout_rel
+            .get("slideMaster")
+            .and_then(|k| xml(z, k).ok())
+            .unwrap_or_default();
+        let master = parse(&master_src).ok();
+        let master_rel = layout_rel
+            .get("slideMaster")
+            .map(|k| links(z, k))
+            .unwrap_or_default();
+        let local = matches!(attr(page.root_element(), "showMasterSp"), "0" | "false");
+        let mut style = d.style_only();
+        if local {
+            style.logo = Rc::default();
+            style.numbers = false;
+            style.footer.clear()
+        }
+        if let Some(l) = layout.as_ref() {
+            let name = find(l.root(), "cSld").map_or("", |v| attr(v, "name"));
+            s.layout_id = name
+                .strip_prefix("Meridian ")
+                .and_then(|v| v.split_whitespace().next()?.parse::<usize>().ok())
+                .filter(|v| *v < 8);
+            if s.layout_id.is_none() {
+                s.layout_id = match attr(l.root_element(), "type") {
+                    "title" => Some(0),
+                    "obj" | "tx" => Some(1),
+                    "twoObj" | "twoColTx" => Some(2),
+                    "titleOnly" => Some(4),
+                    "blank" => Some(5),
+                    _ => None,
                 }
-                if let Some(ext) = find(x, "ext") {
-                    o.w = (num(ext, "cx") / 9525.).max(1.);
-                    o.h = (num(ext, "cy") / 9525.).max(1.)
-                }
-                o.angle = num(x, "rot") / 60000.
             }
-            if let Some(chart) = find(n, "chart") {
-                let result = rel
-                    .get(attr(chart, "id"))
-                    .ok_or_else(|| tr("Datos no válidos").to_string())
-                    .and_then(|k| xml(z, k))
-                    .and_then(|src| charts::read_chart(&src, &mut o));
-                if let Err(reason) = result {
-                    o.kind = "text".into();
-                    o.text = format!("{} · {reason}", tr("Gráfico"));
+        }
+        if find(page.root(), "timing").is_some() {
+            report.unsupported(i, tr("Animaciones"))
+        }
+        if find(page.root(), "transition").is_some() && s.transition == 0 {
+            report.unsupported(i, tr("Transiciones"))
+        }
+        if s.bg.is_empty() {
+            for src in [layout.as_ref(), master.as_ref()].into_iter().flatten() {
+                s.bg = pptcolor(src.root(), "bg");
+                if !s.bg.is_empty() {
+                    break;
                 }
-            } else if let Some(img) = find(n, "blip") {
-                let Some(k) = rel.get(attr(img, "embed")) else {
-                    continue;
-                };
-                o.kind = "image".into();
-                o.data = Rc::new(glib::base64_encode(&bytes(z, k)?).to_string());
-            } else if let Some(tbl) = find(n, "tbl") {
-                o.kind = "table".into();
-                let widths = tbl
-                    .descendants()
-                    .filter(|n| n.has_tag_name("gridCol"))
-                    .map(|n| num(n, "w"))
-                    .collect::<Vec<_>>();
-                let heights = tbl
-                    .children()
-                    .filter(|n| n.has_tag_name("tr"))
-                    .map(|n| num(n, "h"))
-                    .collect::<Vec<_>>();
-                if widths.len() > 32 || heights.len() > 80 {
-                    return Err(tr(sheet::LIMIT).into());
-                }
-                let relative = |vals: Vec<f64>| {
-                    let avg = vals.iter().sum::<f64>() / vals.len().max(1) as f64;
-                    if avg > 0. && avg.is_finite() {
-                        vals.iter().map(|v| (v / avg).clamp(0.1, 100.)).collect()
-                    } else {
-                        vec![]
-                    }
-                };
-                o.sheet.widths = relative(widths);
-                o.sheet.heights = relative(heights);
-                for (r, row) in tbl
-                    .children()
-                    .filter(|v| v.has_tag_name("tr"))
-                    .take(80)
-                    .enumerate()
+            }
+        }
+        for (source, rel, level) in [
+            (master.as_ref(), &master_rel, 0),
+            (layout.as_ref(), &layout_rel, 1),
+            (Some(&page), &rel, 2),
+        ] {
+            let Some(source) = source else { continue };
+            if level == 0
+                && (local
+                    || layout
+                        .as_ref()
+                        .is_some_and(|l| attr(l.root_element(), "showMasterSp") == "0"))
+            {
+                continue;
+            }
+
+            for n in source.descendants().filter(|n| {
+                matches!(
+                    n.tag_name().name(),
+                    "sp" | "pic" | "graphicFrame" | "cxnSp" | "contentPart"
+                )
+            }) {
+                let ph = find(n, "ph");
+                let name = find(n, "cNvPr").map_or("", |v| attr(v, "name"));
+                if level < 2
+                    && ph
+                        .is_some_and(|p| matches!(attr(p, "type"), "ftr" | "dt" | "sldNum" | "hdr"))
                 {
-                    for (k, cell) in row
+                    continue;
+                }
+                if level == 0 && ph.is_some() {
+                    continue;
+                }
+                if n.has_tag_name("contentPart")
+                    || n.has_tag_name("graphicFrame")
+                        && find(n, "chart").is_none()
+                        && find(n, "tbl").is_none()
+                {
+                    report.unsupported(i, name);
+                    continue;
+                }
+                if let Some(tag) = name.strip_prefix("Meridian.png.") {
+                    report.image(i, tag)
+                }
+                if name == "Meridian.media"
+                    || find(n, "videoFile").is_some()
+                    || find(n, "audioFile").is_some()
+                {
+                    report.unsupported(i, tr("Audio y vídeo"))
+                }
+                if find(n, "custGeom").is_some() {
+                    report.unsupported(i, "custGeom")
+                }
+                let title = ph.is_some_and(|p| matches!(attr(p, "type"), "title" | "ctrTitle"));
+                let mut o = Obj::text(
+                    &content(n),
+                    65.,
+                    if title { 48. } else { 190. },
+                    d.w - 130.,
+                    if title { 120. } else { d.h * 0.56 },
+                    if title { 56. } else { 31. },
+                    title,
+                );
+                let transform = find(n, "xfrm").or_else(|| {
+                    let p = ph?;
+                    let node = layout
+                        .as_ref()?
+                        .descendants()
+                        .find(|v| v.has_tag_name("ph") && attr(*v, "idx") == attr(p, "idx"))?;
+                    find(node.ancestors().find(|v| v.has_tag_name("sp"))?, "xfrm")
+                });
+                if let Some(x) = transform {
+                    if let Some(off) = find(x, "off") {
+                        o.x = num(off, "x") / 9525.;
+                        o.y = num(off, "y") / 9525.
+                    }
+                    if let Some(ext) = find(x, "ext") {
+                        o.w = (num(ext, "cx") / 9525.).max(1.);
+                        o.h = (num(ext, "cy") / 9525.).max(1.)
+                    }
+                    o.angle = num(x, "rot") / 60000.
+                }
+                if let Some(chart) = find(n, "chart") {
+                    let result = rel
+                        .get(attr(chart, "id"))
+                        .ok_or_else(|| tr("Datos no válidos").to_string())
+                        .and_then(|k| xml(z, k))
+                        .and_then(|src| charts::read_chart(&src, &mut o));
+                    if let Err(reason) = result {
+                        report.unsupported(i, &reason);
+                        o.kind = "text".into();
+                        o.text = format!("{} · {reason}", tr("Gráfico"));
+                    }
+                } else if let Some(img) = find(n, "blip") {
+                    let Some(k) = rel.get(attr(img, "embed")) else {
+                        report.unsupported(i, tr("Imagen"));
+                        continue;
+                    };
+                    o.kind = "image".into();
+                    let Ok(b) = bytes(z, k) else {
+                        report.unsupported(i, k);
+                        continue;
+                    };
+                    o.data = Rc::new(glib::base64_encode(&b).to_string());
+                } else if let Some(tbl) = find(n, "tbl") {
+                    o.kind = "table".into();
+                    let widths = tbl
+                        .descendants()
+                        .filter(|n| n.has_tag_name("gridCol"))
+                        .map(|n| num(n, "w"))
+                        .collect::<Vec<_>>();
+                    let heights = tbl
                         .children()
-                        .filter(|v| v.has_tag_name("tc"))
-                        .take(32)
+                        .filter(|n| n.has_tag_name("tr"))
+                        .map(|n| num(n, "h"))
+                        .collect::<Vec<_>>();
+                    if widths.len() > 32 || heights.len() > 80 {
+                        report.unsupported(i, tr(sheet::LIMIT));
+                        continue;
+                    }
+                    let relative = |vals: Vec<f64>| {
+                        let avg = vals.iter().sum::<f64>() / vals.len().max(1) as f64;
+                        if avg > 0. && avg.is_finite() {
+                            vals.iter().map(|v| (v / avg).clamp(0.1, 100.)).collect()
+                        } else {
+                            vec![]
+                        }
+                    };
+                    o.sheet.widths = relative(widths);
+                    o.sheet.heights = relative(heights);
+                    for (r, row) in tbl
+                        .children()
+                        .filter(|v| v.has_tag_name("tr"))
+                        .take(80)
                         .enumerate()
                     {
-                        if matches!(attr(cell, "hMerge"), "1" | "true")
-                            || matches!(attr(cell, "vMerge"), "1" | "true")
+                        for (k, cell) in row
+                            .children()
+                            .filter(|v| v.has_tag_name("tc"))
+                            .take(32)
+                            .enumerate()
                         {
-                            continue;
+                            if matches!(attr(cell, "hMerge"), "1" | "true")
+                                || matches!(attr(cell, "vMerge"), "1" | "true")
+                            {
+                                continue;
+                            }
+                            let vertical = (num(cell, "rowSpan") as usize).clamp(1, 80);
+                            if vertical > 1 {
+                                o.sheet.vertical.push((r, k, vertical))
+                            }
+                            if let Some(props) = find(cell, "tcPr")
+                                && ["lnT", "lnR", "lnB", "lnL"]
+                                    .iter()
+                                    .any(|name| find(props, name).is_some())
+                            {
+                                o.sheet.edges.push((
+                                    r,
+                                    k,
+                                    ["lnT", "lnR", "lnB", "lnL"].map(|name| pptcolor(props, name)),
+                                ))
+                            }
+                            let span = (num(cell, "gridSpan") as usize).clamp(1, 32);
+                            let bg = find(cell, "tcPr")
+                                .and_then(|p| p.children().find(|v| v.has_tag_name("solidFill")))
+                                .map(|v| pptcolor(v, "solidFill"))
+                                .unwrap_or_default();
+                            if span > 1 || !bg.is_empty() {
+                                o.cells.push((r, k, span, bg))
+                            }
                         }
-                        let vertical = (num(cell, "rowSpan") as usize).clamp(1, 80);
-                        if vertical > 1 {
-                            o.sheet.vertical.push((r, k, vertical))
+                    }
+                    o.text = tbl
+                        .children()
+                        .filter(|v| v.has_tag_name("tr"))
+                        .map(|r| {
+                            r.children()
+                                .filter(|c| c.has_tag_name("tc"))
+                                .map(|v| content(v).replace('\n', " "))
+                                .collect::<Vec<_>>()
+                                .join("\t")
+                        })
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    o.size = find(tbl, "rPr")
+                        .map(|p| num(p, "sz") / 75.)
+                        .filter(|x| *x > 0.)
+                        .unwrap_or(21.);
+                } else {
+                    if let Some(props) = find(n, "spPr") {
+                        if props.children().any(|v| v.has_tag_name("solidFill")) {
+                            o.fill = pptcolor(n, "spPr")
                         }
-                        if let Some(props) = find(cell, "tcPr")
-                            && ["lnT", "lnR", "lnB", "lnL"]
-                                .iter()
-                                .any(|name| find(props, name).is_some())
-                        {
-                            o.sheet.edges.push((
-                                r,
-                                k,
-                                ["lnT", "lnR", "lnB", "lnL"].map(|name| pptcolor(props, name)),
-                            ))
+                        o.border = pptcolor(props, "ln");
+                        if let Some(l) = find(props, "ln") {
+                            o.stroke = (num(l, "w") / 9525.).max(1.)
                         }
-                        let span = (num(cell, "gridSpan") as usize).clamp(1, 32);
-                        let bg = find(cell, "tcPr")
-                            .and_then(|p| p.children().find(|v| v.has_tag_name("solidFill")))
-                            .map(|v| pptcolor(v, "solidFill"))
-                            .unwrap_or_default();
-                        if span > 1 || !bg.is_empty() {
-                            o.cells.push((r, k, span, bg))
+                        if let Some(geom) = find(props, "prstGeom") {
+                            o.kind = match attr(geom, "prst") {
+                                "ellipse" => "ellipse",
+                                "line" | "straightConnector1" => "line",
+                                "rightArrow" => "arrow",
+                                "hexagon" => "polygon",
+                                "wedgeRectCallout" => "bubble",
+                                _ if o.text.is_empty() => "rect",
+                                _ => "text",
+                            }
+                            .into()
+                        }
+                    }
+                    if let Some(r) = find(n, "rPr").or_else(|| find(n, "defRPr")) {
+                        let sz = num(r, "sz");
+                        if sz > 0. {
+                            o.size = sz / 75.
+                        }
+                        o.bold = matches!(attr(r, "b"), "1" | "true");
+                        o.italic = matches!(attr(r, "i"), "1" | "true");
+                        o.underline = attr(r, "u") == "sng";
+                        o.script = match num(r, "baseline") {
+                            x if x > 0. => 1,
+                            x if x < 0. => 2,
+                            _ => 0,
+                        };
+                        o.strike = attr(r, "strike") == "sngStrike";
+                        if let Some(f) = find(r, "latin") {
+                            o.font = attr(f, "typeface").into()
+                        }
+                        let ink = pptcolor(r, r.tag_name().name());
+                        if !ink.is_empty() {
+                            o.ink = ink
+                        }
+                    }
+                    if let Some(body) = find(n, "bodyPr") {
+                        o.columns = (num(body, "numCol") as usize).clamp(1, 10);
+                        o.fit = find(body, "noAutofit").is_none();
+                    }
+                    if let Some(a) = find(n, "pPr") {
+                        if let Some(v) = find(a, "lnSpc").and_then(|l| find(l, "spcPct")) {
+                            o.spacing = (num(v, "val") / 100000.).clamp(0.1, 10.);
+                        }
+                        if let Some(v) = find(a, "spcAft").and_then(|l| find(l, "spcPts")) {
+                            o.gap = (num(v, "val") / 75.).clamp(0., 1000.);
+                        }
+                        o.list = if find(a, "buAutoNum").is_some() {
+                            2
+                        } else if find(a, "buChar").is_some() {
+                            1
+                        } else {
+                            0
+                        };
+                        o.align = match attr(a, "algn") {
+                            "ctr" => 1,
+                            "r" => 2,
+                            _ => 0,
                         }
                     }
                 }
-                o.text = tbl
-                    .children()
-                    .filter(|v| v.has_tag_name("tr"))
-                    .map(|r| {
-                        r.children()
-                            .filter(|c| c.has_tag_name("tc"))
-                            .map(|v| content(v).replace('\n', " "))
-                            .collect::<Vec<_>>()
-                            .join("\t")
-                    })
-                    .collect::<Vec<_>>()
-                    .join("\n");
-                o.size = find(tbl, "rPr")
-                    .map(|p| num(p, "sz") / 75.)
-                    .filter(|x| *x > 0.)
-                    .unwrap_or(21.);
-            } else {
-                if let Some(props) = find(n, "spPr") {
-                    if props.children().any(|v| v.has_tag_name("solidFill")) {
-                        o.fill = pptcolor(n, "spPr")
-                    }
-                    o.border = pptcolor(props, "ln");
-                    if let Some(l) = find(props, "ln") {
-                        o.stroke = (num(l, "w") / 9525.).max(1.)
-                    }
-                    if let Some(geom) = find(props, "prstGeom") {
-                        o.kind = match attr(geom, "prst") {
-                            "ellipse" => "ellipse",
-                            "line" | "straightConnector1" => "line",
-                            "rightArrow" => "arrow",
-                            "hexagon" => "polygon",
-                            "wedgeRectCallout" => "bubble",
-                            _ if o.text.is_empty() => "rect",
-                            _ => "text",
-                        }
-                        .into()
-                    }
+                if find(n, "txBody").is_some()
+                    && !matches!(
+                        o.kind.as_str(),
+                        "table" | "image" | "bar" | "pie" | "plot" | "column"
+                    )
+                {
+                    text::read_text(n, &mut o, &rel)
                 }
-                if let Some(r) = find(n, "rPr").or_else(|| find(n, "defRPr")) {
-                    let sz = num(r, "sz");
-                    if sz > 0. {
-                        o.size = sz / 75.
-                    }
-                    o.bold = matches!(attr(r, "b"), "1" | "true");
-                    o.italic = matches!(attr(r, "i"), "1" | "true");
-                    o.underline = attr(r, "u") == "sng";
-                    o.script = match num(r, "baseline") {
-                        x if x > 0. => 1,
-                        x if x < 0. => 2,
-                        _ => 0,
-                    };
-                    o.strike = attr(r, "strike") == "sngStrike";
-                    if let Some(f) = find(r, "latin") {
-                        o.font = attr(f, "typeface").into()
-                    }
-                    let ink = pptcolor(r, r.tag_name().name());
-                    if !ink.is_empty() {
-                        o.ink = ink
-                    }
+                shapes::read(n, &mut o, report, i);
+                if !name.starts_with("Meridian.") {
+                    o.name = name.into()
                 }
-                if let Some(body) = find(n, "bodyPr") {
-                    o.columns = (num(body, "numCol") as usize).clamp(1, 10);
-                    o.fit = find(body, "noAutofit").is_none();
-                }
-                if let Some(a) = find(n, "pPr") {
-                    if let Some(v) = find(a, "lnSpc").and_then(|l| find(l, "spcPct")) {
-                        o.spacing = (num(v, "val") / 100000.).clamp(0.1, 10.);
-                    }
-                    if let Some(v) = find(a, "spcAft").and_then(|l| find(l, "spcPts")) {
-                        o.gap = (num(v, "val") / 75.).clamp(0., 1000.);
-                    }
-                    o.list = if find(a, "buAutoNum").is_some() {
-                        2
-                    } else if find(a, "buChar").is_some() {
-                        1
+                if let Some(p) = ph {
+                    o.slot = if title {
+                        "title"
                     } else {
-                        0
-                    };
-                    o.align = match attr(a, "algn") {
-                        "ctr" => 1,
-                        "r" => 2,
-                        _ => 0,
+                        match attr(p, "idx") {
+                            "2" => "body2",
+                            "3" => "head",
+                            "4" => "head2",
+                            "5" => "image",
+                            _ => "body",
+                        }
+                    }
+                    .into();
+                    if level == 1 {
+                        if let Some(l) = s.layout_id
+                            && transform.is_some()
+                        {
+                            let size = find(n, "defRPr")
+                                .map(|v| num(v, "sz") / 75.)
+                                .filter(|v| *v > 0.)
+                                .unwrap_or(o.size);
+                            let key = format!("{l}:{}", o.slot);
+                            let f = [
+                                o.x / d.w,
+                                o.y / d.h,
+                                o.w / d.w,
+                                o.h / d.h,
+                                size / d.w.min(d.h),
+                            ];
+                            if design::valid(&[(key.clone(), f)].into()) {
+                                d.frames.insert(key, f);
+                            }
+                        }
+                        continue;
                     }
                 }
+                if matches!(
+                    name,
+                    "Meridian.logo" | "Meridian.footer" | "Meridian.number"
+                ) {
+                    let key = &name[9..];
+                    let target = if local { &mut style } else { &mut d };
+                    let f = [
+                        o.x / target.w,
+                        o.y / target.h,
+                        o.w / target.w,
+                        o.h / target.h,
+                        o.size / target.w.min(target.h),
+                    ];
+                    if design::valid(&[(key.to_string(), f)].into()) {
+                        target.frames.insert(key.into(), f);
+                    }
+                    match key {
+                        "logo" => target.logo = o.data,
+                        "number" => target.numbers = true,
+                        _ => target.footer = o.text,
+                    }
+                    continue;
+                }
+                if level < 2 {
+                    report.add(i, "Elemento del patrón desvinculado", name);
+                    o.locked = true
+                }
+                s.objects.push(o)
             }
-            if find(n, "txBody").is_some()
-                && !matches!(
-                    o.kind.as_str(),
-                    "table" | "image" | "bar" | "pie" | "plot" | "column"
-                )
-            {
-                text::read_text(n, &mut o, &rel)
-            }
-            s.objects.push(o)
+        }
+        if local {
+            s.local = Some(style.brand())
         }
         d.slides.push(s)
     }
     d.validate()
 }
-const NS: &str = r#"xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:presentation="urn:oasis:names:tc:opendocument:xmlns:presentation:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" office:version="1.3""#;
+const NS: &str = r#"xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:chart="urn:oasis:names:tc:opendocument:xmlns:chart:1.0" xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:presentation="urn:oasis:names:tc:opendocument:xmlns:presentation:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" office:version="1.3""#;
 fn odtext(v: &str) -> String {
     v.split('\n')
         .map(|s| format!("<text:p>{}</text:p>", esc(s)))
@@ -733,6 +1012,13 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
         );
         for (j, o) in objects(d, s, i).iter().enumerate() {
             let id = format!("s{i}_{j}");
+            let marker = if o.kind == "media" {
+                r#"draw:name="Meridian.media""#.into()
+            } else if !o.data.is_empty() && o.kind != "image" {
+                format!(r#"draw:name="Meridian.png.{}""#, esc(&o.kind))
+            } else {
+                String::new()
+            };
             let pos = format!(
                 r#"svg:x="{}pt" svg:y="{}pt" svg:width="{}pt" svg:height="{}pt" draw:style-name="{id}""#,
                 o.x * 0.75,
@@ -756,14 +1042,24 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
                 hex(d, &o.ink),
                 if o.italic { "italic" } else { "normal" }
             );
-            if is_image(o) || o.kind == "table" {
+            if o.kind == "table" {
+                slides += &format!(
+                    "<draw:frame {pos}>{}</draw:frame>",
+                    od::table(d, o, &id, &mut styles)
+                )
+            } else if let Some(data) = sheet::chart(o) {
+                slides += &format!(
+                    "<draw:frame {pos}>{}</draw:frame>",
+                    od::chart(z, &mut manifest, &id, o, d, data)?
+                )
+            } else if is_image(o) {
                 let k = format!("Pictures/{id}.png");
                 put(z, &k, raster(d, o, i)?)?;
                 manifest += &format!(
                     r#"<manifest:file-entry manifest:full-path="{k}" manifest:media-type="image/png"/>"#
                 );
                 slides += &format!(
-                    r#"<draw:frame {pos}><draw:image xlink:href="{k}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>"#
+                    r#"<draw:frame {pos} {marker}><draw:image xlink:href="{k}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>"#
                 )
             } else if o.kind == "text" {
                 slides += &format!(
@@ -782,7 +1078,7 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
                     "rect"
                 };
                 slides += &format!(
-                    "<draw:{tag} {pos}>{}</draw:{tag}>",
+                    "<draw:{tag} {pos} {marker}>{}</draw:{tag}>",
                     odtext(&o.text)
                         .replace(
                             "<text:p>",
@@ -824,7 +1120,7 @@ fn unit(s: &str) -> f64 {
     }
     0.
 }
-fn read_odp(z: &mut Z) -> Res<Deck> {
+fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
     let mut d = Deck::default();
     d.slides.clear();
     if let Ok(s) = xml(z, "styles.xml")
@@ -851,23 +1147,50 @@ fn read_odp(z: &mut Z) -> Res<Deck> {
         .map(|n| (attr(n, "name"), n))
         .collect();
     for p in doc.descendants().filter(|v| v.has_tag_name("page")) {
+        let i = d.slides.len();
         let mut slide = Slide::default();
         if let Some(style) = styles.get(attr(p, "style-name"))
             && let Some(bg) = find(*style, "drawing-page-properties")
         {
             slide.bg = attr(bg, "fill-color").into()
         }
-        for n in p.children().filter(Node::is_element) {
+        for n in p.descendants().filter(|n| {
+            n.is_element()
+                && n.id() != p.id()
+                && n.ancestors()
+                    .skip(1)
+                    .take_while(|v| *v != p)
+                    .all(|v| v.has_tag_name("g"))
+        }) {
+            if n.has_tag_name("g") {
+                if !attr(n, "transform").is_empty() {
+                    report.unsupported(i, "draw:transform")
+                }
+                continue;
+            }
             let k = match n.tag_name().name() {
                 "notes" => {
-                    slide.notes = content(n);
+                    slide.notes = content(
+                        n.descendants()
+                            .find(|v| attr(*v, "class") == "notes")
+                            .unwrap_or(n),
+                    );
                     continue;
                 }
-                "ellipse" => "ellipse",
+                "ellipse" | "circle" => "ellipse",
                 "rect" | "custom-shape" => "rect",
                 "frame" => "text",
-                _ => continue,
+                _ => {
+                    report.unsupported(i, n.tag_name().name());
+                    continue;
+                }
             };
+            if attr(n, "name") == "Meridian.media" {
+                report.unsupported(i, tr("Audio y vídeo"))
+            }
+            if let Some(plugin) = find(n, "plugin") {
+                report.unsupported(i, attr(plugin, "mime-type"))
+            }
             let mut o = Obj::new(
                 k,
                 unit(attr(n, "x")),
@@ -875,6 +1198,14 @@ fn read_odp(z: &mut Z) -> Res<Deck> {
                 unit(attr(n, "width")).max(1.),
                 unit(attr(n, "height")).max(1.),
             );
+            o.group = n
+                .ancestors()
+                .filter(|v| v.has_tag_name("g"))
+                .last()
+                .map_or(0, |v| v.range().start + 1);
+            if !attr(n, "transform").is_empty() {
+                report.unsupported(i, "draw:transform")
+            }
             o.text = content(n);
             if let Some(style) = styles.get(attr(n, "style-name")) {
                 if let Some(t) = find(*style, "text-properties") {
@@ -889,11 +1220,73 @@ fn read_odp(z: &mut Z) -> Res<Deck> {
                     o.fill = attr(g, "fill-color").into()
                 }
             }
+            if let Some(span) = find(n, "span")
+                && let Some(style) = styles.get(attr(span, "style-name"))
+                && let Some(t) = find(*style, "text-properties")
+            {
+                let f = attr(t, "font-family");
+                if !f.is_empty() {
+                    o.font = f.trim_matches(['\'', '"']).into()
+                }
+                let size = unit(attr(t, "font-size"));
+                if size > 0. {
+                    o.size = size
+                }
+                if !attr(t, "color").is_empty() {
+                    o.ink = attr(t, "color").into()
+                }
+                if !attr(t, "font-weight").is_empty() {
+                    o.bold = attr(t, "font-weight") == "bold"
+                }
+                o.italic = attr(t, "font-style") == "italic";
+            }
+            if let Some(t) = find(n, "table") {
+                o.kind = "table".into();
+                match od::read_table(t, &mut o, &styles, false)
+                    .and_then(|rows| sheet::set(&mut o, rows))
+                {
+                    Ok(()) => {
+                        slide.objects.push(o);
+                        continue;
+                    }
+                    Err(e) => {
+                        report.unsupported(i, &e);
+                        continue;
+                    }
+                }
+            }
+            let object = find(n, "object").or_else(|| find(n, "object-ole"));
+            if let Some(obj) = object {
+                let path = attr(obj, "href")
+                    .trim_start_matches("./")
+                    .trim_end_matches('/');
+                let mut chart = o.clone();
+                match xml(z, &format!("{path}/content.xml"))
+                    .and_then(|s| od::read_chart(&s, &mut chart))
+                {
+                    Ok(()) => {
+                        slide.objects.push(chart);
+                        continue;
+                    }
+                    Err(_) => report.unsupported(i, path),
+                }
+            }
             if let Some(img) = find(n, "image")
                 && let Ok(b) = bytes(z, attr(img, "href").trim_start_matches("./"))
             {
                 o.kind = "image".into();
+                if let Some(source) = attr(n, "name").strip_prefix("Meridian.png.") {
+                    report.image(i, source)
+                }
+                if object.is_some() {
+                    report.image(i, attr(img, "href"))
+                }
                 o.data = Rc::new(glib::base64_encode(&b).into())
+            } else if let Some(img) = find(n, "image") {
+                report.unsupported(i, attr(img, "href"));
+                continue;
+            } else if object.is_some() {
+                continue;
             }
             slide.objects.push(o)
         }
@@ -902,11 +1295,14 @@ fn read_odp(z: &mut Z) -> Res<Deck> {
     d.validate()
 }
 pub fn read(p: &Path) -> Res<Deck> {
+    import(p, &mut Report::default())
+}
+pub fn import(p: &Path, report: &mut Report) -> Res<Deck> {
     let mut z = ZipArchive::new(fs::File::open(p).map_err(msg)?).map_err(msg)?;
     if z.index_for_name("ppt/presentation.xml").is_some() {
-        read_ppt(&mut z)
+        read_ppt(&mut z, report)
     } else if z.index_for_name("content.xml").is_some() {
-        read_odp(&mut z)
+        read_odp(&mut z, report)
     } else {
         let mut d = serde_json::from_slice::<Deck>(&bytes(&mut z, "presentation.json")?)
             .map_err(msg)?
@@ -968,10 +1364,7 @@ mod tests {
             assert_eq!(a.slides.len(), 2);
             assert_eq!(a.slides[0].notes, d.slides[0].notes);
             assert_eq!(a.slides[0].objects[0].text, d.slides[0].objects[0].text);
-            assert_eq!(
-                a.slides[1].objects[2].kind,
-                if od { "image" } else { "column" }
-            );
+            assert_eq!(a.slides[1].objects[2].kind, "column");
             if !od {
                 assert_eq!(a.slides[1].objects[2].text, "A\t2\nB\t5");
                 assert_eq!(a.slides[1].transition, 3);
@@ -1128,4 +1521,176 @@ fn hidden_layers_and_connectors_are_native_only() {
         assert_eq!(check.slides[0].objects[0].text, "Visible");
     }
     fs::remove_dir_all(dir).unwrap();
+}
+
+#[cfg(test)]
+mod exchange {
+    use super::*;
+    fn dir() -> PathBuf {
+        let path = std::env::var_os("SLIDES_TEST")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| std::env::temp_dir().join(glib::uuid_string_random().as_str()));
+        fs::create_dir_all(&path).unwrap();
+        path
+    }
+    #[test]
+    fn editable_odp() {
+        let path = dir().join("Datos.odp");
+        let mut d = read(Path::new("assets/Datos.mslide")).unwrap();
+        d.slides.truncate(3);
+        d.slides[0].notes = "Compara el gráfico y la tabla. Los datos son ficticios.".into();
+        for o in &mut d.slides[0].objects {
+            o.text = o.text.replace("0.7", "0.8")
+        }
+        d.slides[1].notes = "Compara la producción de enero en las dos plantas.".into();
+        d.slides[2].notes = "Edita los valores directamente en la tabla.".into();
+        write(&d, &path.with_extension("pptx"), false).unwrap();
+        write(&d, &path, true).unwrap();
+        let mut imported = read(&path).unwrap();
+        for i in [1, 2] {
+            let orig = &d.slides[i].objects[1];
+            let obj = &mut imported.slides[i].objects[1];
+            assert_eq!(obj.kind, orig.kind);
+            assert_eq!(obj.sheet.series, orig.sheet.series);
+            assert_eq!(obj.sheet.stacked, orig.sheet.stacked);
+            assert_eq!(obj.sheet.unit, orig.sheet.unit);
+            assert_eq!(obj.sheet.vertical, orig.sheet.vertical);
+            assert_eq!(obj.sheet.edges, orig.sheet.edges);
+            assert_eq!(obj.text, orig.text);
+            obj.text = obj.text.replace("24", "29");
+        }
+        let changed = path.with_file_name("Editado.odp");
+        write(&imported, &changed, true).unwrap();
+        let again = read(&changed).unwrap();
+        assert!(again.slides[1].objects[1].text.contains("29"));
+        assert_eq!(
+            again.slides[2].objects[1].text,
+            imported.slides[2].objects[1].text
+        );
+    }
+    #[test]
+    fn shapes_and_report() {
+        let path = dir().join("Formas.pptx");
+        let mut d = Deck::default();
+        d.slides[0].objects = vec![
+            Obj {
+                fill: "#ff5500".into(),
+                gradient: "#1256ef".into(),
+                shadow: true,
+                dashed: true,
+                border: "#ffffff".into(),
+                group: 8,
+                opacity: 0.8,
+                ..Obj::new("rect", 135., 100., 540., 142.)
+            },
+            Obj {
+                oval: true,
+                group: 8,
+                crop: 1.4,
+                crop_origin: [0.25, 0.72],
+                data: Rc::new(glib::base64_encode(include_bytes!("../meridian-slides.svg")).into()),
+                ..Obj::new("image", 720., 92., 320., 245.)
+            },
+        ];
+        write(&d, &path, false).unwrap();
+        let a = read(&path).unwrap();
+        let [p, q] = a.slides[0].objects.as_slice() else {
+            panic!()
+        };
+        assert_eq!(p.gradient, "#1256ef");
+        assert!(p.shadow && p.dashed && q.oval);
+        assert_eq!(p.group, q.group);
+        assert_ne!(p.group, 0);
+        assert_eq!(p.opacity, 0.8);
+        assert!((q.crop - 1.4).abs() < 0.001 && (q.crop_origin[0] - 0.25).abs() < 0.001);
+        assert!((p.x - 135.).abs() < 0.01);
+        d.slides[0].objects[1].kind = "TeX".into();
+        write(&d, &path.with_file_name("Informe.pptx"), false).unwrap();
+        let mut report = Report::default();
+        import(&path.with_file_name("Informe.pptx"), &mut report).unwrap();
+        assert!(report.0[&0].iter().any(|v| v.contains("TeX")));
+    }
+    #[test]
+    #[ignore = "Requires external PowerPoint and Impress fixtures in SLIDES_TEST"]
+    fn interoperability() {
+        let dir = dir();
+        for name in [
+            "SampleShow.pptx",
+            "lo/SampleShow.odp",
+            "lo/Basic.odp",
+            "lo/Datos.odp",
+            "lo/Datos.pptx",
+        ] {
+            let mut warnings = Report::default();
+            let mut d = import(&dir.join(name), &mut warnings).unwrap();
+            if name.contains("Datos") {
+                assert!(d.slides[1].notes.contains("Compara la producción"));
+            }
+            eprintln!(
+                "{name}: {} slides, {} reports",
+                d.slides.len(),
+                warnings.0.len()
+            );
+            if name.contains("Datos") {
+                let graph = d.slides[1]
+                    .objects
+                    .iter_mut()
+                    .find(|v| sheet::chart(v).is_some())
+                    .expect("chart");
+                eprintln!("{:?} {}", graph.sheet.series, graph.text);
+                assert_eq!(graph.sheet.series.len(), 2);
+                graph.text = graph.text.replace("24", "31");
+                let table = d.slides[2]
+                    .objects
+                    .iter_mut()
+                    .find(|v| v.kind == "table")
+                    .unwrap();
+                table.text = table.text.replace("24", "31");
+            }
+            if name.contains("SampleShow") {
+                assert!(
+                    d.slides[0]
+                        .notes
+                        .contains("I am the notes of the first slide")
+                )
+            }
+            let o = d.slides[0]
+                .objects
+                .iter_mut()
+                .find(|o| !o.text.trim().is_empty() && o.kind == "text")
+                .unwrap();
+            if name.contains("SampleShow") {
+                assert!(o.text.contains("Title of the first slide"))
+            }
+            o.text += " · 08";
+            let title = o.clone();
+            let od = name.ends_with(".odp");
+            let path = dir.join(format!("return-{}", name.replace('/', "-")));
+            write(&d, &path, od).unwrap();
+            let a = read(&path).unwrap();
+            assert_eq!(a.slides.len(), d.slides.len());
+            let v = a.slides[0]
+                .objects
+                .iter()
+                .find(|v| v.text == title.text)
+                .unwrap();
+            for delta in [v.x - title.x, v.y - title.y, v.w - title.w, v.h - title.h] {
+                assert!(delta.abs() < 0.1)
+            }
+            for (s, t) in d.slides.iter().zip(&a.slides) {
+                assert_eq!(s.notes, t.notes);
+                assert_eq!(s.transition, t.transition)
+            }
+            if name.contains("Datos") {
+                for i in [1, 2] {
+                    assert!(
+                        a.slides[i]
+                            .objects
+                            .iter()
+                            .any(|v| sheet::supported(v) && v.text.contains("31"))
+                    )
+                }
+            }
+        }
+    }
 }

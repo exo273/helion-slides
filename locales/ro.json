@@ -290,5 +290,11 @@
   "Reproducir": "Redă",
   "Máximo 256 MB por archivo incluido": "Maximum 256 MB per fișier încorporat",
   "+ Serie": "+ Serie",
-  "− Serie": "− Serie"
+  "− Serie": "− Serie",
+  "Informe de importación": "Raport de import",
+  "Sin incidencias detectadas": "Nu s-au detectat probleme",
+  "No compatible": "Neacceptat",
+  "Convertido en imagen": "Convertit în imagine",
+  "Fuente sustituida": "Font înlocuit",
+  "Elemento del patrón desvinculado": "Element detașat de coordonator"
 }

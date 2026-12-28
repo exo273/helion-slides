@@ -290,5 +290,11 @@
   "Reproducir": "Afspelen",
   "Máximo 256 MB por archivo incluido": "Maximaal 256 MB per ingesloten bestand",
   "+ Serie": "+ Reeks",
-  "− Serie": "− Reeks"
+  "− Serie": "− Reeks",
+  "Informe de importación": "Importrapport",
+  "Sin incidencias detectadas": "Geen problemen gevonden",
+  "No compatible": "Niet ondersteund",
+  "Convertido en imagen": "Omgezet in afbeelding",
+  "Fuente sustituida": "Vervangen lettertype",
+  "Elemento del patrón desvinculado": "Losgekoppeld modelelement"
 }

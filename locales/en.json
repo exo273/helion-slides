@@ -290,5 +290,11 @@
   "Reproducir": "Play",
   "Máximo 256 MB por archivo incluido": "Up to 256 MB per embedded file",
   "+ Serie": "+ Series",
-  "− Serie": "− Series"
+  "− Serie": "− Series",
+  "Informe de importación": "Import report",
+  "Sin incidencias detectadas": "No issues detected",
+  "No compatible": "Unsupported",
+  "Convertido en imagen": "Converted to image",
+  "Fuente sustituida": "Substituted font",
+  "Elemento del patrón desvinculado": "Detached master element"
 }
