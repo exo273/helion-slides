@@ -2,7 +2,7 @@
 
 [Plan de mejoras y pruebas por versión](ROADMAP.md)
 
-Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 0.4.0 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
+Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La versión 0.5.0 funciona en local. El lienzo, las miniaturas y la vista de presentación comparten un motor Cairo y Pango. WebKitGTK carga los editores especializados desde los recursos incluidos.
 
 ![Editor con la presentación de bienvenida](assets/editor.png)
 
@@ -13,6 +13,20 @@ Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La v
 3. Prueba los temas en **Diseño**. El tema claro u oscuro de la interfaz es independiente de los colores de la presentación.
 4. Añade notas bajo el lienzo y pulsa **F5** para presentar.
 5. Guarda el original en **.mslide**. Usa **Archivo → Exportar** para compartir copias.
+
+## Patrón y plantillas en 0.5.0
+
+Abre **Diseño → Abrir plantilla → Patron** para trabajar con una copia del [ejemplo de cinco diapositivas](assets/Patron.mslide). Prueba a cambiar el logo en la segunda página y compara las miniaturas con la portada.
+
+![Galería con ocho temas y previsualización de Órbita](assets/galeria.png)
+
+- **Diseño → Patrón** permite elegir un diseño, mover y redimensionar sus marcadores y ajustar el tamaño del texto. Usa el selector inferior para alcanzar marcadores superpuestos. El logo, el pie, la numeración y la familia tipográfica se comparten entre diseños. El editor muestra los espacios reservados incluso cuando están vacíos.
+- **Independiente** conserva el patrón y los colores actuales de la diapositiva. Vuelve a pulsar para vincularla. El indicador inferior muestra el estado. En las páginas vinculadas, las dimensiones y posiciones que cambiaste a mano se mantienen al actualizar el patrón. Las fuentes explícitas también se respetan.
+- **Cambiar diseño** muestra cómo quedaría el contenido. Elige **Texto e imagen** y haz doble clic en el marcador para cargar una foto. Los objetos adicionales se conservan y pueden superponerse. Revisa la vista previa. **Restablecer diseño** recupera la posición, el tamaño, el giro y la fuente predeterminada de los marcadores desbloqueados. Ctrl+Z deshace el cambio. Al abrir un archivo nativo anterior se reconocen los diseños cuya geometría coincide. Para vincular otros usa **Cambiar diseño**.
+- **Temas** ofrece ocho paletas. Tanto los temas como las plantillas admiten variantes de acento y de contraste invertido. En las plantillas puedes recorrer las páginas antes de crear la copia. Guarda una presentación reutilizable con **Archivo → Plantilla**.
+- **Clasificador** se abre con la cuadrícula junto a **Presentar**. Pulsa las miniaturas o el nombre de una sección para sumar o quitar elementos. **Posición** indica dónde debe empezar el bloque después de moverlo. **Duplicar** coloca las copias después de la última seleccionada. Pulsa **Aplicar** para confirmar el conjunto de operaciones o cierra la ventana para descartarlo.
+
+Guarda el original en **.mslide** para mantener el vínculo con el patrón. PPTX y ODP reciben los elementos del patrón en cada diapositiva. Los cambios posteriores en el patrón de Meridian solo afectan al archivo nativo.
 
 ## Objetos y capas en 0.4.0
 
@@ -38,7 +52,7 @@ Esta entrega incluye las correcciones previstas para 0.2.1. Al exportar PDF, fol
 ## Herramientas
 
 - Cinta compacta, miniaturas reordenables, secciones, diapositivas ocultas, comentarios locales y notas del orador.
-- Siete diseños y ocho temas. Ajustes comunes de tipo de letra, logo, pie, numeración y paleta. Tamaños panorámicos, clásico y personalizado.
+- Ocho diseños y ocho temas. Ajustes comunes de tipo de letra, logo, pie, numeración y paleta. Tamaños panorámicos, clásico y personalizado.
 - Cuadros de texto con autoajuste, columnas, listas, alineación y formato por selección. Sustitución de familias como Calibri por Carlito según las fuentes instaladas.
 - Formas, conectores, imágenes, recorte centrado o circular, capas, grupos, bloqueo, distribución, guías, reglas y cuadrícula.
 - Tablas con combinación horizontal y color de celda. Gráficos de columnas, barras, líneas y sectores con etiquetas y una serie de valores. Los sectores requieren valores no negativos.
@@ -69,7 +83,7 @@ Esta entrega incluye las correcciones previstas para 0.2.1. Al exportar PDF, fol
 
 El formato nativo es un ZIP con `presentation.json`. Guarda objetos, notas, imágenes y fuentes de bloques. Cada cinco segundos se comprueba si hay cambios para guardar una copia de recuperación en `~/.local/share/meridian-slides/recovery.mslide`. Tras un cierre inesperado, abre la aplicación y elige **Recuperar**. Guarda la copia con Ctrl+S. Las plantillas se almacenan en `templates` dentro del mismo directorio. Se respeta XDG_DATA_HOME.
 
-| Formato | Alcance en 0.4 |
+| Formato | Alcance en 0.5 |
 | --- | --- |
 | PPTX | Importación y exportación básica de texto, formas, imágenes, notas y tablas. Los gráficos de una serie con datos válidos se exportan como gráficos nativos con un libro XLSX incrustado. |
 | ODP | Intercambio básico con Impress. Tablas y gráficos se exportan como imágenes. |

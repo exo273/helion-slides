@@ -54,63 +54,34 @@ fn geom(k: &str) -> &str {
         _ => "rect",
     }
 }
-fn raster(d: &Deck, o: &Obj, i: usize) -> Res<Vec<u8>> {
-    let mut tmp = d.clone();
+fn raster(d: &Deck, o: &Obj, _i: usize) -> Res<Vec<u8>> {
+    let mut tmp = d.style_only();
     tmp.w = o.w.clamp(1., 4096.);
     tmp.h = o.h.clamp(1., 4096.);
     let mut a = o.clone();
     a.x = 0.;
     a.y = 0.;
     a.angle = 0.;
-    tmp.slides[i].objects = vec![a];
+    tmp.slides = vec![Slide {
+        objects: vec![a],
+        ..Default::default()
+    }];
     tmp.numbers = false;
     tmp.logo = Rc::default();
     tmp.footer.clear();
-    render::bitmap(&tmp, i)
+    render::bitmap(&tmp, 0)
         .save_to_bufferv("png", &[])
         .map_err(msg)
 }
-fn objects(d: &Deck, i: usize) -> Vec<Obj> {
-    let mut v: Vec<_> = d.slides[i]
-        .objects
-        .iter()
-        .filter(|o| d.slides[i].visible(o))
-        .cloned()
-        .collect();
-    if !d.footer.is_empty() {
-        v.push(Obj::text(
-            &d.footer,
-            50.,
-            d.h - 45.,
-            d.w - 175.,
-            34.,
-            16.,
-            false,
-        ))
-    }
-    if d.numbers {
-        v.push(Obj::text(
-            &(i + 1).to_string(),
-            d.w - 72.,
-            d.h - 45.,
-            60.,
-            32.,
-            17.,
-            true,
-        ))
-    }
-    if !d.logo.is_empty() {
-        v.push(Obj {
-            data: d.logo.clone(),
-            ..Obj::new("image", d.w - 128., 22., 94., 64.)
-        })
-    }
+fn objects(d: &Deck, s: &Slide, i: usize) -> Vec<Obj> {
+    let mut v: Vec<_> = s.objects.iter().filter(|o| s.visible(o)).cloned().collect();
+    v.extend(d.decorations(i, false));
     for o in &mut v {
         if o.kind == "number" {
             o.text = (i + 1).to_string()
         }
         if let Some((a, b)) = o.connector
-            && let (Some(a), Some(b)) = (d.slides[i].objects.get(a), d.slides[i].objects.get(b))
+            && let (Some(a), Some(b)) = (s.objects.get(a), s.objects.get(b))
         {
             let (x, y) = a.center();
             let (u, v) = b.center();
@@ -167,6 +138,8 @@ fn ppt(d: &Deck, z: &mut Archive) -> Res<()> {
         + &relation(2, "notesMaster", "notesMasters/notesMaster1.xml");
     let mut ids = String::new();
     for (i, s) in d.slides.iter().enumerate() {
+        let scoped = d.local_style(i);
+        let d = scoped.as_ref().unwrap_or(d);
         let n = i + 1;
         links += &relation(n + 2, "slide", &format!("slides/slide{n}.xml"));
         ids += &format!(r#"<p:sldId id="{}" r:id="rId{}"/>"#, i + 256, n + 2);
@@ -182,7 +155,7 @@ fn ppt(d: &Deck, z: &mut Archive) -> Res<()> {
                 &format!("../notesSlides/notesSlide{n}.xml"),
             );
         let mut items = String::new();
-        for (j, o) in objects(d, i).iter().enumerate() {
+        for (j, o) in objects(d, s, i).iter().enumerate() {
             let id = j + 3;
             let pos = format!(
                 r#"<a:off x="{}" y="{}"/><a:ext cx="{}" cy="{}"/>"#,
@@ -690,6 +663,8 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
     )?;
     let (mut styles, mut slides) = (String::new(), String::new());
     for (i, s) in d.slides.iter().enumerate() {
+        let scoped = d.local_style(i);
+        let d = scoped.as_ref().unwrap_or(d);
         styles += &format!(
             r##"<style:style style:name="bg{i}" style:family="drawing-page"><style:drawing-page-properties draw:fill="solid" draw:fill-color="#{}"/></style:style>"##,
             hex(d, if s.bg.is_empty() { "paper" } else { &s.bg })
@@ -698,7 +673,7 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
             r#"<draw:page draw:name="Slide {}" draw:master-page-name="Meridian" draw:style-name="bg{i}">"#,
             i + 1
         );
-        for (j, o) in objects(d, i).iter().enumerate() {
+        for (j, o) in objects(d, s, i).iter().enumerate() {
             let id = format!("s{i}_{j}");
             let pos = format!(
                 r#"svg:x="{}pt" svg:y="{}pt" svg:width="{}pt" svg:height="{}pt" draw:style-name="{id}""#,
@@ -707,8 +682,9 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
                 o.w * 0.75,
                 o.h * 0.75
             );
+            let family = esc(if o.font.is_empty() { &d.font } else { &o.font });
             styles += &format!(
-                r##"<style:style style:family="graphic" style:name="{id}"><style:graphic-properties draw:fill="{}" draw:fill-color="#{}" draw:stroke="none"/><style:text-properties fo:font-size="{}pt" fo:font-weight="{}" fo:color="#{}"/></style:style>"##,
+                r##"<style:style style:family="graphic" style:name="{id}"><style:graphic-properties draw:fill="{}" draw:fill-color="#{}" draw:stroke="none"/><style:text-properties fo:font-family="{family}" fo:font-size="{}pt" fo:font-weight="{}" fo:color="#{}"/></style:style>"##,
                 if o.fill.is_empty() { "none" } else { "solid" },
                 hex(d, &o.fill),
                 o.size * 0.75,
@@ -716,7 +692,7 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
                 hex(d, &o.ink)
             );
             styles += &format!(
-                r##"<style:style style:name="t{id}" style:family="text"><style:text-properties fo:font-size="{}pt" fo:font-weight="{}" fo:color="#{}" fo:font-style="{}"/></style:style>"##,
+                r##"<style:style style:name="t{id}" style:family="text"><style:text-properties fo:font-family="{family}" fo:font-size="{}pt" fo:font-weight="{}" fo:color="#{}" fo:font-style="{}"/></style:style>"##,
                 o.size * 0.75,
                 if o.bold { "bold" } else { "normal" },
                 hex(d, &o.ink),
@@ -844,6 +820,7 @@ fn read_odp(z: &mut Z) -> Res<Deck> {
             o.text = content(n);
             if let Some(style) = styles.get(attr(n, "style-name")) {
                 if let Some(t) = find(*style, "text-properties") {
+                    o.font = attr(t, "font-family").to_owned();
                     o.size = unit(attr(t, "font-size")).max(12.);
                     o.bold = attr(t, "font-weight") == "bold";
                     o.ink = attr(t, "color").into()
@@ -873,9 +850,11 @@ pub fn read(p: &Path) -> Res<Deck> {
     } else if z.index_for_name("content.xml").is_some() {
         read_odp(&mut z)
     } else {
-        serde_json::from_slice::<Deck>(&bytes(&mut z, "presentation.json")?)
+        let mut d = serde_json::from_slice::<Deck>(&bytes(&mut z, "presentation.json")?)
             .map_err(msg)?
-            .validate()
+            .validate()?;
+        d.recognize_layouts();
+        Ok(d)
     }
 }
 pub fn write(d: &Deck, p: &Path, od: bool) -> Res<()> {

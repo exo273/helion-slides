@@ -1,8 +1,11 @@
+mod design;
 mod editor;
+mod gallery;
 mod geometry;
 mod layers;
 mod pictures;
 mod rich;
+mod sorter;
 use rich::{Para, Run, Style};
 mod canvas;
 mod files;
@@ -250,12 +253,17 @@ impl Ui {
             ["plain", "strong", "em", "mono"][s.note_style.min(3)],
         ]);
         self.position.set_text(&format!(
-            "{} {} / {}   ·   {} × {}",
+            "{} {} / {}   ·   {} × {}   {}",
             tr("Diapositiva"),
             i + 1,
             d.slides.len(),
             d.w as i32,
-            d.h as i32
+            d.h as i32,
+            if s.local.is_some() {
+                tr("Independiente")
+            } else {
+                s.layout_id.map_or("", |n| tr(LAYOUTS[n]))
+            }
         ));
         self.status.set_text(if !s.comment.is_empty() {
             &s.comment
@@ -460,6 +468,12 @@ fn build(app: &adw::Application) {
     });
     present.set_css_classes(&["suggested-action"]);
     bar.pack_end(&present);
+    bar.pack_end(&icon(
+        &u,
+        "view-grid-symbolic",
+        "Clasificador",
+        sorter::open,
+    ));
     bar.pack_end(&icon(
         &u,
         "document-send-symbolic",

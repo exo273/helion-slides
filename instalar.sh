@@ -9,6 +9,9 @@ cp -R engines/assets engines/licenses "$base/meridian-slides/engines/"
 if [[ ! -e "$base/meridian-slides/templates/Bienvenida.mslide" ]]; then
   install -Dm644 assets/Bienvenida.mslide "$base/meridian-slides/templates/Bienvenida.mslide"
 fi
+if [[ ! -e "$base/meridian-slides/templates/Patron.mslide" ]]; then
+  install -Dm644 assets/Patron.mslide "$base/meridian-slides/templates/Patron.mslide"
+fi
 install -Dm644 assets/LICENSE-python-pptx "$base/meridian-slides/licenses/python-pptx"
 install -Dm644 meridian-slides.svg "$base/icons/hicolor/scalable/apps/$id.svg"
 if [[ -d "$base/icons/TahoeFino/scalable/apps" ]]; then

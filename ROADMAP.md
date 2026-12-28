@@ -2,7 +2,7 @@
 
 Punto de partida — [0.2.0](https://github.com/exo273/meridian-slides/commit/7d6abd47f1d845d29ac4422abc0c2aa0339aec16). Las versiones siguientes son propuestas. Cada casilla representa un resultado que se puede probar.
 
-La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, miniaturas, temas, diseños, notas, tablas, gráficos de una serie, herramientas de presentación y exportación. Las catorce pruebas automatizadas de 0.4.0 pasan. La compatibilidad con PowerPoint de escritorio sigue pendiente de verificación.
+La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, miniaturas, temas, diseños, notas, tablas, gráficos de una serie, herramientas de presentación y exportación. Las diecinueve pruebas automatizadas de 0.5.0 pasan. La compatibilidad con PowerPoint de escritorio sigue pendiente de verificación.
 
 ## 0.2.1 · Correcciones incluidas en 0.3.0
 
@@ -31,12 +31,12 @@ La versión actual permite crear, guardar y presentar en local. Ya tiene cinta, 
 
 ## 0.5 · Patrón visual y plantillas
 
-- [ ] Editor del patrón con marcadores de título, texto, imagen, pie, logo y número. Distinguir propiedades heredadas de cambios locales.
-- [ ] Cambiar el diseño de una diapositiva existente sin perder contenido. Restablecer el diseño y deshacer el cambio.
-- [ ] Galería de temas y plantillas con miniaturas, previsualización y variantes.
-- [ ] Vista de clasificador para seleccionar, mover y duplicar varias diapositivas o secciones completas.
+- [x] Editor del patrón con marcadores de título, texto, imagen, pie, logo y número. Distinguir propiedades heredadas de cambios locales.
+- [x] Cambiar el diseño de una diapositiva existente sin perder contenido. Restablecer el diseño y deshacer el cambio.
+- [x] Galería de temas y plantillas con miniaturas, previsualización y variantes.
+- [x] Vista de clasificador para seleccionar, mover y duplicar varias diapositivas o secciones completas.
 
-**Prueba de salida.** Actualizar logo y tipografía en veinte diapositivas y mantener una portada personalizada.
+**Prueba de salida.** Verificado el cambio de logo y tipografía en veinte diapositivas más una portada independiente, con guardado nativo y relectura del PPTX en Slides. [Pruebas](src/design.rs) · [Ejemplo](assets/Patron.mslide)
 
 ## 0.6 · Animaciones y presentación
 
