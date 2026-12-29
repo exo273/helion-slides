@@ -1,0 +1,84 @@
+<div align="center">
+  <img src="helion-slides.svg" width="80" alt="">
+  <h1>Helion Slides</h1>
+  <p><strong>Presentazioni · Linux x86_64</strong><br>1.0.0-rc.16 · Rust · GTK 4 · libadwaita</p>
+</div>
+
+<p align="center"><a href="README.md">Español</a> · <a href="README.en.md">English</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <strong>Italiano</strong> · <a href="README.pt.md">Português</a> · <a href="README.nl.md">Nederlands</a> · <a href="README.pl.md">Polski</a> · <a href="README.sv.md">Svenska</a> · <a href="README.cs.md">Čeština</a> · <a href="README.ro.md">Română</a> · <a href="README.el.md">Ελληνικά</a> · <a href="README.uk.md">Українська</a> · <a href="README.ru.md">Русский</a></p>
+
+Presenta i risultati con grafici 3D, transizioni e note del relatore. Regola colori e illuminazione nell’anteprima. È possibile creare e salvare i file offline. Sincronizzazione e servizi esterni richiedono l'accesso alla rete.
+
+[Esempio modificabile · MSLIDE](showcase/it/deck.mslide) · [Helion Suite](https://github.com/exo273/helion-suite/blob/main/README.it.md) · [Guida completa (ES)](MANUAL.md) · [Installazione](#install) · [Compilazione e test](#build)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="showcase/it/dark/slides.webp">
+  <img src="showcase/it/light/slides.webp" width="100%" alt="Risultati trimestrali con grafici a colonne e ad anello">
+</picture>
+
+## Esempio modificabile
+
+Parti da uno schema diapositiva, disponi gli oggetti su più livelli e fai le prove con le note del relatore. Salva una copia in PPTX o ODP e verifica il risultato.
+
+### Dai profondità ai dati
+
+Regola angolo, arrotondamento e trasparenza. Prova il vetro satinato in anteprima prima di salvare.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="showcase/it/dark/materials.webp">
+  <img src="showcase/it/light/materials.webp" width="100%" alt="Editor di grafici 3D con anteprima">
+</picture>
+
+## Compatibilità · Microsoft PowerPoint
+
+**MSLIDE · PPTX · ODP** · Conserva l’originale MSLIDE per mantenere materiali e schema diapositiva.
+
+[Cristal.mslide](assets/Cristal.mslide) · [Datos.mslide](assets/Datos.mslide) · [Ensayo.mslide](assets/Ensayo.mslide) (ES)
+
+## Helion Core
+
+Scegli un modello o apri un file recente. Le applicazioni condividono le impostazioni di avvio e stampa.
+
+**Nextcloud** · WebDAV / HTTPS
+
+**MCP** · Scegli cosa può leggere l’assistente e controlla le proposte prima di applicarle. Il fornitore di un agente remoto può ricevere testi e file condivisi. Verifica i permessi prima di connetterti.
+
+<a name="install"></a>
+
+## Installazione
+
+Queste versioni candidate sono in fase di prova privata. Lavora su copie dei tuoi file.
+
+**AppImage** · Abilita l’esecuzione nelle proprietà del file e aprilo con un doppio clic.
+
+**Flatpak** · Helion Slides · GNOME 51
+
+```sh
+flatpak install --user ./Helion-Slides-1.0.0-rc.16-x86_64.flatpak
+```
+
+GNOME 51 viene installato a parte se necessario. L’isolamento può limitare agenti locali e cartelle condivise. Se hai ricevuto un archivio TAR, estrailo prima di procedere. I pacchetti locali non sono firmati.
+
+<a name="build"></a>
+
+## Compilazione e test
+
+Per compilare devi avere accesso al repository dell’app e a Helion Core.
+
+Git · Rust 2024 · Cargo · pkg-config · GTK ≥ 4.12 · WebKitGTK 6.0 · GStreamer · libadwaita ≥ 1.5 · Cairo · Pango · Hunspell · libsoup 3
+
+```sh
+git clone https://github.com/exo273/helion-slides.git
+cd helion-slides
+cargo build --release --locked
+cargo test --locked
+```
+
+[Guida completa (ES)](MANUAL.md) · [COMPATIBILIDAD.md](COMPATIBILIDAD.md) · [RESPALDO.md](RESPALDO.md) · [ROADMAP.md](ROADMAP.md)
+
+## Repository
+
+[Helion Suite](https://github.com/exo273/helion-suite/blob/main/README.it.md) · [Helion Docs](https://github.com/exo273/helion-docs/blob/main/README.it.md) · [Helion Sheets](https://github.com/exo273/helion-sheets/blob/main/README.it.md) · [Helion Slides](https://github.com/exo273/helion-slides/blob/main/README.it.md) · [Helion Notes](https://github.com/exo273/helion-notes/blob/main/README.it.md) · [Helion Core](https://github.com/exo273/helion-core)
+
+Come si comporta Helion con i tuoi file? Inizia dagli esempi. Se noti differenze, indica la versione, la distribuzione e i passaggi per riprodurle con dati fittizi.
+
+[GitHub Issues](https://github.com/exo273/helion-slides/issues/new?template=feedback.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [SVG](helion-slides.svg) · [Sticker](helion-slides-sticker.svg)
