@@ -58,7 +58,7 @@ Vorabversion. Arbeiten Sie mit Kopien Ihrer Dateien.
 flatpak install --user ./Helion-Slides-1.0.0-rc.16-x86_64.flatpak
 ```
 
-GNOME 51 wird bei Bedarf separat installiert. Die Sandbox kann lokale Agenten und gemeinsame Ordner einschränken. Entpacken Sie gegebenenfalls zuerst das TAR-Archiv. Die lokalen Pakete sind nicht signiert.
+GNOME 51 wird bei Bedarf separat installiert. Die Sandbox kann lokale Agenten und gemeinsame Ordner einschränken. Entpacken Sie gegebenenfalls zuerst das TAR-Archiv.
 
 <a name="build"></a>
 
@@ -84,6 +84,19 @@ cargo test --locked
 Wie kommt Helion mit Ihren Dateien zurecht? Probieren Sie zuerst die Beispiele aus. Geben Sie bei Abweichungen die Version, Ihre Distribution und die Schritte zur Reproduktion mit fiktiven Daten an.
 
 [GitHub Issues](https://github.com/exo273/helion-slides/issues/new?template=feedback.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [SVG](helion-slides.svg) · [Sticker](helion-slides-sticker.svg)
+
+## Signatur prüfen
+
+Laden Sie das Paket und die zugehörige Datei .sigstore.json in denselben Ordner. Prüfen Sie es vor dem Öffnen mit Cosign 3 und dem genauen Paketnamen. Fahren Sie nur fort bei der Meldung `Verified OK`.
+
+```sh
+file='Helion-Slides-1.0.0-rc.16-x86_64.AppImage'
+cosign verify-blob --bundle "$file.sigstore.json" \
+  --certificate-identity 'https://github.com/exo273/helion-slides/.github/workflows/sign.yml@refs/heads/main' \
+  --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' "$file"
+```
+
+[Cosign](https://docs.sigstore.dev/cosign/system_config/installation/) · [Sigstore](.github/workflows/sign.yml)
 
 ## Lizenz
 
