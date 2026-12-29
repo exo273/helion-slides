@@ -11,11 +11,11 @@ Editor de presentaciones para Linux escrito en Rust con GTK 4 y libadwaita. La v
 
 Crea una diapositiva vacía o empieza con una presentación de varias diapositivas en los estilos Helion, Atlas, Oliva u Órbita. En Inicio, **Ctrl+N** crea un archivo en blanco y **Ctrl+O** abre el selector de archivos. También puedes volver a los documentos recientes. Al abrir un archivo desde el escritorio entras directamente al editor.
 
-Pulsa el logotipo de Helion para volver a **Inicio → Configuración** sin cerrar el trabajo actual. Docs, Slides y Sheets comparten la opción de mostrar Inicio, el destino predeterminado de Nextcloud y los ajustes de impresora, escala de grises y doble cara. Guarda la carpeta sincronizada o URL WebDAV y activa la sincronización en cada archivo desde el panel de Helion Core.
+Pulsa el logotipo de Helion para volver a **Inicio → Configuración** sin cerrar el trabajo actual. Docs, Slides y Sheets comparten la opción de mostrar Inicio, el destino predeterminado de Nextcloud y los ajustes de impresora, escala de grises y doble cara. En **Nextcloud**, guarda la carpeta predeterminada o URL WebDAV y vincula cada archivo con **Sincronizar ahora**. En **MCP**, elige qué ventanas pueden compartir texto y recibir propuestas. La barra lateral queda dedicada al chat y a la revisión de propuestas.
 
 ## Helion Core
 
-Abre el botón de servidor en la cabecera para usar Chat, Nextcloud y MCP. La biblioteca [Helion Core](https://github.com/exo273/helion-core) es privada. Para compilar necesitas acceso a los dos repositorios y libsoup 3. Puedes usar `CARGO_NET_GIT_FETCH_WITH_CLI=true cargo build --locked` con Git autenticado.
+La biblioteca [Helion Core](https://github.com/exo273/helion-core) es privada. Para compilar necesitas acceso a los dos repositorios y libsoup 3. Puedes usar `CARGO_NET_GIT_FETCH_WITH_CLI=true cargo build --locked` con Git autenticado.
 
 - Chat usa el proveedor elegido. Activa «Incluir texto del archivo» para adjuntar su contenido. El historial local se incluye en las consultas posteriores.
 - Nextcloud trabaja con la última versión guardada en .mslide. Elige una carpeta local sincronizada o una URL WebDAV HTTPS, marca la opción automática si la necesitas y pulsa «Sincronizar ahora». Las versiones remotas se guardan por separado para revisión.

@@ -404,5 +404,7 @@
   "Escala de grises": "Gråskala",
   "Doble cara · borde largo": "Dubbelsidigt · långsida",
   "Configurar impresoras del sistema": "Konfigurera systemskrivare",
-  "Aquí aparecerán los archivos que abras o guardes.": "Filer som du öppnar eller sparar visas här."
+  "Aquí aparecerán los archivos que abras o guardes.": "Filer som du öppnar eller sparar visas här.",
+  "General": "Allmänt",
+  "Abre un archivo para configurar sus permisos y su sincronización.": "Öppna en fil för att ställa in behörigheter och synkronisering."
 }

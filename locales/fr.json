@@ -404,5 +404,7 @@
   "Escala de grises": "Niveaux de gris",
   "Doble cara · borde largo": "Recto verso · bord long",
   "Configurar impresoras del sistema": "Configurer les imprimantes du système",
-  "Aquí aparecerán los archivos que abras o guardes.": "Les fichiers ouverts ou enregistrés apparaîtront ici."
+  "Aquí aparecerán los archivos que abras o guardes.": "Les fichiers ouverts ou enregistrés apparaîtront ici.",
+  "General": "Général",
+  "Abre un archivo para configurar sus permisos y su sincronización.": "Ouvrez un fichier pour configurer ses autorisations et sa synchronisation."
 }

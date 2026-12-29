@@ -404,5 +404,7 @@
   "Escala de grises": "Scala di grigi",
   "Doble cara · borde largo": "Fronte-retro · lato lungo",
   "Configurar impresoras del sistema": "Configura stampanti di sistema",
-  "Aquí aparecerán los archivos que abras o guardes.": "Qui appariranno i file aperti o salvati."
+  "Aquí aparecerán los archivos que abras o guardes.": "Qui appariranno i file aperti o salvati.",
+  "General": "Generale",
+  "Abre un archivo para configurar sus permisos y su sincronización.": "Apri un file per impostare i permessi e la sincronizzazione."
 }

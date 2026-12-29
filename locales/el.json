@@ -404,5 +404,7 @@
   "Escala de grises": "Κλίμακα του γκρι",
   "Doble cara · borde largo": "Διπλή όψη · μεγάλη πλευρά",
   "Configurar impresoras del sistema": "Ρύθμιση εκτυπωτών συστήματος",
-  "Aquí aparecerán los archivos que abras o guardes.": "Εδώ εμφανίζονται τα αρχεία που ανοίγετε ή αποθηκεύετε."
+  "Aquí aparecerán los archivos que abras o guardes.": "Εδώ εμφανίζονται τα αρχεία που ανοίγετε ή αποθηκεύετε.",
+  "General": "Γενικά",
+  "Abre un archivo para configurar sus permisos y su sincronización.": "Ανοίξτε ένα αρχείο για να ρυθμίσετε τα δικαιώματα και τον συγχρονισμό."
 }

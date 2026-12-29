@@ -404,5 +404,7 @@
   "Escala de grises": "Graustufen",
   "Doble cara · borde largo": "Beidseitig · lange Kante",
   "Configurar impresoras del sistema": "Systemdrucker einrichten",
-  "Aquí aparecerán los archivos que abras o guardes.": "Hier erscheinen geöffnete oder gespeicherte Dateien."
+  "Aquí aparecerán los archivos que abras o guardes.": "Hier erscheinen geöffnete oder gespeicherte Dateien.",
+  "General": "Allgemein",
+  "Abre un archivo para configurar sus permisos y su sincronización.": "Öffne eine Datei, um Berechtigungen und Synchronisierung einzurichten."
 }

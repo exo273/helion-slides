@@ -404,5 +404,7 @@
   "Escala de grises": "Grayscale",
   "Doble cara · borde largo": "Two-sided · long edge",
   "Configurar impresoras del sistema": "System printer settings",
-  "Aquí aparecerán los archivos que abras o guardes.": "Files you open or save will appear here."
+  "Aquí aparecerán los archivos que abras o guardes.": "Files you open or save will appear here.",
+  "General": "General",
+  "Abre un archivo para configurar sus permisos y su sincronización.": "Open a file to set its permissions and sync options."
 }

@@ -404,5 +404,7 @@
   "Escala de grises": "Відтінки сірого",
   "Doble cara · borde largo": "Двосторонній друк · довгий край",
   "Configurar impresoras del sistema": "Налаштувати системні принтери",
-  "Aquí aparecerán los archivos que abras o guardes.": "Тут з’являться відкриті або збережені файли."
+  "Aquí aparecerán los archivos que abras o guardes.": "Тут з’являться відкриті або збережені файли.",
+  "General": "Загальне",
+  "Abre un archivo para configurar sus permisos y su sincronización.": "Відкрийте файл, щоб налаштувати дозволи й синхронізацію."
 }

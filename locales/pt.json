@@ -404,5 +404,7 @@
   "Escala de grises": "Escala de cinza",
   "Doble cara · borde largo": "Frente e verso · borda longa",
   "Configurar impresoras del sistema": "Configurar impressoras do sistema",
-  "Aquí aparecerán los archivos que abras o guardes.": "Os arquivos abertos ou salvos aparecerão aqui."
+  "Aquí aparecerán los archivos que abras o guardes.": "Os arquivos abertos ou salvos aparecerão aqui.",
+  "General": "Geral",
+  "Abre un archivo para configurar sus permisos y su sincronización.": "Abra um arquivo para configurar permissões e sincronização."
 }

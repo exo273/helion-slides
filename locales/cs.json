@@ -404,5 +404,7 @@
   "Escala de grises": "Odstíny šedi",
   "Doble cara · borde largo": "Oboustranně · dlouhá hrana",
   "Configurar impresoras del sistema": "Nastavit systémové tiskárny",
-  "Aquí aparecerán los archivos que abras o guardes.": "Zde se zobrazí otevřené nebo uložené soubory."
+  "Aquí aparecerán los archivos que abras o guardes.": "Zde se zobrazí otevřené nebo uložené soubory.",
+  "General": "Obecné",
+  "Abre un archivo para configurar sus permisos y su sincronización.": "Otevřete soubor a nastavte jeho oprávnění a synchronizaci."
 }
