@@ -437,7 +437,7 @@ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 [[package]]
 name = "helion-core"
 version = "0.1.0"
-source = "git+https://github.com/exo273/helion-core.git?rev=bc2e918d76a065436949435f1f54b09c53cee007#bc2e918d76a065436949435f1f54b09c53cee007"
+source = "git+https://github.com/exo273/helion-core.git?rev=57ded07f875f23c3abd7d5963da7eba5f560fb7d#57ded07f875f23c3abd7d5963da7eba5f560fb7d"
 dependencies = [
  "gtk4",
  "serde",

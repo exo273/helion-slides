@@ -4,7 +4,7 @@ edition="2024"
 version="1.0.0-rc.16"
 
 [dependencies]
-helion-core={git="https://github.com/exo273/helion-core.git",rev="bc2e918d76a065436949435f1f54b09c53cee007"}
+helion-core={git="https://github.com/exo273/helion-core.git",rev="57ded07f875f23c3abd7d5963da7eba5f560fb7d"}
 gtk={package="gtk4",version="0.10",features=["v4_12"]}
 adw={package="libadwaita",version="0.8",features=["v1_5"]}
 serde={version="1",features=["derive","rc"]}
