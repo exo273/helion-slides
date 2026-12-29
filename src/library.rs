@@ -40,7 +40,7 @@ pub fn open(app: &adw::Application, path: &Path) {
     let u = empty.unwrap_or_else(|| build(app));
     files::import(&u, path.into())
 }
-fn recent() -> Vec<PathBuf> {
+pub fn recent() -> Vec<PathBuf> {
     fs::read(data().join("recent.json"))
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())
@@ -163,7 +163,7 @@ pub fn autosave(u: &Rc<Ui>) {
         let _ = fs::remove_file(tmp);
     });
 }
-fn pending() -> Vec<PathBuf> {
+pub fn pending() -> Vec<PathBuf> {
     let mut v = entries(&data().join("recovery"));
     let old = data().join("recovery.mslide");
     if old.is_file() {

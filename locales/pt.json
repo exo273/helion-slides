@@ -392,5 +392,17 @@
   "Láser": "Ponteiro laser",
   "Cursor": "Ponteiro",
   "Borrar trazos": "Apagar traços",
-  "Borrador": "Borracha"
+  "Borrador": "Borracha",
+  "Nuevo": "Novo",
+  "Configuración": "Configurações",
+  "Elegir carpeta…": "Escolher pasta…",
+  "Mostrar esta pantalla al iniciar": "Mostrar esta tela ao iniciar",
+  "Carpeta predeterminada para nuevos vínculos. Activa la sincronización en cada archivo.": "Pasta padrão para novos vínculos. Ative a sincronização em cada arquivo.",
+  "Carpeta no disponible": "Pasta indisponível",
+  "Impresoras": "Impressoras",
+  "Predeterminada del sistema": "Padrão do sistema",
+  "Escala de grises": "Escala de cinza",
+  "Doble cara · borde largo": "Frente e verso · borda longa",
+  "Configurar impresoras del sistema": "Configurar impressoras do sistema",
+  "Aquí aparecerán los archivos que abras o guardes.": "Os arquivos abertos ou salvos aparecerão aqui."
 }

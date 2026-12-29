@@ -392,5 +392,17 @@
   "Láser": "Puntatore laser",
   "Cursor": "Puntatore",
   "Borrar trazos": "Cancella tratti",
-  "Borrador": "Gomma"
+  "Borrador": "Gomma",
+  "Nuevo": "Nuovo",
+  "Configuración": "Impostazioni",
+  "Elegir carpeta…": "Scegli cartella…",
+  "Mostrar esta pantalla al iniciar": "Mostra questa schermata all’avvio",
+  "Carpeta predeterminada para nuevos vínculos. Activa la sincronización en cada archivo.": "Cartella predefinita per i nuovi collegamenti. Attiva la sincronizzazione per ogni file.",
+  "Carpeta no disponible": "Cartella non disponibile",
+  "Impresoras": "Stampanti",
+  "Predeterminada del sistema": "Predefinita di sistema",
+  "Escala de grises": "Scala di grigi",
+  "Doble cara · borde largo": "Fronte-retro · lato lungo",
+  "Configurar impresoras del sistema": "Configura stampanti di sistema",
+  "Aquí aparecerán los archivos que abras o guardes.": "Qui appariranno i file aperti o salvati."
 }

@@ -392,5 +392,17 @@
   "Láser": "Лазерна указка",
   "Cursor": "Вказівник",
   "Borrar trazos": "Видалити штрихи",
-  "Borrador": "Гумка"
+  "Borrador": "Гумка",
+  "Nuevo": "Створити",
+  "Configuración": "Налаштування",
+  "Elegir carpeta…": "Вибрати теку…",
+  "Mostrar esta pantalla al iniciar": "Показувати під час запуску",
+  "Carpeta predeterminada para nuevos vínculos. Activa la sincronización en cada archivo.": "Типова тека для нових зв’язків. Увімкніть синхронізацію окремо для кожного файлу.",
+  "Carpeta no disponible": "Тека недоступна",
+  "Impresoras": "Принтери",
+  "Predeterminada del sistema": "Системний принтер",
+  "Escala de grises": "Відтінки сірого",
+  "Doble cara · borde largo": "Двосторонній друк · довгий край",
+  "Configurar impresoras del sistema": "Налаштувати системні принтери",
+  "Aquí aparecerán los archivos que abras o guardes.": "Тут з’являться відкриті або збережені файли."
 }

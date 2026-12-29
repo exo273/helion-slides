@@ -392,5 +392,17 @@
   "Láser": "Wskaźnik laserowy",
   "Cursor": "Wskaźnik",
   "Borrar trazos": "Usuń adnotacje",
-  "Borrador": "Gumka"
+  "Borrador": "Gumka",
+  "Nuevo": "Nowy",
+  "Configuración": "Ustawienia",
+  "Elegir carpeta…": "Wybierz folder…",
+  "Mostrar esta pantalla al iniciar": "Pokaż ten ekran przy uruchamianiu",
+  "Carpeta predeterminada para nuevos vínculos. Activa la sincronización en cada archivo.": "Domyślny folder nowych połączeń. Włącz synchronizację dla każdego pliku osobno.",
+  "Carpeta no disponible": "Folder niedostępny",
+  "Impresoras": "Drukarki",
+  "Predeterminada del sistema": "Domyślna systemu",
+  "Escala de grises": "Skala szarości",
+  "Doble cara · borde largo": "Dwustronnie · długa krawędź",
+  "Configurar impresoras del sistema": "Konfiguruj drukarki systemowe",
+  "Aquí aparecerán los archivos que abras o guardes.": "Tutaj pojawią się otwarte lub zapisane pliki."
 }

@@ -392,5 +392,17 @@
   "Láser": "Indicator laser",
   "Cursor": "Indicator",
   "Borrar trazos": "Șterge adnotările",
-  "Borrador": "Radieră"
+  "Borrador": "Radieră",
+  "Nuevo": "Nou",
+  "Configuración": "Setări",
+  "Elegir carpeta…": "Alege dosarul…",
+  "Mostrar esta pantalla al iniciar": "Arată acest ecran la pornire",
+  "Carpeta predeterminada para nuevos vínculos. Activa la sincronización en cada archivo.": "Dosar implicit pentru legături noi. Activează sincronizarea pentru fiecare fișier.",
+  "Carpeta no disponible": "Dosar indisponibil",
+  "Impresoras": "Imprimante",
+  "Predeterminada del sistema": "Implicită în sistem",
+  "Escala de grises": "Tonuri de gri",
+  "Doble cara · borde largo": "Față-verso · latura lungă",
+  "Configurar impresoras del sistema": "Configurează imprimantele sistemului",
+  "Aquí aparecerán los archivos que abras o guardes.": "Fișierele deschise sau salvate vor apărea aici."
 }

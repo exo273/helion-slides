@@ -392,5 +392,17 @@
   "Láser": "Laserové ukazovátko",
   "Cursor": "Ukazatel",
   "Borrar trazos": "Vymazat tahy",
-  "Borrador": "Guma"
+  "Borrador": "Guma",
+  "Nuevo": "Nový",
+  "Configuración": "Nastavení",
+  "Elegir carpeta…": "Vybrat složku…",
+  "Mostrar esta pantalla al iniciar": "Zobrazit tuto obrazovku při spuštění",
+  "Carpeta predeterminada para nuevos vínculos. Activa la sincronización en cada archivo.": "Výchozí složka pro nová propojení. Synchronizaci zapněte pro každý soubor zvlášť.",
+  "Carpeta no disponible": "Složka není dostupná",
+  "Impresoras": "Tiskárny",
+  "Predeterminada del sistema": "Výchozí v systému",
+  "Escala de grises": "Odstíny šedi",
+  "Doble cara · borde largo": "Oboustranně · dlouhá hrana",
+  "Configurar impresoras del sistema": "Nastavit systémové tiskárny",
+  "Aquí aparecerán los archivos que abras o guardes.": "Zde se zobrazí otevřené nebo uložené soubory."
 }

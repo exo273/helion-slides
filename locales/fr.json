@@ -392,5 +392,17 @@
   "Láser": "Pointeur laser",
   "Cursor": "Pointeur",
   "Borrar trazos": "Effacer les annotations",
-  "Borrador": "Gomme"
+  "Borrador": "Gomme",
+  "Nuevo": "Nouveau",
+  "Configuración": "Paramètres",
+  "Elegir carpeta…": "Choisir un dossier…",
+  "Mostrar esta pantalla al iniciar": "Afficher cet écran au démarrage",
+  "Carpeta predeterminada para nuevos vínculos. Activa la sincronización en cada archivo.": "Dossier par défaut des nouveaux liens. Activez la synchronisation pour chaque fichier.",
+  "Carpeta no disponible": "Dossier indisponible",
+  "Impresoras": "Imprimantes",
+  "Predeterminada del sistema": "Par défaut du système",
+  "Escala de grises": "Niveaux de gris",
+  "Doble cara · borde largo": "Recto verso · bord long",
+  "Configurar impresoras del sistema": "Configurer les imprimantes du système",
+  "Aquí aparecerán los archivos que abras o guardes.": "Les fichiers ouverts ou enregistrés apparaîtront ici."
 }

@@ -392,5 +392,17 @@
   "Láser": "Laserpekare",
   "Cursor": "Pekare",
   "Borrar trazos": "Radera pennstreck",
-  "Borrador": "Suddgummi"
+  "Borrador": "Suddgummi",
+  "Nuevo": "Nytt",
+  "Configuración": "Inställningar",
+  "Elegir carpeta…": "Välj mapp…",
+  "Mostrar esta pantalla al iniciar": "Visa den här skärmen vid start",
+  "Carpeta predeterminada para nuevos vínculos. Activa la sincronización en cada archivo.": "Standardmapp för nya länkar. Aktivera synkronisering för varje fil.",
+  "Carpeta no disponible": "Mappen är inte tillgänglig",
+  "Impresoras": "Skrivare",
+  "Predeterminada del sistema": "Systemstandard",
+  "Escala de grises": "Gråskala",
+  "Doble cara · borde largo": "Dubbelsidigt · långsida",
+  "Configurar impresoras del sistema": "Konfigurera systemskrivare",
+  "Aquí aparecerán los archivos que abras o guardes.": "Filer som du öppnar eller sparar visas här."
 }

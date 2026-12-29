@@ -601,6 +601,8 @@ fn build(app: &adw::Application) -> Rc<Ui> {
     .map(|image| gtk::Image::from_paintable(Some(&image)))
     .unwrap_or_else(|_| gtk::Image::from_icon_name("x-office-presentation-symbolic"));
     logo.set_pixel_size(30);
+    let launch_app = app.clone();
+    let logo = helion_core::home::logo(&logo, move || welcome(&launch_app));
     bar.pack_start(&logo);
     bar.set_title_widget(Some(&u.title));
     u.title.set_max_width_chars(40);
@@ -807,6 +809,8 @@ fn build(app: &adw::Application) -> Rc<Ui> {
     });
     u
 }
+mod welcome;
+use welcome::welcome;
 fn main() {
     if std::env::args_os().nth(1).is_some_and(|a| a == "--mcp") {
         helion_core::mcp::desktop(
@@ -857,6 +861,10 @@ fn main() {
         library::startup();
     });
     app.connect_activate(|app| {
+        if helion_core::home::enabled() && library::pending().is_empty() {
+            welcome(app);
+            return;
+        }
         let u = build(app);
         library::startup();
         u.win.present()

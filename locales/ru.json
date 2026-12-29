@@ -392,5 +392,17 @@
   "Láser": "Лазерная указка",
   "Cursor": "Указатель",
   "Borrar trazos": "Очистить рукописные пометки",
-  "Borrador": "Ластик"
+  "Borrador": "Ластик",
+  "Nuevo": "Создать",
+  "Configuración": "Настройки",
+  "Elegir carpeta…": "Выбрать папку…",
+  "Mostrar esta pantalla al iniciar": "Показывать при запуске",
+  "Carpeta predeterminada para nuevos vínculos. Activa la sincronización en cada archivo.": "Папка по умолчанию для новых связей. Включите синхронизацию отдельно для каждого файла.",
+  "Carpeta no disponible": "Папка недоступна",
+  "Impresoras": "Принтеры",
+  "Predeterminada del sistema": "Системный по умолчанию",
+  "Escala de grises": "Оттенки серого",
+  "Doble cara · borde largo": "Двусторонняя печать · длинный край",
+  "Configurar impresoras del sistema": "Настроить системные принтеры",
+  "Aquí aparecerán los archivos que abras o guardes.": "Здесь появятся открытые или сохранённые файлы."
 }

@@ -392,5 +392,17 @@
   "Láser": "Δείκτης λέιζερ",
   "Cursor": "Δείκτης",
   "Borrar trazos": "Διαγραφή γραμμών",
-  "Borrador": "Γόμα"
+  "Borrador": "Γόμα",
+  "Nuevo": "Νέο",
+  "Configuración": "Ρυθμίσεις",
+  "Elegir carpeta…": "Επιλογή φακέλου…",
+  "Mostrar esta pantalla al iniciar": "Εμφάνιση κατά την εκκίνηση",
+  "Carpeta predeterminada para nuevos vínculos. Activa la sincronización en cada archivo.": "Προεπιλεγμένος φάκελος για νέες συνδέσεις. Ενεργοποιήστε τον συγχρονισμό ανά αρχείο.",
+  "Carpeta no disponible": "Μη διαθέσιμος φάκελος",
+  "Impresoras": "Εκτυπωτές",
+  "Predeterminada del sistema": "Προεπιλογή συστήματος",
+  "Escala de grises": "Κλίμακα του γκρι",
+  "Doble cara · borde largo": "Διπλή όψη · μεγάλη πλευρά",
+  "Configurar impresoras del sistema": "Ρύθμιση εκτυπωτών συστήματος",
+  "Aquí aparecerán los archivos que abras o guardes.": "Εδώ εμφανίζονται τα αρχεία που ανοίγετε ή αποθηκεύετε."
 }

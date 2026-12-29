@@ -392,5 +392,17 @@
   "Láser": "Laserpointer",
   "Cursor": "Zeiger",
   "Borrar trazos": "Freihand löschen",
-  "Borrador": "Radierer"
+  "Borrador": "Radierer",
+  "Nuevo": "Neu",
+  "Configuración": "Einstellungen",
+  "Elegir carpeta…": "Ordner auswählen…",
+  "Mostrar esta pantalla al iniciar": "Beim Start anzeigen",
+  "Carpeta predeterminada para nuevos vínculos. Activa la sincronización en cada archivo.": "Standardordner für neue Verknüpfungen. Synchronisierung pro Datei aktivieren.",
+  "Carpeta no disponible": "Ordner nicht verfügbar",
+  "Impresoras": "Drucker",
+  "Predeterminada del sistema": "Systemstandard",
+  "Escala de grises": "Graustufen",
+  "Doble cara · borde largo": "Beidseitig · lange Kante",
+  "Configurar impresoras del sistema": "Systemdrucker einrichten",
+  "Aquí aparecerán los archivos que abras o guardes.": "Hier erscheinen geöffnete oder gespeicherte Dateien."
 }

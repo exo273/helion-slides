@@ -392,5 +392,17 @@
   "Láser": "Laser pointer",
   "Cursor": "Pointer",
   "Borrar trazos": "Clear ink",
-  "Borrador": "Eraser"
+  "Borrador": "Eraser",
+  "Nuevo": "New",
+  "Configuración": "Settings",
+  "Elegir carpeta…": "Choose folder…",
+  "Mostrar esta pantalla al iniciar": "Show this screen at startup",
+  "Carpeta predeterminada para nuevos vínculos. Activa la sincronización en cada archivo.": "Default folder for new links. Enable sync for each file separately.",
+  "Carpeta no disponible": "Folder unavailable",
+  "Impresoras": "Printers",
+  "Predeterminada del sistema": "System default",
+  "Escala de grises": "Grayscale",
+  "Doble cara · borde largo": "Two-sided · long edge",
+  "Configurar impresoras del sistema": "System printer settings",
+  "Aquí aparecerán los archivos que abras o guardes.": "Files you open or save will appear here."
 }

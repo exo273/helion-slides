@@ -214,6 +214,7 @@ fn print(u: &Rc<Ui>) {
     editor::finish(u, false);
     let deck = u.deck.borrow().clone();
     let op = gtk::PrintOperation::new();
+    helion_core::home::prepare_print(&op);
     let page = gtk::PageSetup::new();
     if deck.w > deck.h {
         page.set_orientation(gtk::PageOrientation::Landscape)
