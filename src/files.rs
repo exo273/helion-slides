@@ -38,6 +38,7 @@ pub fn msg(e: impl ToString) -> String {
     e.to_string()
 }
 pub fn load(u: &Rc<Ui>, d: Deck, path: Option<PathBuf>, dirty: bool) {
+    u.confirmed_format.set(false);
     u.deck.replace(d);
     u.sel.take();
     u.index.set(0);
@@ -86,7 +87,18 @@ pub fn new(u: &Rc<Ui>) {
 pub fn open(u: &Rc<Ui>) {
     let u = u.clone();
     glib::spawn_future_local(async move {
-        if let Ok(files) = gtk::FileDialog::new()
+        let filter = gtk::FileFilter::new();
+        filter.set_name(Some(
+            "Helion · MSLIDE / PowerPoint · PPTX / OpenDocument · ODP",
+        ));
+        for ext in PRESENTATIONS {
+            filter.add_suffix(ext)
+        }
+        let filters = gio::ListStore::new::<gtk::FileFilter>();
+        filters.append(&filter);
+        if let Ok(files) = gtk::FileDialog::builder()
+            .filters(&filters)
+            .build()
             .open_multiple_future(Some(&u.win))
             .await
         {
@@ -98,7 +110,7 @@ pub fn open(u: &Rc<Ui>) {
         }
     });
 }
-async fn destination(u: &Ui, name: &str, ext: &str) -> Option<PathBuf> {
+async fn destination(u: &Ui, name: &str, ext: &str, allow_choice: bool) -> Option<PathBuf> {
     let f = gtk::FileDialog::builder()
         .initial_name(format!("{name}.{ext}"))
         .build()
@@ -106,6 +118,9 @@ async fn destination(u: &Ui, name: &str, ext: &str) -> Option<PathBuf> {
         .await
         .ok()?;
     let mut p = f.path()?;
+    if allow_choice && save_format::extension(&p, PRESENTATIONS).is_some() {
+        return Some(p);
+    }
     if p.extension().is_none_or(|v| !v.eq_ignore_ascii_case(ext)) {
         p.set_extension(ext);
         if p.exists()
@@ -125,13 +140,41 @@ async fn destination(u: &Ui, name: &str, ext: &str) -> Option<PathBuf> {
     }
     Some(p)
 }
+const PRESENTATIONS: &[&str] = &["mslide", "pptx", "odp"];
+fn presentation_bytes(d: &Deck, path: &Path) -> Res<Vec<u8>> {
+    match save_format::extension(path, PRESENTATIONS) {
+        Some("mslide") => native(d),
+        Some("pptx") => office::encode(d, false),
+        Some("odp") => office::encode(d, true),
+        _ => Err(tr("Archivo no válido").into()),
+    }
+}
 async fn save_as(u: &Rc<Ui>, force: bool) -> bool {
     editor::finish(u, false);
     let path = u.path.borrow().clone().filter(|_| !force);
     let path = match path {
         Some(p) => p,
         None => {
-            let Some(p) = destination(u, tr("Presentación"), "mslide").await else {
+            let current = u.path.borrow().clone();
+            let Some(ext) = save_format::choose(
+                &u.win,
+                &[
+                    ("mslide", "Helion Slides"),
+                    ("pptx", "Microsoft PowerPoint"),
+                    ("odp", "OpenDocument · Impress"),
+                ],
+                current.as_deref(),
+            )
+            .await
+            else {
+                return false;
+            };
+            let name = current
+                .as_deref()
+                .and_then(Path::file_stem)
+                .and_then(|v| v.to_str())
+                .unwrap_or(tr("Presentación"));
+            let Some(p) = destination(u, name, ext, true).await else {
                 return false;
             };
             p
@@ -140,6 +183,19 @@ async fn save_as(u: &Rc<Ui>, force: bool) -> bool {
     if library::other(u, &path) {
         u.error(tr("El archivo ya está abierto"));
         return false;
+    }
+    if save_format::extension(&path, PRESENTATIONS) != Some("mslide")
+        && (force
+            || path.exists() && u.path.borrow().as_ref() != Some(&path)
+            || !u.confirmed_format.get())
+    {
+        let answer=gtk::AlertDialog::builder().message(tr("Guardar como"))
+            .detail(tr("PPTX y ODP pueden cambiar efectos y objetos. Guarda una copia MSLIDE para conservar la edición completa."))
+            .buttons([tr("Cancelar"),tr("Guardar")]).cancel_button(0).default_button(0).build()
+            .choose_future(Some(&u.win)).await;
+        if answer != Ok(1) {
+            return false;
+        }
     }
     let d = u.deck.borrow().clone();
     let target = path.clone();
@@ -157,7 +213,7 @@ async fn save_as(u: &Rc<Ui>, force: bool) -> bool {
     });
     u.win.set_sensitive(false);
     let result = gio::spawn_blocking(move || {
-        let bytes = native(&d)?;
+        let bytes = presentation_bytes(&d, &target)?;
         if target.exists() {
             library::backup(&target)?
         }
@@ -176,6 +232,7 @@ async fn save_as(u: &Rc<Ui>, force: bool) -> bool {
     }
     library::record(u, &path);
     u.path.replace(Some(path));
+    u.confirmed_format.set(true);
     u.dirty.set(false);
     u.autosave.set(false);
     library::clear(u);
@@ -197,7 +254,12 @@ pub fn import(u: &Rc<Ui>, path: PathBuf) {
             let native = path
                 .extension()
                 .is_some_and(|s| s.eq_ignore_ascii_case("mslide"));
-            load(u, d, native.then_some(path), false);
+            load(
+                u,
+                d,
+                save_format::extension(&path, PRESENTATIONS).map(|_| path),
+                false,
+            );
             if !native {
                 report.show(u)
             }
@@ -440,7 +502,7 @@ pub fn export(u: &Rc<Ui>) {
                         return;
                     }
                 };
-                let Some(path) = destination(&u, tr("Presentación"), ext).await else {
+                let Some(path) = destination(&u, tr("Presentación"), ext, false).await else {
                     return;
                 };
 
@@ -494,4 +556,39 @@ fn hidden_export_preserves_original() {
         s.hidden = true
     }
     assert!(export_deck(&deck, true).is_err())
+}
+
+#[test]
+fn format_exchange() {
+    let deck = office::read(Path::new("assets/Datos.mslide")).unwrap();
+    assert!(presentation_bytes(&deck, Path::new("test.pdf")).is_err());
+    for (ext, part) in [
+        ("mslide", "presentation.json"),
+        ("PPTX", "ppt/presentation.xml"),
+        ("odp", "content.xml"),
+    ] {
+        let path = std::env::temp_dir().join(format!("{}.{ext}", glib::uuid_string_random()));
+        let bytes = presentation_bytes(&deck, &path).unwrap();
+        assert!(
+            zip::ZipArchive::new(std::io::Cursor::new(&bytes))
+                .unwrap()
+                .by_name(part)
+                .is_ok()
+        );
+        std::fs::write(&path, &bytes).unwrap();
+        assert_eq!(office::read(&path).unwrap().slides.len(), deck.slides.len());
+        std::fs::remove_file(path).unwrap();
+        if let Some(dir) = std::env::var_os("HELION_INTEROP") {
+            let dir = PathBuf::from(dir);
+            let name = format!("test.{}", ext.to_lowercase());
+            std::fs::write(dir.join(&name), &bytes).unwrap();
+            let external = dir.join("external").join(name);
+            if external.exists() {
+                assert_eq!(
+                    office::read(&external).unwrap().slides.len(),
+                    deck.slides.len()
+                )
+            }
+        }
+    }
 }

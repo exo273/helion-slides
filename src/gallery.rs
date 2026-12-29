@@ -58,6 +58,9 @@ pub fn open(u: &Rc<Ui>, key: &'static str) {
                 };
                 items.push((name.into(), Rc::new(t)))
             }
+            for (i, name) in collections::NAMES.iter().enumerate() {
+                items.push((tr(name).to_string(), Rc::new(collections::deck(i))))
+            }
             let mut paths = fs::read_dir(data().join("templates"))
                 .into_iter()
                 .flatten()

@@ -4,6 +4,8 @@
   <p><strong>Prezentacje · Linux x86_64</strong><br>1.0.0-rc.16 · Rust · GTK 4 · libadwaita</p>
 </div>
 
+**[Pobierz · 1.0.0-rc.16](https://github.com/exo273/helion-slides/releases/tag/v1.0.0-rc.16)** · [Changelog](CHANGELOG.md) · [Issues](https://github.com/exo273/helion-slides/issues) · MSLIDE · PPTX · ODP
+
 <p align="center"><a href="README.md">Español</a> · <a href="README.en.md">English</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.it.md">Italiano</a> · <a href="README.pt.md">Português</a> · <a href="README.nl.md">Nederlands</a> · <strong>Polski</strong> · <a href="README.sv.md">Svenska</a> · <a href="README.cs.md">Čeština</a> · <a href="README.ro.md">Română</a> · <a href="README.el.md">Ελληνικά</a> · <a href="README.uk.md">Українська</a> · <a href="README.ru.md">Русский</a></p>
 
 Prezentuj wyniki za pomocą wykresów 3D, przejść i notatek prelegenta. Dostosuj kolory i oświetlenie w podglądzie. Możesz tworzyć i zapisywać pliki offline. Synchronizacja i usługi zewnętrzne wymagają dostępu do sieci.
@@ -46,7 +48,7 @@ Wybierz szablon lub otwórz ostatni plik. Aplikacje udostępniają ustawienia st
 
 ## Instalacja
 
-Te wersje przedpremierowe są w trakcie zamkniętych testów. Pracuj na kopiach plików.
+Wersja kandydująca. Pracuj na kopiach plików.
 
 **AppImage** · Zezwól na uruchamianie we właściwościach pliku i otwórz go dwukrotnym kliknięciem.
 
@@ -62,7 +64,7 @@ W razie potrzeby GNOME 51 jest instalowany oddzielnie. Izolacja może ogranicza�
 
 ## Kompilacja i testy
 
-Kompilacja wymaga dostępu do repozytorium aplikacji oraz Helion Core.
+[Helion Core](vendor/helion-core/) · `vendor/helion-core`
 
 Git · Rust 2024 · Cargo · pkg-config · GTK ≥ 4.12 · WebKitGTK 6.0 · GStreamer · libadwaita ≥ 1.5 · Cairo · Pango · Hunspell · libsoup 3
 
@@ -77,8 +79,16 @@ cargo test --locked
 
 ## Repozytoria
 
-[Helion Suite](https://github.com/exo273/helion-suite/blob/main/README.pl.md) · [Helion Docs](https://github.com/exo273/helion-docs/blob/main/README.pl.md) · [Helion Sheets](https://github.com/exo273/helion-sheets/blob/main/README.pl.md) · [Helion Slides](https://github.com/exo273/helion-slides/blob/main/README.pl.md) · [Helion Notes](https://github.com/exo273/helion-notes/blob/main/README.pl.md) · [Helion Core](https://github.com/exo273/helion-core)
+[Helion Suite](https://github.com/exo273/helion-suite/blob/main/README.pl.md) · [Helion Docs](https://github.com/exo273/helion-docs/blob/main/README.pl.md) · [Helion Sheets](https://github.com/exo273/helion-sheets/blob/main/README.pl.md) · [Helion Slides](https://github.com/exo273/helion-slides/blob/main/README.pl.md) · [Helion Notes](https://github.com/exo273/helion-notes/blob/main/README.pl.md) · [Helion Core](vendor/helion-core/)
 
 Jak Helion radzi sobie z Twoimi plikami? Zacznij od przykładów. Jeśli zauważysz różnice, podaj wersję, dystrybucję i sposób odtworzenia problemu na fikcyjnych danych.
 
 [GitHub Issues](https://github.com/exo273/helion-slides/issues/new?template=feedback.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [SVG](helion-slides.svg) · [Sticker](helion-slides-sticker.svg)
+
+## Licencja
+
+Helion Suite korzysta z **AGPL-3.0**, aby pozostać wolnym oprogramowaniem także w chmurze. Przy rozpowszechnianiu zmienionej wersji zachowaj licencję i udostępnij odpowiedni kod źródłowy. Jeśli oferujesz ją jako usługę sieciową, zaoferuj ten kod bezpłatnie wszystkim korzystającym z niej zdalnie. Twoje dokumenty (XLSX, DOCX, PDF itd.) pozostają Twoje i samo użycie aplikacji nie obejmuje ich licencją AGPL.
+
+*Komponenty zewnętrzne zachowują własne licencje.*
+
+[AGPL-3.0-only](LICENSE) · [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)

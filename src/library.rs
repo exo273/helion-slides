@@ -74,7 +74,7 @@ fn entries(dir: &Path) -> Vec<PathBuf> {
         .flatten()
         .flatten()
         .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|v| v == "mslide") && p.is_file())
+        .filter(|p| save_format::extension(p, &["mslide", "pptx", "odp"]).is_some() && p.is_file())
         .collect();
     v.sort_by_cached_key(|p| std::cmp::Reverse(p.metadata().and_then(|m| m.modified()).ok()));
     v
@@ -90,7 +90,12 @@ fn preserve(path: &Path, dir: &Path) -> std::io::Result<()> {
         .mode(0o700)
         .create(dir)?;
     let tmp = dir.join(format!("{}.tmp", glib::uuid_string_random()));
-    let result = fs::copy(path, &tmp).and_then(|_| fs::rename(&tmp, tmp.with_extension("mslide")));
+    let result = fs::copy(path, &tmp).and_then(|_| {
+        fs::rename(
+            &tmp,
+            tmp.with_extension(path.extension().unwrap_or_default()),
+        )
+    });
     if let Err(e) = result {
         let _ = fs::remove_file(tmp);
         return Err(e);

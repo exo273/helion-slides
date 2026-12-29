@@ -1,6 +1,6 @@
 use super::*;
 use serde::{Deserialize, Serialize};
-pub const THEMES: [(&str, [&str; 4]); 8] = [
+pub const THEMES: [(&str, [&str; 4]); 13] = [
     ("Helion", ["#fff9f2", "#292236", "#e44c34", "#f6b452"]),
     ("Atlas", ["#f6f9ff", "#122342", "#2365cd", "#60cbcf"]),
     ("Oliva", ["#f6f4e9", "#17342d", "#237461", "#b3bc6f"]),
@@ -9,6 +9,11 @@ pub const THEMES: [(&str, [&str; 4]); 8] = [
     ("Océano", ["#082737", "#edffff", "#2bc6bb", "#96d6f5"]),
     ("Arcilla", ["#f5e7db", "#432f29", "#a64332", "#d78d5b"]),
     ("Lavanda", ["#faf8ff", "#341c52", "#7852d6", "#e8a4d1"]),
+    ("Capital", ["#0D2035","#F4F8FF","#73DFC7","#4387BB"]),
+    ("Atelier", ["#FBF1E5","#362221","#AB3928","#E59A56"]),
+    ("Pulso", ["#1A1632","#FCF9FF","#C9ABFF","#FF809E"]),
+    ("Bosque", ["#EFF5E9","#103B30","#186749","#A8CA70"]),
+    ("Cobalto", ["#F2F6FF","#13254B","#1E50CE","#75C8F6"]),
 ];
 pub const LAYOUTS: [&str; 8] = [
     "Portada",

@@ -4,6 +4,8 @@
   <p><strong>Presentaties · Linux x86_64</strong><br>1.0.0-rc.16 · Rust · GTK 4 · libadwaita</p>
 </div>
 
+**[Downloaden · 1.0.0-rc.16](https://github.com/exo273/helion-slides/releases/tag/v1.0.0-rc.16)** · [Changelog](CHANGELOG.md) · [Issues](https://github.com/exo273/helion-slides/issues) · MSLIDE · PPTX · ODP
+
 <p align="center"><a href="README.md">Español</a> · <a href="README.en.md">English</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.it.md">Italiano</a> · <a href="README.pt.md">Português</a> · <strong>Nederlands</strong> · <a href="README.pl.md">Polski</a> · <a href="README.sv.md">Svenska</a> · <a href="README.cs.md">Čeština</a> · <a href="README.ro.md">Română</a> · <a href="README.el.md">Ελληνικά</a> · <a href="README.uk.md">Українська</a> · <a href="README.ru.md">Русский</a></p>
 
 Presenteer resultaten met 3D-grafieken, overgangen en sprekersnotities. Pas kleuren en belichting aan in de voorvertoning. U kunt bestanden offline maken en opslaan. Synchronisatie en externe diensten vereisen netwerktoegang.
@@ -46,7 +48,7 @@ Kies een sjabloon of open een recent bestand. De programma's delen instellingen 
 
 ## Installatie
 
-Deze versies worden in besloten kring getest. Werk met kopieën van je bestanden.
+Testversie. Werk met kopieën van je bestanden.
 
 **AppImage** · Sta uitvoering toe in de bestandseigenschappen en dubbelklik op het bestand.
 
@@ -62,7 +64,7 @@ GNOME 51 wordt zo nodig apart geïnstalleerd. De sandbox kan lokale agents en ge
 
 ## Bouwen en testen
 
-Om te bouwen heb je toegang nodig tot de repository van de app en tot Helion Core.
+[Helion Core](vendor/helion-core/) · `vendor/helion-core`
 
 Git · Rust 2024 · Cargo · pkg-config · GTK ≥ 4.12 · WebKitGTK 6.0 · GStreamer · libadwaita ≥ 1.5 · Cairo · Pango · Hunspell · libsoup 3
 
@@ -77,8 +79,16 @@ cargo test --locked
 
 ## Repositories
 
-[Helion Suite](https://github.com/exo273/helion-suite/blob/main/README.nl.md) · [Helion Docs](https://github.com/exo273/helion-docs/blob/main/README.nl.md) · [Helion Sheets](https://github.com/exo273/helion-sheets/blob/main/README.nl.md) · [Helion Slides](https://github.com/exo273/helion-slides/blob/main/README.nl.md) · [Helion Notes](https://github.com/exo273/helion-notes/blob/main/README.nl.md) · [Helion Core](https://github.com/exo273/helion-core)
+[Helion Suite](https://github.com/exo273/helion-suite/blob/main/README.nl.md) · [Helion Docs](https://github.com/exo273/helion-docs/blob/main/README.nl.md) · [Helion Sheets](https://github.com/exo273/helion-sheets/blob/main/README.nl.md) · [Helion Slides](https://github.com/exo273/helion-slides/blob/main/README.nl.md) · [Helion Notes](https://github.com/exo273/helion-notes/blob/main/README.nl.md) · [Helion Core](vendor/helion-core/)
 
 Hoe gaat Helion met je bestanden om? Probeer eerst de voorbeelden. Vermeld bij verschillen de versie, je distributie en de stappen om het probleem met fictieve gegevens te reproduceren.
 
 [GitHub Issues](https://github.com/exo273/helion-slides/issues/new?template=feedback.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [SVG](helion-slides.svg) · [Sticker](helion-slides-sticker.svg)
+
+## Licentie
+
+Helion Suite valt onder de **AGPL-3.0** om ook in de cloud vrije software te blijven. Verspreid je een gewijzigde versie, behoud dan de licentie en lever de bijbehorende broncode. Bied je die versie als netwerkdienst aan, bied dan iedereen die er op afstand mee werkt gratis de broncode aan. Je documenten (XLSX, DOCX, PDF enz.) blijven van jou en vallen door het gebruik van de apps niet onder de AGPL.
+
+*Onderdelen van derden behouden hun oorspronkelijke licenties.*
+
+[AGPL-3.0-only](LICENSE) · [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)

@@ -1413,13 +1413,16 @@ pub fn import(p: &Path, report: &mut Report) -> Res<Deck> {
     }
 }
 pub fn write(d: &Deck, p: &Path, od: bool) -> Res<()> {
+    atomic(p, &encode(d,od)?).map_err(msg)
+}
+pub fn encode(d: &Deck, od: bool) -> Res<Vec<u8>> {
     let mut z = ZipWriter::new(Cursor::new(vec![]));
     if od {
         odp(d, &mut z)?
     } else {
         ppt(d, &mut z)?
     }
-    atomic(p, &z.finish().map_err(msg)?.into_inner()).map_err(msg)
+    Ok(z.finish().map_err(msg)?.into_inner())
 }
 #[cfg(test)]
 mod tests {

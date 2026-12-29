@@ -1,4 +1,9 @@
 {
+  "Resultados": "Resultados",
+  "Estudio creativo": "Estúdio criativo",
+  "Lanzamiento": "Lançamento",
+  "Impacto ambiental": "Impacto ambiental",
+  "Estrategia": "Estratégia",
   "Eliminar diapositiva": "Excluir slide",
   "Insertar tabla": "Inserir Tabela",
   "Estado": "Estado",
@@ -406,5 +411,6 @@
   "Configurar impresoras del sistema": "Configurar impressoras do sistema",
   "Aquí aparecerán los archivos que abras o guardes.": "Os arquivos abertos ou salvos aparecerão aqui.",
   "General": "Geral",
-  "Abre un archivo para configurar sus permisos y su sincronización.": "Abra um arquivo para configurar permissões e sincronização."
+  "Abre un archivo para configurar sus permisos y su sincronización.": "Abra um arquivo para configurar permissões e sincronização.",
+  "PPTX y ODP pueden cambiar efectos y objetos. Guarda una copia MSLIDE para conservar la edición completa.": "PPTX e ODP podem alterar efeitos e objetos. Guarde uma cópia MSLIDE para edição completa."
 }

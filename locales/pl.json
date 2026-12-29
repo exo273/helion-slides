@@ -1,4 +1,9 @@
 {
+  "Resultados": "Wyniki",
+  "Estudio creativo": "Studio kreatywne",
+  "Lanzamiento": "Premiera",
+  "Impacto ambiental": "Wpływ na środowisko",
+  "Estrategia": "Strategia",
   "Eliminar diapositiva": "Usuń slajd",
   "Insertar tabla": "Wstaw tabelę",
   "Estado": "Stan",
@@ -406,5 +411,6 @@
   "Configurar impresoras del sistema": "Konfiguruj drukarki systemowe",
   "Aquí aparecerán los archivos que abras o guardes.": "Tutaj pojawią się otwarte lub zapisane pliki.",
   "General": "Ogólne",
-  "Abre un archivo para configurar sus permisos y su sincronización.": "Otwórz plik, aby skonfigurować uprawnienia i synchronizację."
+  "Abre un archivo para configurar sus permisos y su sincronización.": "Otwórz plik, aby skonfigurować uprawnienia i synchronizację.",
+  "PPTX y ODP pueden cambiar efectos y objetos. Guarda una copia MSLIDE para conservar la edición completa.": "PPTX i ODP mogą zmienić efekty i obiekty. Zachowaj kopię MSLIDE do pełnej edycji."
 }

@@ -4,6 +4,8 @@
   <p><strong>Prezentări · Linux x86_64</strong><br>1.0.0-rc.16 · Rust · GTK 4 · libadwaita</p>
 </div>
 
+**[Descarcă · 1.0.0-rc.16](https://github.com/exo273/helion-slides/releases/tag/v1.0.0-rc.16)** · [Changelog](CHANGELOG.md) · [Issues](https://github.com/exo273/helion-slides/issues) · MSLIDE · PPTX · ODP
+
 <p align="center"><a href="README.md">Español</a> · <a href="README.en.md">English</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.it.md">Italiano</a> · <a href="README.pt.md">Português</a> · <a href="README.nl.md">Nederlands</a> · <a href="README.pl.md">Polski</a> · <a href="README.sv.md">Svenska</a> · <a href="README.cs.md">Čeština</a> · <strong>Română</strong> · <a href="README.el.md">Ελληνικά</a> · <a href="README.uk.md">Українська</a> · <a href="README.ru.md">Русский</a></p>
 
 Prezintă rezultatele cu diagrame 3D, tranziții și note pentru prezentator. Ajustează culorile și iluminarea în previzualizare. Puteți crea și salva fișiere offline. Sincronizarea și serviciile externe necesită acces la rețea.
@@ -46,7 +48,7 @@ Alegeți un șablon sau deschideți un fișier recent. Aplicațiile partajează 
 
 ## Instalare
 
-Aceste versiuni candidate sunt în testare privată. Lucrează pe copii ale fișierelor.
+Versiune candidată. Lucrează pe copii ale fișierelor.
 
 **AppImage** · Permite executarea din proprietățile fișierului și deschide-l cu dublu clic.
 
@@ -62,7 +64,7 @@ GNOME 51 se instalează separat dacă este necesar. Izolarea poate limita agenț
 
 ## Compilare și testare
 
-Pentru compilare ai nevoie de acces la depozitul aplicației și la Helion Core.
+[Helion Core](vendor/helion-core/) · `vendor/helion-core`
 
 Git · Rust 2024 · Cargo · pkg-config · GTK ≥ 4.12 · WebKitGTK 6.0 · GStreamer · libadwaita ≥ 1.5 · Cairo · Pango · Hunspell · libsoup 3
 
@@ -77,8 +79,16 @@ cargo test --locked
 
 ## Depozite de cod
 
-[Helion Suite](https://github.com/exo273/helion-suite/blob/main/README.ro.md) · [Helion Docs](https://github.com/exo273/helion-docs/blob/main/README.ro.md) · [Helion Sheets](https://github.com/exo273/helion-sheets/blob/main/README.ro.md) · [Helion Slides](https://github.com/exo273/helion-slides/blob/main/README.ro.md) · [Helion Notes](https://github.com/exo273/helion-notes/blob/main/README.ro.md) · [Helion Core](https://github.com/exo273/helion-core)
+[Helion Suite](https://github.com/exo273/helion-suite/blob/main/README.ro.md) · [Helion Docs](https://github.com/exo273/helion-docs/blob/main/README.ro.md) · [Helion Sheets](https://github.com/exo273/helion-sheets/blob/main/README.ro.md) · [Helion Slides](https://github.com/exo273/helion-slides/blob/main/README.ro.md) · [Helion Notes](https://github.com/exo273/helion-notes/blob/main/README.ro.md) · [Helion Core](vendor/helion-core/)
 
 Cum se descurcă Helion cu fișierele tale? Începe cu exemplele. Dacă observi diferențe, indică versiunea, distribuția și pașii de reproducere cu date fictive.
 
 [GitHub Issues](https://github.com/exo273/helion-slides/issues/new?template=feedback.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [SVG](helion-slides.svg) · [Sticker](helion-slides-sticker.svg)
+
+## Licență
+
+Helion Suite este distribuită sub **AGPL-3.0** pentru a rămâne liberă inclusiv în cloud. Dacă distribui o versiune modificată, păstrează licența și furnizează codul sursă corespunzător. Dacă o oferi ca serviciu în rețea, oferă gratuit codul tuturor celor care interacționează cu ea de la distanță. Documentele tale (XLSX, DOCX, PDF etc.) rămân ale tale și utilizarea aplicațiilor nu le supune licenței AGPL.
+
+*Componentele terțe își păstrează licențele originale.*
+
+[AGPL-3.0-only](LICENSE) · [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)

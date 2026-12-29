@@ -24,6 +24,7 @@ mod table_style;
 use rich::{Para, Run, Style};
 mod canvas;
 mod files;
+mod save_format;
 mod i18n;
 mod model;
 mod office;
@@ -145,6 +146,7 @@ struct Ui {
     lasso: Cell<Option<[f64; 4]>>,
     path: RefCell<Option<PathBuf>>,
     revision: Cell<u64>,
+    confirmed_format: Cell<bool>,
     dirty: Cell<bool>,
     updating: Cell<bool>,
     typing: Cell<i64>,
@@ -588,6 +590,7 @@ fn build(app: &adw::Application) -> Rc<Ui> {
         lasso: Cell::new(None),
         path: Default::default(),
         revision: Cell::new(0),
+        confirmed_format: Cell::new(false),
         dirty: Cell::new(false),
         updating: Cell::new(false),
         typing: Cell::new(0),
@@ -810,6 +813,7 @@ fn build(app: &adw::Application) -> Rc<Ui> {
     u
 }
 mod welcome;
+mod collections;
 use welcome::welcome;
 fn main() {
     if std::env::args_os().nth(1).is_some_and(|a| a == "--mcp") {

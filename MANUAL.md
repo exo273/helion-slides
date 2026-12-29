@@ -320,6 +320,8 @@ Haz clic en una miniatura para activar su diapositiva. Con el foco en el lienzo 
 
 ## Archivos y compatibilidad
 
+En **Guardar como** (F12) elige **MSLIDE**, **PPTX** u **ODP**. Ctrl+S mantiene el formato del archivo activo. Conserva una copia MSLIDE para editar después las animaciones, los materiales y las capas ocultas.
+
 El formato nativo es un ZIP con `presentation.json`. Guarda objetos, notas, imágenes y fuentes de bloques. Cada cinco segundos se comprueba si hay cambios para guardar una copia de recuperación por ventana en `~/.local/share/helion-slides/recovery/`. Tras un cierre inesperado, abre la aplicación y elige **Recuperar**. Guarda la copia con Ctrl+S. Las plantillas se almacenan en `templates` dentro del mismo directorio. Se respeta XDG_DATA_HOME.
 
 | Formato | Alcance en 0.9 |

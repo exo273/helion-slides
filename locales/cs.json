@@ -1,4 +1,9 @@
 {
+  "Resultados": "Výsledky",
+  "Estudio creativo": "Kreativní studio",
+  "Lanzamiento": "Uvedení na trh",
+  "Impacto ambiental": "Dopad na přírodu",
+  "Estrategia": "Strategie",
   "Eliminar diapositiva": "Odstranit snímek",
   "Insertar tabla": "Vložit tabulku",
   "Estado": "Stav",
@@ -406,5 +411,6 @@
   "Configurar impresoras del sistema": "Nastavit systémové tiskárny",
   "Aquí aparecerán los archivos que abras o guardes.": "Zde se zobrazí otevřené nebo uložené soubory.",
   "General": "Obecné",
-  "Abre un archivo para configurar sus permisos y su sincronización.": "Otevřete soubor a nastavte jeho oprávnění a synchronizaci."
+  "Abre un archivo para configurar sus permisos y su sincronización.": "Otevřete soubor a nastavte jeho oprávnění a synchronizaci.",
+  "PPTX y ODP pueden cambiar efectos y objetos. Guarda una copia MSLIDE para conservar la edición completa.": "PPTX a ODP mohou změnit efekty a objekty. Pro úplné úpravy uchovejte kopii MSLIDE."
 }

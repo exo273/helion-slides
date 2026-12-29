@@ -1,4 +1,9 @@
 {
+  "Resultados": "Результати",
+  "Estudio creativo": "Творча студія",
+  "Lanzamiento": "Запуск",
+  "Impacto ambiental": "Вплив на довкілля",
+  "Estrategia": "Стратегія",
   "Eliminar diapositiva": "Видалити слайд",
   "Insertar tabla": "Вставити таблицю",
   "Estado": "Стан",
@@ -406,5 +411,6 @@
   "Configurar impresoras del sistema": "Налаштувати системні принтери",
   "Aquí aparecerán los archivos que abras o guardes.": "Тут з’являться відкриті або збережені файли.",
   "General": "Загальне",
-  "Abre un archivo para configurar sus permisos y su sincronización.": "Відкрийте файл, щоб налаштувати дозволи й синхронізацію."
+  "Abre un archivo para configurar sus permisos y su sincronización.": "Відкрийте файл, щоб налаштувати дозволи й синхронізацію.",
+  "PPTX y ODP pueden cambiar efectos y objetos. Guarda una copia MSLIDE para conservar la edición completa.": "У PPTX та ODP ефекти й об’єкти можуть змінитися. Збережіть копію MSLIDE для повного редагування."
 }

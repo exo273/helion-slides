@@ -1,6 +1,9 @@
 use super::*;
 use helion_core::home::{Template, show};
 fn deck(i: usize) -> Deck {
+    if i >= 5 {
+        return collections::deck(i - 5);
+    }
     let layouts: &[usize] = match i {
         0 => &[5],
         1 => &[0, 1, 6],
@@ -15,9 +18,15 @@ fn deck(i: usize) -> Deck {
     }
 }
 pub fn welcome(app: &adw::Application) {
-    let cards = (0..5)
+    let cards = (0..5 + collections::NAMES.len())
         .map(|i| {
-            let name = if i == 0 { "En blanco" } else { THEMES[i - 1].0 };
+            let name = if i == 0 {
+                "En blanco"
+            } else if i < 5 {
+                THEMES[i - 1].0
+            } else {
+                collections::NAMES[i - 5]
+            };
             let preview = DrawingArea::new();
             let d = deck(i);
             preview.set_draw_func(move |_, c, w, h| {

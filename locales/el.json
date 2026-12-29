@@ -1,4 +1,9 @@
 {
+  "Resultados": "Αποτελέσματα",
+  "Estudio creativo": "Στούντιο",
+  "Lanzamiento": "Κυκλοφορία",
+  "Impacto ambiental": "Περιβαλλοντικός αντίκτυπος",
+  "Estrategia": "Στρατηγική",
   "Eliminar diapositiva": "Διαγραφή διαφάνειας",
   "Insertar tabla": "Εισαγωγή πίνακα",
   "Estado": "Κατάσταση",
@@ -406,5 +411,6 @@
   "Configurar impresoras del sistema": "Ρύθμιση εκτυπωτών συστήματος",
   "Aquí aparecerán los archivos que abras o guardes.": "Εδώ εμφανίζονται τα αρχεία που ανοίγετε ή αποθηκεύετε.",
   "General": "Γενικά",
-  "Abre un archivo para configurar sus permisos y su sincronización.": "Ανοίξτε ένα αρχείο για να ρυθμίσετε τα δικαιώματα και τον συγχρονισμό."
+  "Abre un archivo para configurar sus permisos y su sincronización.": "Ανοίξτε ένα αρχείο για να ρυθμίσετε τα δικαιώματα και τον συγχρονισμό.",
+  "PPTX y ODP pueden cambiar efectos y objetos. Guarda una copia MSLIDE para conservar la edición completa.": "Τα PPTX και ODP μπορεί να αλλάξουν εφέ και αντικείμενα. Κρατήστε αντίγραφο MSLIDE για πλήρη επεξεργασία."
 }
