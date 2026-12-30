@@ -1093,7 +1093,8 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
         let scoped = d.local_style(i);
         let d = scoped.as_ref().unwrap_or(d);
         styles += &format!(
-            r##"<style:style style:name="bg{i}" style:family="drawing-page"><style:drawing-page-properties draw:fill="solid" draw:fill-color="#{}"/></style:style>"##,
+            r##"<style:style style:name="bg{i}" style:family="drawing-page"><style:drawing-page-properties presentation:visibility="{}" draw:fill="solid" draw:fill-color="#{}"/></style:style>"##,
+            if s.hidden { "hidden" } else { "visible" },
             hex(d, if s.bg.is_empty() { "paper" } else { &s.bg })
         );
         slides += &format!(
@@ -1267,6 +1268,7 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
         if let Some(style) = styles.get(attr(p, "style-name"))
             && let Some(bg) = find(*style, "drawing-page-properties")
         {
+            slide.hidden = attr(bg, "visibility") == "hidden";
             slide.bg = attr(bg, "fill-color").into()
         }
         for n in p.descendants().filter(|n| {
@@ -1497,6 +1499,7 @@ mod tests {
             size: 22.,
             ..Obj::new("column", 630., 200., 420., 300.)
         });
+        s.hidden = true;
         s.transition = 3;
         s.duration = 0.85;
         d.slides.push(s);
@@ -1510,6 +1513,12 @@ mod tests {
             write(&d, &path, od).unwrap();
             let a = read(&path).unwrap();
             assert_eq!(a.slides.len(), 2);
+            assert!(!a.slides[0].hidden && a.slides[1].hidden);
+            let external = dir.join("external/Basic.odp");
+            if od && external.exists() {
+                let copy = read(&external).unwrap();
+                assert!(!copy.slides[0].hidden && copy.slides[1].hidden);
+            }
             assert_eq!(a.slides[0].notes, d.slides[0].notes);
             assert_eq!(a.slides[0].objects[0].text, d.slides[0].objects[0].text);
             assert_eq!(a.slides[1].objects[2].kind, "column");

@@ -2,11 +2,15 @@
 
 ## Unreleased
 
+ODP preserves hidden slides when exchanging presentations with Impress.
+
 New installations start in English. Existing language preferences are preserved. Settings offers 14 interface languages and previews for built in and custom PNG or SVG icons. The restart notice uses the current interface language.
 
 Presentation templates now translate slide text, chart labels and speaker notes. Open OTP templates as new presentations. ODP import preserves text spacing.
 
 ## Cambios pendientes de publicación
+
+ODP conserva las diapositivas ocultas al intercambiar presentaciones con Impress.
 
 Las instalaciones nuevas se inician en inglés. Se conserva el idioma elegido anteriormente. Configuración permite elegir entre 14 idiomas y previsualizar los iconos incluidos o personalizados en PNG o SVG. El aviso de reinicio usa el idioma activo.
 
