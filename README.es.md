@@ -1,10 +1,10 @@
 <div align="center">
   <img src="helion-slides.svg" width="80" alt="">
   <h1>Helion Slides</h1>
-  <p><strong>Presentaciones · Linux x86_64</strong><br>1.0.0-rc.16 · Rust · GTK 4 · libadwaita</p>
+  <p><strong>Presentaciones · Linux x86_64</strong><br>1.0.0-rc.27 · Rust · GTK 4 · libadwaita</p>
 </div>
 
-**[Descargar · 1.0.0-rc.16](https://github.com/exo273/helion-slides/releases/tag/v1.0.0-rc.16)** · [Changelog](CHANGELOG.md) · [Issues](https://github.com/exo273/helion-slides/issues) · MSLIDE · PPTX · ODP
+**[Descargar · 1.0.0-rc.27](https://github.com/exo273/helion-slides/releases/tag/v1.0.0-rc.27)** · [Changelog](CHANGELOG.md) · [Issues](https://github.com/exo273/helion-slides/issues) · MSLIDE · PPTX · ODP
 
 <p align="center"><strong>Español</strong> · <a href="README.md">English</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.it.md">Italiano</a> · <a href="README.pt.md">Português</a> · <a href="README.nl.md">Nederlands</a> · <a href="README.pl.md">Polski</a> · <a href="README.sv.md">Svenska</a> · <a href="README.cs.md">Čeština</a> · <a href="README.ro.md">Română</a> · <a href="README.el.md">Ελληνικά</a> · <a href="README.uk.md">Українська</a> · <a href="README.ru.md">Русский</a></p>
 
@@ -55,7 +55,7 @@ Versión candidata. Trabaja con copias de tus archivos.
 **Flatpak** · Helion Slides · GNOME 51
 
 ```sh
-flatpak install --user ./Helion-Slides-1.0.0-rc.16-x86_64.flatpak
+flatpak install --user ./Helion-Slides-1.0.0-rc.27-x86_64.flatpak
 ```
 
 GNOME 51 se instala por separado si hace falta. El aislamiento puede limitar los agentes locales y las carpetas compartidas. Si recibiste un TAR, extráelo primero.
@@ -90,7 +90,7 @@ cargo test --locked
 Descarga el paquete y su archivo .sigstore.json en la misma carpeta. Antes de abrirlo, usa Cosign 3 con el nombre exacto del paquete. Continúa solo si aparece `Verified OK`.
 
 ```sh
-file='Helion-Slides-1.0.0-rc.16-x86_64.AppImage'
+file='Helion-Slides-1.0.0-rc.27-x86_64.AppImage'
 cosign verify-blob --bundle "$file.sigstore.json" \
   --certificate-identity 'https://github.com/exo273/helion-slides/.github/workflows/sign.yml@refs/heads/main' \
   --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' "$file"
