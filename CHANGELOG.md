@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Helion Suite RC23
+
+Keep simple SVG primitives alongside a PNG fallback in ODP. All 38 presentations retained their page counts. Identical pages increased to 52 of 75.
+
 ### Helion Suite RC22
 
 Retain editable opacity and original image bytes for fitted PNGs in ODP. The transparency sample now matches the reference, bringing the total to 51 of 75 identical pages. All 38 presentations kept their page counts.
