@@ -91,7 +91,7 @@ const STORIES: [Story; 5] = [
 fn text(s: &str, x: f64, y: f64, w: f64, h: f64, size: f64, color: &str, bold: bool) -> Obj {
     Obj {
         ink: color.into(),
-        ..Obj::text(s, x, y, w, h, size, bold)
+        ..Obj::text(tr(s), x, y, w, h, size, bold)
     }
 }
 fn shape(kind: &str, x: f64, y: f64, w: f64, h: f64, color: &str) -> Obj {
@@ -173,7 +173,7 @@ pub fn deck(i: usize) -> Deck {
     let mut slides = vec![];
     for n in 0..4 {
         let mut objects = vec![text(
-            &format!("{}     /     0{}", name.to_uppercase(), n + 1),
+            &format!("{}     /     0{}", tr(name).to_uppercase(), n + 1),
             72.,
             60.,
             700.,
@@ -185,7 +185,13 @@ pub fn deck(i: usize) -> Deck {
         let notes = match n {
             0 => {
                 objects.extend(art(i));
-                objects.push(text(s.title, 68., 176., 635., 308., 94., "ink", true));
+                let longest = tr(s.title)
+                    .lines()
+                    .map(|line| line.chars().count())
+                    .max()
+                    .unwrap_or(1);
+                let size = (990. / longest as f64).min(94.);
+                objects.push(text(s.title, 68., 176., 635., 308., size, "ink", true));
                 objects.push(text(s.subtitle, 74., 563., 620., 66., 24., "ink", false));
                 s.subtitle
             }
@@ -201,7 +207,7 @@ pub fn deck(i: usize) -> Deck {
                     .values
                     .iter()
                     .enumerate()
-                    .map(|(j, v)| format!("T{}\t{}", j + 1, v))
+                    .map(|(j, v)| format!("{}{}\t{}", tr("T"), j + 1, v))
                     .collect::<Vec<_>>()
                     .join("\n");
                 chart.sheet.legend = false;
@@ -257,7 +263,7 @@ pub fn deck(i: usize) -> Deck {
         };
         slides.push(Slide {
             objects,
-            notes: notes.into(),
+            notes: tr(notes).into(),
             ..Default::default()
         });
     }
@@ -279,5 +285,16 @@ fn editable_decks() {
                     .iter()
                     .all(|o| o.x >= 0. && o.y >= 0. && o.x + o.w <= d.w && o.y + o.h <= d.h)
         }));
+    }
+}
+
+#[test]
+fn localized_template() {
+    crate::i18n::init();
+    for (i, story) in STORIES.iter().enumerate() {
+        let deck = deck(i);
+        let first = &deck.slides[0];
+        assert_eq!(first.notes, tr(story.subtitle));
+        assert!(first.objects.iter().any(|o| o.text == tr(story.title)));
     }
 }
