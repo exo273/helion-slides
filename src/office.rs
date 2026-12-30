@@ -2137,3 +2137,18 @@ fn impress_bullet_only_on_first_paragraph() {
         "• One\nMore\n• Two"
     );
 }
+
+#[test]
+fn fitted_png_keeps_source_but_crop_and_opacity_require_rendering() {
+    let mut obj = Obj::new("image", 0., 0., 80., 80.);
+    obj.data = Arc::new("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=".into());
+    assert_eq!(
+        original_png(&obj).unwrap(),
+        glib::base64_decode(obj.data.as_str())
+    );
+    obj.crop = 1.5;
+    assert!(original_png(&obj).is_none());
+    obj.crop = 1.;
+    obj.opacity = 0.5;
+    assert!(original_png(&obj).is_none());
+}

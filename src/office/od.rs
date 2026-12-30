@@ -554,3 +554,14 @@ fn impress_row_colors_and_alignment() {
         assert!(out.contains(expected), "{out}");
     }
 }
+
+#[test]
+fn imported_chart_palette_can_be_overridden() {
+    let xml = r##"<root><style name="Blue"><graphic-properties fill-color="#123456"/></style><chart class="chart:bar"><plot-area><series style-name="Blue"/></plot-area><table><table-row><table-cell/><table-cell><p>Value</p></table-cell></table-row><table-row><table-cell><p>A</p></table-cell><table-cell value="7"/></table-row></table></chart></root>"##;
+    let mut obj = Obj::default();
+    read_chart(xml, &mut obj).unwrap();
+    assert_eq!(surface::series(&obj, 0), "#123456");
+    assert_eq!(surface::series(&obj, 1), render::series_color(1));
+    obj.surface.palette = 1;
+    assert_ne!(surface::series(&obj, 0), "#123456");
+}
