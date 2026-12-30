@@ -840,6 +840,11 @@ fn main() {
     }
     legacy::connect();
     i18n::configure();
+    helion_core::appearance::register(
+        "io.github.exo273.HelionSlides",
+        include_bytes!("../helion-slides.svg"),
+        include_bytes!("../helion-slides-sticker.svg"),
+    );
     i18n::init();
     unsafe { std::env::set_var("LANGUAGE", i18n::language()) }
     let app = adw::Application::builder()

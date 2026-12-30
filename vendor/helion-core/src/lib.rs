@@ -3,6 +3,7 @@ use std::{
     path::{Path, PathBuf},
     rc::Rc,
 };
+pub mod appearance;
 pub mod cloud;
 pub mod mcp;
 pub mod panel;

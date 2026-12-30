@@ -142,6 +142,7 @@ fn settings(win: &gtk::ApplicationWindow) -> Row {
     sections.add_titled(&cloud_page, Some("cloud"), "Nextcloud");
     sections.add_titled(&panel::documents(true), Some("mcp"), "MCP");
     general.append(&start);
+    let icon = appearance::Picker::append(&general);
     let language = LANGUAGE.get().map(|spec| {
         let current = (spec.current)();
         let names = spec
@@ -299,6 +300,9 @@ fn settings(win: &gtk::ApplicationWindow) -> Row {
         let reset = reset.clone();
         choice.connect_selected_notify(move |_| reset());
     }
+    if let Some(picker) = &icon {
+        picker.changed(reset.clone());
+    }
     printers.connect_selected_notify(move |_| reset());
     let before = std::cell::RefCell::new(initial);
     apply.connect_clicked(move |_| {
@@ -324,6 +328,13 @@ fn settings(win: &gtk::ApplicationWindow) -> Row {
             return;
         }
         before.replace(prefs);
+        if let Some(picker) = &icon
+            && let Err(e) = picker.apply()
+        {
+            status.set_css_classes(&["error"]);
+            status.set_text(&e);
+            return;
+        }
         if let Some((spec, choice, last)) = &language
             && last.get() != choice.selected()
         {
@@ -353,6 +364,7 @@ fn settings(win: &gtk::ApplicationWindow) -> Row {
     page
 }
 pub fn logo(image: &gtk::Image, show: impl Fn() + 'static) -> Button {
+    appearance::bind(image);
     let b = Button::builder()
         .child(image)
         .tooltip_text(tr("Inicio"))
@@ -398,6 +410,7 @@ pub fn show(
     side.set_margin_start(16);
     side.set_margin_end(16);
     let logo = gtk::Image::from_gicon(&gio::BytesIcon::new(&glib::Bytes::from_static(svg)));
+    appearance::bind(&logo);
     logo.set_pixel_size(54);
     logo.set_halign(gtk::Align::Start);
     side.append(&logo);
