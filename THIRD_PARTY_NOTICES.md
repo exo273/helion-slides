@@ -9,6 +9,7 @@ Helion code, including the [Core source snapshot](vendor/helion-core/), uses [AG
 
 | Crate | Version | License | Notices |
 |---|---|---|---|
+| [arrayvec](https://crates.io/crates/arrayvec/0.7.9) | 0.7.9 | MIT OR Apache-2.0 | [Text](third-party/arrayvec-0.7.9/) |
 | [autocfg](https://crates.io/crates/autocfg/1.5.2) | 1.5.2 | Apache-2.0 OR MIT | [Text](third-party/autocfg-1.5.2/) |
 | [bitflags](https://crates.io/crates/bitflags/2.13.2) | 2.13.2 | MIT OR Apache-2.0 | [Text](third-party/bitflags-2.13.2/) |
 | [bumpalo](https://crates.io/crates/bumpalo/3.20.4) | 3.20.4 | MIT OR Apache-2.0 | [Text](third-party/bumpalo-3.20.4/) |
@@ -18,6 +19,7 @@ Helion code, including the [Core source snapshot](vendor/helion-core/), uses [AG
 | [cfg-if](https://crates.io/crates/cfg-if/1.0.5) | 1.0.5 | MIT OR Apache-2.0 | [Text](third-party/cfg-if-1.0.5/) |
 | [crc32fast](https://crates.io/crates/crc32fast/1.5.6) | 1.5.6 | MIT OR Apache-2.0 | [Text](third-party/crc32fast-1.5.6/) |
 | [equivalent](https://crates.io/crates/equivalent/1.0.3) | 1.0.3 | Apache-2.0 OR MIT | [Text](third-party/equivalent-1.0.3/) |
+| [euclid](https://crates.io/crates/euclid/0.22.14) | 0.22.14 | MIT OR Apache-2.0 | [Text](third-party/euclid-0.22.14/) |
 | [field-offset](https://crates.io/crates/field-offset/0.3.7) | 0.3.7 | MIT OR Apache-2.0 | [Text](third-party/field-offset-0.3.7/) |
 | [flate2](https://crates.io/crates/flate2/1.2.0) | 1.2.0 | MIT OR Apache-2.0 | [Text](third-party/flate2-1.2.0/) |
 | [futures-channel](https://crates.io/crates/futures-channel/0.3.34) | 0.3.34 | MIT OR Apache-2.0 | [Text](third-party/futures-channel-0.3.34/) |
@@ -50,12 +52,14 @@ Helion code, including the [Core source snapshot](vendor/helion-core/), uses [AG
 | [itoa](https://crates.io/crates/itoa/1.0.19) | 1.0.19 | MIT OR Apache-2.0 | [Text](third-party/itoa-1.0.19/) |
 | [javascriptcore6](https://crates.io/crates/javascriptcore6/0.5.0) | 0.5.0 | MIT | [Source](https://docs.rs/crate/javascriptcore6/0.5.0/source/) |
 | [javascriptcore6-sys](https://crates.io/crates/javascriptcore6-sys/0.5.0) | 0.5.0 | MIT | [Source](https://docs.rs/crate/javascriptcore6-sys/0.5.0/source/) |
+| [kurbo](https://crates.io/crates/kurbo/0.11.3) | 0.11.3 | Apache-2.0 OR MIT | [Text](third-party/kurbo-0.11.3/) |
 | [libadwaita](https://crates.io/crates/libadwaita/0.8.1) | 0.8.1 | MIT | [Text](third-party/libadwaita-0.8.1/) |
 | [libadwaita-sys](https://crates.io/crates/libadwaita-sys/0.8.1) | 0.8.1 | MIT | [Text](third-party/libadwaita-sys-0.8.1/) |
 | [libc](https://crates.io/crates/libc/0.2.192) | 0.2.192 | MIT OR Apache-2.0 | [Text](third-party/libc-0.2.192/) |
 | [log](https://crates.io/crates/log/0.4.35) | 0.4.35 | MIT OR Apache-2.0 | [Text](third-party/log-0.4.35/) |
 | [memchr](https://crates.io/crates/memchr/2.8.4) | 2.8.4 | Unlicense OR MIT | [Text](third-party/memchr-2.8.4/) |
 | [memoffset](https://crates.io/crates/memoffset/0.9.1) | 0.9.1 | MIT | [Text](third-party/memoffset-0.9.1/) |
+| [num-traits](https://crates.io/crates/num-traits/0.2.19) | 0.2.19 | MIT OR Apache-2.0 | [Text](third-party/num-traits-0.2.19/) |
 | [pango](https://crates.io/crates/pango/0.21.5) | 0.21.5 | MIT | [Text](third-party/pango-0.21.5/) |
 | [pango-sys](https://crates.io/crates/pango-sys/0.21.5) | 0.21.5 | MIT | [Text](third-party/pango-sys-0.21.5/) |
 | [pangocairo](https://crates.io/crates/pangocairo/0.21.5) | 0.21.5 | MIT | [Text](third-party/pangocairo-0.21.5/) |

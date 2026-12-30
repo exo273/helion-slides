@@ -15,5 +15,6 @@ pangocairo="0.21"
 cairo-rs={version="0.21",features=["pdf","svg","png","v1_16"]}
 zip={version="4",default-features=false,features=["deflate"]}
 roxmltree="0.21"
+kurbo = { version = "0.11.3", features = ["serde"] }
 [profile.dev]
 debug=0
