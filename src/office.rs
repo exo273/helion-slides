@@ -1243,6 +1243,13 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
             } else if let Some(object) = embedded::write(z, &mut manifest, &id, o)? {
                 slides += &format!("<draw:frame {pos}>{object}</draw:frame>");
             } else if o.kind == "text" {
+                if let Some((png, _, _, _)) = &o.odp_marker {
+                    let k = format!("Pictures/{id}_marker.png");
+                    put(z, &k, png)?;
+                    manifest += &format!(
+                        r#"<manifest:file-entry manifest:full-path="{k}" manifest:media-type="image/png"/>"#
+                    );
+                }
                 let text_style = if o.font_independent_spacing {
                     styles += &format!(
                         r#"<style:style style:name="F{id}" style:family="paragraph"><style:paragraph-properties style:font-independent-line-spacing="true"/></style:style>"#
@@ -1549,6 +1556,7 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
             }
             o.text = od_paragraphs(n, &lists, &mut o.paras)?;
             o.odp_bullets = lists::bullets(n, &lists);
+            lists::decorations(n, &lists, z, &mut o);
             if o.paras.iter().all(|p| *p == Para::default()) {
                 o.paras.clear();
             }
@@ -2215,5 +2223,34 @@ fn custom_odp_bullets_survive_edit() {
         assert_eq!(o.prefixes(), ["●", "−"]);
         o.text.push('!');
     }
+    fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn numbered_labels_keep_spacing_and_punctuation() {
+    let mut d = Deck::default();
+    let mut o = Obj::new("text", 10., 10., 300., 90.);
+    o.text = "First".into();
+    o.paras = vec![Para { list: 2, level: 0 }];
+    o.odp_numbers.get_or_insert_with(Default::default)[0] = Some(OdpNumber {
+        kind: '1',
+        prefix: "(".into(),
+        suffix: ")".into(),
+        left: 4.,
+        width: 19.,
+    });
+    d.slides[0].objects = vec![o];
+    let path = std::env::temp_dir().join(format!("{}.odp", glib::uuid_string_random()));
+    write(&d, &path, true).unwrap();
+    let copy = read(&path).unwrap();
+    let saved = &copy.slides[0].objects[0];
+    assert_eq!(saved.prefixes(), ["(1)"]);
+    assert_eq!(
+        saved.odp_numbers.as_ref().unwrap()[0]
+            .as_ref()
+            .unwrap()
+            .width,
+        19.
+    );
     fs::remove_file(path).unwrap();
 }

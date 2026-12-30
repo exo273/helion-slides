@@ -85,7 +85,11 @@ impl Obj {
                     1 => self.bullet(n).to_string(),
                     2 => {
                         counts[n] += 1;
-                        format!("{}.", counts[n])
+                        if let Some(num) = self.odp_numbers.as_ref().and_then(|m| m[n].as_ref()) {
+                            format!("{}{}{}", num.prefix, counts[n], num.suffix)
+                        } else {
+                            format!("{}.", counts[n])
+                        }
                     }
                     _ => String::new(),
                 }

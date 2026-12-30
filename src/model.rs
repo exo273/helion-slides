@@ -43,6 +43,10 @@ pub struct Obj {
     pub runs: Vec<Run>,
     pub paras: Vec<Para>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub odp_numbers: Option<Box<[Option<OdpNumber>; 9]>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub odp_marker: Option<(Vec<u8>, f64, f64, [bool; 9])>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub odp_bullets: Option<[Option<char>; 9]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub odp_embedded: Option<String>,
@@ -110,6 +114,8 @@ impl Default for Obj {
             text: String::new(),
             runs: vec![],
             paras: vec![],
+            odp_numbers: None,
+            odp_marker: None,
             odp_bullets: None,
             odp_embedded: None,
             text_insets: None,
@@ -518,4 +524,13 @@ fn reject_invalid_render_parameters() {
     let mut d = Deck::default();
     d.slides[0].duration = -1.;
     assert!(d.validate().is_err());
+}
+
+#[derive(Clone, Serialize, Deserialize, PartialEq, Debug)]
+pub struct OdpNumber {
+    pub kind: char,
+    pub prefix: String,
+    pub suffix: String,
+    pub left: f64,
+    pub width: f64,
 }

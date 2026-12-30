@@ -100,18 +100,42 @@ pub(super) fn write(o: &Obj, id: &str, styles: &mut String, d: &Deck) -> String 
                 defined[kind] = true;
                 *styles += &format!(r#"<text:list-style style:name="{name}">"#);
                 for level in 1..=9 {
+                    if kind == 1
+                        && let Some((_, w, h, levels)) = &o.odp_marker
+                        && levels[level - 1]
+                    {
+                        *styles += &format!(
+                            r#"<text:list-level-style-image text:level="{level}" xlink:href="Pictures/{id}_marker.png" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"><style:list-level-properties text:space-before="{}pt" text:min-label-width="27pt" fo:width="{w}pt" fo:height="{h}pt"/></text:list-level-style-image>"#,
+                            (level - 1) * 27
+                        );
+                        continue;
+                    }
                     let mark = esc(&o.bullet(level - 1).to_string());
+                    let mut left = ((level - 1) * 27) as f64;
+                    let mut width = 27.;
+                    let mut family = r#" fo:font-family="Arial""#;
                     let (tag, props) = if kind == 2 {
-                        (
-                            "number",
-                            r#"style:num-format="1" style:num-suffix=".""#.to_string(),
-                        )
+                        let attrs = if let Some(num) =
+                            o.odp_numbers.as_ref().and_then(|m| m[level - 1].as_ref())
+                        {
+                            left = num.left;
+                            width = num.width;
+                            family = "";
+                            format!(
+                                r#"style:num-format="{}" style:num-prefix="{}" style:num-suffix="{}""#,
+                                esc(&num.kind.to_string()),
+                                esc(&num.prefix),
+                                esc(&num.suffix)
+                            )
+                        } else {
+                            r#"style:num-format="1" style:num-suffix=".""#.into()
+                        };
+                        ("number", attrs)
                     } else {
                         ("bullet", format!(r#"text:bullet-char="{mark}""#))
                     };
                     *styles += &format!(
-                        r#"<text:list-level-style-{tag} text:level="{level}" {props}><style:list-level-properties text:space-before="{}pt" text:min-label-width="27pt"/><style:text-properties fo:font-family="Arial" fo:font-size="100%"/></text:list-level-style-{tag}>"#,
-                        (level - 1) * 27
+                        r#"<text:list-level-style-{tag} text:level="{level}" {props}><style:list-level-properties text:space-before="{left}pt" text:min-label-width="{width}pt"/><style:text-properties{family} fo:font-size="100%"/></text:list-level-style-{tag}>"#
                     );
                 }
                 *styles += "</text:list-style>";
@@ -361,4 +385,72 @@ pub(super) fn bullets(frame: N, lists: &HashMap<&str, N>) -> Option<[Option<char
         }
     }
     marks.iter().any(Option::is_some).then_some(marks)
+}
+
+// Keep the first local PNG shared across levels. External links are never fetched.
+pub(super) fn decorations(frame: N, lists: &HashMap<&str, N>, z: &mut Z, o: &mut Obj) {
+    let mut key = String::new();
+    for list in frame.descendants().filter(|n| n.has_tag_name("list")) {
+        let Some(style) = lists.get(attr(list, "style-name")) else {
+            continue;
+        };
+        for rule in style.children() {
+            let Ok(level @ 1..=9) = attr(rule, "level").parse::<usize>() else {
+                continue;
+            };
+            let fmt = attr(rule, "num-format");
+            if rule.has_tag_name("list-level-style-number")
+                && matches!(fmt, "1" | "i" | "I" | "a" | "A")
+            {
+                let measure = |name, default| {
+                    find(rule, "list-level-properties")
+                        .filter(|p| !attr(*p, name).is_empty())
+                        .map(|p| unit(attr(p, name)) * 0.75)
+                        .filter(|x| x.is_finite())
+                        .unwrap_or(default)
+                };
+                o.odp_numbers.get_or_insert_with(Default::default)[level - 1] = Some(OdpNumber {
+                    kind: fmt.chars().next().unwrap(),
+                    prefix: attr(rule, "num-prefix").into(),
+                    suffix: attr(rule, "num-suffix").into(),
+                    left: measure("space-before", ((level - 1) * 27) as f64),
+                    width: measure("min-label-width", 27.).max(0.),
+                });
+            }
+            if !rule.has_tag_name("list-level-style-image") {
+                continue;
+            }
+            let path = attr(rule, "href").trim_start_matches("./");
+            if !path.starts_with("Pictures/") || path.contains("..") {
+                continue;
+            }
+            if o.odp_marker.is_none() {
+                let Some(props) = find(rule, "list-level-properties") else {
+                    continue;
+                };
+                let (w, h) = (
+                    unit(attr(props, "width")) * 0.75,
+                    unit(attr(props, "height")) * 0.75,
+                );
+                if !(0.01..=720.).contains(&w) || !(0.01..=720.).contains(&h) {
+                    continue;
+                }
+                let Ok(f) = z.by_name(path) else { continue };
+                let mut png = vec![];
+                if f.take(65537).read_to_end(&mut png).is_err()
+                    || png.len() > 65536
+                    || !png.starts_with(b"\x89PNG\r\n\x1a\n")
+                {
+                    continue;
+                }
+                key = path.into();
+                o.odp_marker = Some((png, w, h, [false; 9]));
+            }
+            if key == path
+                && let Some((_, _, _, levels)) = &mut o.odp_marker
+            {
+                levels[level - 1] = true;
+            }
+        }
+    }
 }
