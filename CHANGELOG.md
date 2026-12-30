@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Helion Suite RC18
+
+ODP exchange supports editable simple Writer text and linear MathML expressions inside embedded objects. Complex layouts and typography remain limited. Edits outside the supported math subset fall back to text.
+
 ### Helion Suite RC17
 
 ODP text frames retain custom bullet characters by level in the editor and when exported. Each text frame uses one marker per level.
