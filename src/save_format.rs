@@ -33,3 +33,24 @@ pub async fn choose(
     let choice = dialog.choose_future(Some(win)).await;
     formats.iter().find(|f| f.0 == choice.as_str()).map(|f| f.0)
 }
+
+pub fn same_file(a: &Path, b: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    a == b
+        || matches!((a.metadata(),b.metadata()),(Ok(x),Ok(y)) if x.dev()==y.dev() && x.ino()==y.ino())
+}
+#[test]
+fn protect_original_and_aliases() {
+    use std::fs;
+    let dir = std::env::temp_dir().join(gtk::glib::uuid_string_random().as_str());
+    fs::create_dir(&dir).unwrap();
+    let original = dir.join("original");
+    fs::write(&original, "untouched").unwrap();
+    fs::hard_link(&original, dir.join("alias")).unwrap();
+    std::os::unix::fs::symlink(&original, dir.join("link")).unwrap();
+    for name in ["original", "alias", "link"] {
+        assert!(same_file(&original, &dir.join(name)));
+    }
+    assert!(!same_file(&original, &dir.join("copy")));
+    fs::remove_dir_all(dir).unwrap();
+}

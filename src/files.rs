@@ -38,6 +38,7 @@ pub fn msg(e: impl ToString) -> String {
     e.to_string()
 }
 pub fn load(u: &Rc<Ui>, d: Deck, path: Option<PathBuf>, dirty: bool) {
+    u.protected_odp.take();
     u.confirmed_format.set(false);
     u.deck.replace(d);
     u.sel.take();
@@ -111,6 +112,19 @@ pub fn open(u: &Rc<Ui>) {
         }
     });
 }
+fn protected(u: &Ui, target: &Path) -> bool {
+    if u.protected_odp
+        .borrow()
+        .as_ref()
+        .is_some_and(|p| save_format::same_file(p, target))
+    {
+        u.error(tr(
+            "Guarda una copia con otro nombre para proteger el original.",
+        ));
+        return true;
+    }
+    false
+}
 async fn destination(u: &Ui, name: &str, ext: &str, allow_choice: bool) -> Option<PathBuf> {
     let f = gtk::FileDialog::builder()
         .initial_name(format!("{name}.{ext}"))
@@ -157,6 +171,7 @@ async fn save_as(u: &Rc<Ui>, force: bool) -> bool {
         Some(p) => p,
         None => {
             let current = u.path.borrow().clone();
+            let original = u.protected_odp.borrow().clone();
             let Some(ext) = save_format::choose(
                 &u.win,
                 &[
@@ -164,7 +179,7 @@ async fn save_as(u: &Rc<Ui>, force: bool) -> bool {
                     ("pptx", "Microsoft PowerPoint"),
                     ("odp", "OpenDocument · Impress"),
                 ],
-                current.as_deref(),
+                current.as_deref().or(original.as_deref()),
             )
             .await
             else {
@@ -172,21 +187,31 @@ async fn save_as(u: &Rc<Ui>, force: bool) -> bool {
             };
             let name = current
                 .as_deref()
+                .or(original.as_deref())
                 .and_then(Path::file_stem)
                 .and_then(|v| v.to_str())
                 .unwrap_or(tr("Presentación"));
-            let Some(p) = destination(u, name, ext, true).await else {
+            let suggestion = if current.is_none() && original.is_some() {
+                format!("{name} (Helion)")
+            } else {
+                name.to_owned()
+            };
+            let Some(p) = destination(u, &suggestion, ext, true).await else {
                 return false;
             };
             p
         }
     };
+    if protected(u, &path) {
+        return false;
+    }
     if library::other(u, &path) {
         u.error(tr("El archivo ya está abierto"));
         return false;
     }
     if save_format::extension(&path, PRESENTATIONS) != Some("mslide")
-        && (force
+        && (save_format::extension(&path, &["odp"]).is_some()
+            || force
             || path.exists() && u.path.borrow().as_ref() != Some(&path)
             || !u.confirmed_format.get())
     {
@@ -258,9 +283,12 @@ pub fn import(u: &Rc<Ui>, path: PathBuf) {
             load(
                 u,
                 d,
-                save_format::extension(&path, PRESENTATIONS).map(|_| path),
+                save_format::extension(&path, &["pptx", "mslide"]).map(|_| path.clone()),
                 false,
             );
+            if save_format::extension(&path, &["odp", "otp"]).is_some() {
+                u.protected_odp.replace(Some(path));
+            }
             if !native {
                 report.show(u)
             }
@@ -507,6 +535,9 @@ pub fn export(u: &Rc<Ui>) {
                     return;
                 };
 
+                if protected(&u, &path) {
+                    return;
+                }
                 export::start(&u, d, path, n, ext, all);
             });
         },

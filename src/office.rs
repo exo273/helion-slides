@@ -1264,6 +1264,10 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
         .collect();
     for p in doc.descendants().filter(|v| v.has_tag_name("page")) {
         let i = d.slides.len();
+        let name = attr(p, "name");
+        if !name.is_empty() && name != format!("Slide {}", i + 1) {
+            report.unsupported(i, tr("Nombre de diapositiva"));
+        }
         let mut slide = Slide::default();
         if let Some(style) = styles.get(attr(p, "style-name"))
             && let Some(bg) = find(*style, "drawing-page-properties")

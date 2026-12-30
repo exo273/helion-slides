@@ -476,5 +476,7 @@
   "Pulso": "Pulse",
   "Bosque": "Forest",
   "Cobalto": "Cobalt",
-  "T": "Q"
+  "T": "Q",
+  "Guarda una copia con otro nombre para proteger el original.": "Save a copy under a different name to protect the original.",
+  "Nombre de diapositiva": "Slide name"
 }
