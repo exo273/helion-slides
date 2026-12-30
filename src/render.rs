@@ -241,8 +241,47 @@ fn table(c: &C, d: &Deck, o: &Obj) {
         c.save().unwrap();
         c.rectangle(x, y, w, h);
         c.clip();
-        color(c, d.color(bg));
-        c.paint().unwrap();
+        let fill = o
+            .sheet
+            .metrics
+            .iter()
+            .find(|m| m.row == cell.r && m.col == cell.k)
+            .and_then(|m| m.fill.as_ref());
+        match fill {
+            Some(sheet::CellFill::Clear) => (),
+            Some(sheet::CellFill::Linear { start, end, angle }) => {
+                let (dx, dy) = (f64::from(*angle) / 10.).to_radians().sin_cos();
+                let half = (dx.abs() * w + dy.abs() * h) / 2.;
+                let (cx, cy) = (x + w / 2., y + h / 2.);
+                let gradient = cairo::LinearGradient::new(
+                    cx + dx * half,
+                    cy + dy * half,
+                    cx - dx * half,
+                    cy - dy * half,
+                );
+                for (at, s) in [(0., start), (1., end)] {
+                    let (r, g, b) = rgb(s);
+                    gradient.add_color_stop_rgb(at, r, g, b);
+                }
+                let _ = c.set_source(&gradient);
+                let _ = c.paint();
+            }
+            Some(sheet::CellFill::Tile { png, w, h }) => {
+                if let Some(p) = pix(png) {
+                    c.save().unwrap();
+                    c.translate(x, y);
+                    c.scale(w / f64::from(p.width()), h / f64::from(p.height()));
+                    c.set_source_pixbuf(&p, 0., 0.);
+                    c.source().set_extend(cairo::Extend::Repeat);
+                    let _ = c.paint();
+                    c.restore().unwrap();
+                }
+            }
+            None => {
+                color(c, d.color(bg));
+                c.paint().unwrap();
+            }
+        }
         let mut t = Obj::text(
             "",
             0.,

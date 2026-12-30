@@ -4,7 +4,15 @@ pub(super) fn table(d: &Deck, o: &Obj, id: &str, styles: &mut String) -> String 
     let n = rows.iter().map(Vec::len).max().unwrap_or(1);
     let boxes = sheet::boxes(o, &rows);
     let mut body = String::from("<table:table>");
-    for (k, w) in sheet::lengths(&o.sheet.widths, n, o.w).iter().enumerate() {
+    let grid_width = o
+        .sheet
+        .odp_grid_width
+        .filter(|v| (*v - o.w).abs() <= n as f64 * 0.02)
+        .unwrap_or(o.w);
+    for (k, w) in sheet::lengths(&o.sheet.widths, n, grid_width)
+        .iter()
+        .enumerate()
+    {
         *styles += &format!(
             r#"<style:style style:name="{id}c{k}" style:family="table-column"><style:table-column-properties style:column-width="{}pt"/></style:style>"#,
             w * 0.75
@@ -41,6 +49,15 @@ pub(super) fn table(d: &Deck, o: &Obj, id: &str, styles: &mut String) -> String 
                 .find(|v| (v.0, v.1) == (r, k))
                 .map_or("middle", |v| if v.2 { "bottom" } else { "top" });
             let metrics = o.sheet.metrics.iter().find(|m| (m.row, m.col) == (r, k));
+            let special = metrics.and_then(|m| m.fill.as_ref());
+            let extension = special
+                .map(|f| fills::properties(f, &format!("Fill{id}x{r}_{k}")))
+                .unwrap_or_default();
+            let background = match special {
+                Some(sheet::CellFill::Linear { start, .. }) => esc(start),
+                Some(_) => "transparent".into(),
+                None => format!("#{}", hex(d, bg)),
+            };
             let mut border = String::new();
             for (i, side) in ["top", "right", "bottom", "left"].iter().enumerate() {
                 if let Some(p) = metrics.and_then(|m| m.padding[i]) {
@@ -62,8 +79,7 @@ pub(super) fn table(d: &Deck, o: &Obj, id: &str, styles: &mut String) -> String 
                 border += &format!(r#" fo:border-{side}="{line}""#)
             }
             *styles += &format!(
-                r##"<style:style style:name="{key}" style:family="table-cell"><style:table-cell-properties fo:background-color="#{}" {border} style:vertical-align="{align}"/><style:text-properties fo:font-weight="{weight}" fo:color="#{}" fo:font-size="{}pt"/></style:style>"##,
-                hex(d, bg),
+                r##"<style:style style:name="{key}" style:family="table-cell"><style:table-cell-properties fo:background-color="{background}" {border} style:vertical-align="{align}"/>{extension}<style:text-properties fo:font-weight="{weight}" fo:color="#{}" fo:font-size="{}pt"/></style:style>"##,
                 hex(d, ink),
                 o.size * 0.75
             );
@@ -208,6 +224,7 @@ pub(super) fn read_table(
     o: &mut Obj,
     styles: &HashMap<&str, N>,
     chart: bool,
+    mut resources: Option<(&mut fills::Library, &mut Z)>,
 ) -> Res<sheet::Rows> {
     let mut rows = vec![];
     let mut defaults = Vec::new();
@@ -404,8 +421,12 @@ pub(super) fn read_table(
                                     .or_else(|| points(property(family, "padding")))
                             })
                     });
-                    if padding.iter().chain(&widths).any(Option::is_some) {
+                    let fill = resources.as_mut().and_then(|(lib, z)| {
+                        lib.resolve(z, |key| property("graphic-properties", key))
+                    });
+                    if fill.is_some() || padding.iter().chain(&widths).any(Option::is_some) {
                         o.sheet.metrics.push(sheet::CellMetrics {
+                            fill,
                             row: r,
                             col: k,
                             widths,
@@ -458,6 +479,13 @@ pub(super) fn read_table(
     if inks.iter().any(Option::is_some) {
         o.sheet.look.inks = Some(inks);
     }
+    if !chart {
+        let total = o.sheet.widths.iter().sum::<f64>();
+        // Half of 0.01 mm per column, in editor pixels.
+        if (total - o.w).abs() <= o.sheet.widths.len() as f64 * 0.02 && total > 0. {
+            o.sheet.odp_grid_width = Some(total);
+        }
+    }
     for sizes in [&mut o.sheet.widths, &mut o.sheet.heights] {
         let mean = sizes.iter().sum::<f64>() / sizes.len().max(1) as f64;
         if mean > 0. && mean.is_finite() {
@@ -494,7 +522,13 @@ pub(super) fn read_chart(src: &str, o: &mut Obj) -> Res<()> {
         _ => return Err(tr("Gráfico").into()),
     }
     .into();
-    let mut rows = read_table(find(chart, "table").ok_or(tr("Gráfico"))?, o, &styles, true)?;
+    let mut rows = read_table(
+        find(chart, "table").ok_or(tr("Gráfico"))?,
+        o,
+        &styles,
+        true,
+        None,
+    )?;
     if opt(plot, "series-source") == "rows" {
         rows = transpose(rows)?;
     }
@@ -638,7 +672,14 @@ fn impress_row_colors_and_alignment() {
     let doc = parse(xml).unwrap();
     let styles = HashMap::from([("Blue", find(doc.root(), "style").unwrap())]);
     let mut o = Obj::new("table", 0., 0., 400., 200.);
-    let rows = read_table(find(doc.root(), "table").unwrap(), &mut o, &styles, false).unwrap();
+    let rows = read_table(
+        find(doc.root(), "table").unwrap(),
+        &mut o,
+        &styles,
+        false,
+        None,
+    )
+    .unwrap();
     sheet::set(&mut o, rows).unwrap();
     assert!(!o.sheet.look.header);
     assert_eq!(o.sheet.alignment, [(0, 0, true)]);
@@ -676,7 +717,14 @@ fn merged_cell_paragraphs_and_inherited_size() {
         .filter(|v| v.has_tag_name("style"))
         .map(|v| (attr(v, "name"), v))
         .collect();
-    let rows = read_table(find(doc.root(), "table").unwrap(), &mut o, &styles, false).unwrap();
+    let rows = read_table(
+        find(doc.root(), "table").unwrap(),
+        &mut o,
+        &styles,
+        false,
+        None,
+    )
+    .unwrap();
     assert_eq!(rows[0][0], "A\u{2028}B");
     assert_eq!(o.size, 24.);
     assert_eq!(o.sheet.alignment, [(0, 0, false)]);

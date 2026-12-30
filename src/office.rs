@@ -1,5 +1,6 @@
 mod embedded;
 pub(crate) mod fields;
+mod fills;
 mod inherit;
 mod lists;
 mod master;
@@ -1116,6 +1117,7 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
     let mut dashes = String::new();
     for (i, s) in d.slides.iter().enumerate() {
         for (j, o) in objects(s, i).iter().enumerate() {
+            fills::definitions(o, &format!("s{i}_{j}"), z, &mut manifest, &mut dashes)?;
             if o.dashed
                 && let Some(p) = &o.outline
             {
@@ -1445,6 +1447,7 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
         .unwrap_or_default();
     let s = xml(z, "content.xml")?;
     let doc = parse(&s)?;
+    let mut fills = fills::Library::new(shared.as_ref(), &doc);
     let styles: HashMap<_, _> = shared
         .iter()
         .flat_map(|d| d.descendants())
@@ -1732,7 +1735,7 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
             };
             if let Some(t) = find(n, "table") {
                 o.kind = "table".into();
-                match od::read_table(t, &mut o, &styles, false)
+                match od::read_table(t, &mut o, &styles, false, Some((&mut fills, z)))
                     .and_then(|rows| sheet::set(&mut o, rows))
                 {
                     Ok(()) => {

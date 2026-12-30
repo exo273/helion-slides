@@ -3,6 +3,8 @@ use serde::{Deserialize, Serialize};
 pub const LIMIT: &str = "Máximo 80 filas y 32 columnas";
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct CellMetrics {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fill: Option<CellFill>,
     pub row: usize,
     pub col: usize,
     // Points, clockwise from the top.
@@ -17,6 +19,9 @@ pub struct Style {
     pub look: table_style::Look,
     pub heights: Vec<f64>,
     pub widths: Vec<f64>,
+    // Impress rounds individual column widths independently of the frame.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub odp_grid_width: Option<f64>,
     pub vertical: Vec<(usize, usize, usize)>,
     pub edges: Vec<(usize, usize, [String; 4])>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -35,19 +40,22 @@ pub struct Style {
 }
 impl Style {
     pub fn valid(&self) -> bool {
-        self.metrics.iter().all(|m| {
-            m.row < 80
-                && m.col < 32
-                && m.padding
-                    .iter()
-                    .chain(&m.widths)
-                    .flatten()
-                    .all(|x| (0.0..=1000.).contains(x))
-        }) && self
-            .widths
-            .iter()
-            .chain(&self.heights)
-            .all(|v| (0.000001..=1e10).contains(v))
+        self.odp_grid_width.is_none_or(|v| v.is_finite() && v > 0.)
+            && self.metrics.iter().all(|m| {
+                m.fill.as_ref().is_none_or(CellFill::valid)
+                    && m.row < 80
+                    && m.col < 32
+                    && m.padding
+                        .iter()
+                        .chain(&m.widths)
+                        .flatten()
+                        .all(|x| (0.0..=1000.).contains(x))
+            })
+            && self
+                .widths
+                .iter()
+                .chain(&self.heights)
+                .all(|v| (0.000001..=1e10).contains(v))
             && self
                 .vertical
                 .iter()
@@ -515,7 +523,15 @@ fn properties(u: &Rc<Ui>, parent: &gtk::Window, editor: Rc<Editor>) {
             let mut o = editor.draft.borrow_mut();
             o.cells.retain(|v| !overlap(v.0, v.1));
             o.sheet.vertical.retain(|v| !overlap(v.0, v.1));
-            o.cells.push((r, k, w, get(0)));
+            let bg = get(0);
+            if bg != colors[0].2 {
+                for m in &mut o.sheet.metrics {
+                    if overlap(m.row, m.col) {
+                        m.fill = None;
+                    }
+                }
+            }
+            o.cells.push((r, k, w, bg));
             if h > 1 {
                 o.sheet.vertical.push((r, k, h))
             }
@@ -1352,5 +1368,48 @@ mod tests {
         let cells = boxes(t, &t.rows());
         assert_eq!(cells.len(), 18);
         assert!(cells.iter().any(|c| c.contains(2, 0) && c.h == 2));
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub enum CellFill {
+    Clear,
+    Linear {
+        start: String,
+        end: String,
+        angle: u16,
+    },
+    Tile {
+        png: Arc<String>,
+        w: f64,
+        h: f64,
+    },
+}
+pub fn valid_tile(data: &[u8]) -> bool {
+    data.starts_with(b"\x89PNG\r\n\x1a\n")
+        && data.len() >= 24
+        && [16, 20]
+            .iter()
+            .all(|&i| (1..=4096).contains(&u32::from_be_bytes(data[i..i + 4].try_into().unwrap())))
+}
+impl CellFill {
+    pub fn valid(&self) -> bool {
+        match self {
+            Self::Clear => true,
+            Self::Linear { start, end, angle } => {
+                *angle < 3600
+                    && [start, end].iter().all(|s| {
+                        s.len() == 7
+                            && s.starts_with('#')
+                            && s[1..].bytes().all(|b| b.is_ascii_hexdigit())
+                    })
+            }
+            Self::Tile { w, h, png } => {
+                (0.01..=10000.).contains(w)
+                    && (0.01..=10000.).contains(h)
+                    && png.len() <= 3 * 1024 * 1024
+                    && valid_tile(&glib::base64_decode(png.as_str()))
+            }
+        }
     }
 }
