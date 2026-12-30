@@ -42,6 +42,11 @@ pub struct Obj {
     pub text: String,
     pub runs: Vec<Run>,
     pub paras: Vec<Para>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text_insets: Option<[f64; 4]>,
+    pub text_vertical: u8,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub paragraph_margins: Vec<[f64; 2]>,
     pub font: String,
     pub size: f64,
     pub ink: String,
@@ -98,6 +103,9 @@ impl Default for Obj {
             text: String::new(),
             runs: vec![],
             paras: vec![],
+            text_insets: None,
+            text_vertical: 0,
+            paragraph_margins: vec![],
             font: String::new(),
             size: 32.,
             ink: "ink".into(),
@@ -405,6 +413,12 @@ impl Deck {
                             || o.h <= 0.
                             || !(0.0..=1.).contains(&o.opacity)
                             || o.crop <= 0.
+                            || o.text_vertical > 2
+                            || o.text_insets
+                                .iter()
+                                .flatten()
+                                .chain(o.paragraph_margins.iter().flatten())
+                                .any(|v| !(0.0..=10000.).contains(v))
                             || o.spacing <= 0.
                             || o.gap < 0.
                             || o.stroke < 0.

@@ -144,6 +144,16 @@ impl Obj {
             }
         }
         self.runs = runs;
+        if !self.paragraph_margins.is_empty() {
+            self.paragraph_margins
+                .resize(self.text.split('\n').count(), [0.; 2]);
+            let row = self.text[..start].matches('\n').count();
+            let margin = self.paragraph_margins[row];
+            self.paragraph_margins.splice(
+                row + 1..row + 1 + self.text[start..end].matches('\n').count(),
+                std::iter::repeat_n(margin, insert.matches('\n').count()),
+            );
+        }
         if !self.paras.is_empty() {
             self.paras.resize(
                 self.text.split('\n').count(),

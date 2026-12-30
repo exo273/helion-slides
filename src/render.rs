@@ -36,7 +36,13 @@ fn rich_text(
 ) -> Vec<((f64, f64, f64, f64), String)> {
     let mut link_boxes = vec![];
     let cols = o.columns.clamp(1, 10);
-    let width = (o.w / cols as f64 - 8.).max(1.);
+    let [left_pad, top, right, bottom] = o.text_insets.unwrap_or([4., 0., 4., 0.]);
+    let vertical = if o.text_vertical > 0 {
+        f64::from(o.text_vertical) * 0.5
+    } else {
+        vertical
+    };
+    let width = (o.w / cols as f64 - left_pad - right).max(1.);
     let layout = pangocairo::functions::create_layout(c);
     layout.set_width((width * pango::SCALE as f64) as i32);
     layout.set_wrap(pango::WrapMode::WordChar);
@@ -120,7 +126,8 @@ fn rich_text(
             target.set(target.get().min(size));
             continue;
         }
-        let left = 4. + i as f64 * (width + 8.);
+        let left = left_pad + i as f64 * (width + left_pad + right);
+        let y_offset = top + (o.h - top - bottom - layout.pixel_size().1 as f64).max(0.) * vertical;
         let mut base = 0;
         for (_, len, links) in part {
             for (a, b, url) in links {
@@ -136,7 +143,7 @@ fn rich_text(
                     for pair in line.x_ranges(x as i32, y as i32).chunks_exact(2) {
                         let rect = (
                             left + pair[0] as f64 / 1024.,
-                            pos.y() as f64 / 1024.,
+                            y_offset + pos.y() as f64 / 1024.,
                             (pair[1] - pair[0]) as f64 / 1024.,
                             pos.height() as f64 / 1024.,
                         );
@@ -159,10 +166,7 @@ fn rich_text(
             }
             base += len + 1;
         }
-        c.move_to(
-            left,
-            (o.h - layout.pixel_size().1 as f64).max(0.) * vertical,
-        );
+        c.move_to(left, y_offset);
         pangocairo::functions::show_layout(c, &layout);
     }
     link_boxes
