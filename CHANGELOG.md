@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Helion Suite RC12
+
+Text frames now exchange nested bullets and decimal lists through editable paragraphs, up to nine levels. Single-span paragraphs can override font family, size, color, weight and italics. Custom markers and numbering restarts can change.
+
 ### Helion Suite RC11
 
 ODP exchange retains chart series colors, table backgrounds, uniform header and body text colors, borders and vertical alignment. Unmodified PNG images that fit their frames avoid resampling. Simple Impress bullets import as editable characters. Multilevel list semantics are not preserved.
