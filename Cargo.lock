@@ -461,7 +461,7 @@ dependencies = [
 
 [[package]]
 name = "helion-slides"
-version = "1.0.0-rc.16"
+version = "1.0.0-rc.27"
 dependencies = [
  "cairo-rs",
  "gtk4",
