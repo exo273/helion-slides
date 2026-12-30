@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Helion Suite RC20
+
+Inherit presentation styles by family. Keep per-level bullet fonts, scaling and indentation, shared table cell styles and line breaks in merged cells. Matching LibreOffice PDF pages increased from 29 to 44 out of 75.
+
 ### Helion Suite RC19
 
 Preserve local PNG list markers, numbered label punctuation and spacing, automatic frame width and standalone author, filename, date and time fields in ODP. Editing the field text replaces it with literal text.
