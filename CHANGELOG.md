@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Helion Suite RC13
+
+ODP text boxes retain padding, vertical alignment, paragraph margins and first-paragraph alignment and line spacing. Link hit testing follows the vertical text offset. Impress text baselines can still differ.
+
 ### Helion Suite RC12
 
 Text frames now exchange nested bullets and decimal lists through editable paragraphs, up to nine levels. Single-span paragraphs can override font family, size, color, weight and italics. Custom markers and numbering restarts can change.
