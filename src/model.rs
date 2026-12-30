@@ -251,6 +251,8 @@ pub struct Slide {
     pub section: String,
     pub hidden: bool,
     pub bg: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bg_opacity: Option<u8>,
     pub transition: usize,
     pub duration: f64,
     pub note_style: usize,

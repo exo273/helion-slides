@@ -889,7 +889,14 @@ fn paint_slide(
     c.save().unwrap();
     c.rectangle(0., 0., d.w, d.h);
     c.clip();
-    color(c, d.color(if s.bg.is_empty() { "paper" } else { &s.bg }));
+    let bg = d.color(if s.bg.is_empty() { "paper" } else { &s.bg });
+    if let Some(opacity) = s.bg_opacity.filter(|n| *n < 100) {
+        let (r, g, b) = rgb(bg);
+        let tint = |v: f64| 1. - (1. - v) * f64::from(opacity) / 100.;
+        c.set_source_rgb(tint(r), tint(g), tint(b));
+    } else {
+        color(c, bg);
+    }
     c.paint().unwrap();
     let at = |j: usize| {
         let o = &s.objects[j];

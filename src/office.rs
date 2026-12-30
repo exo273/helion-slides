@@ -1144,8 +1144,13 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
         let scoped = d.local_style(i);
         let d = scoped.as_ref().unwrap_or(d);
         let transition = motion::transition(s);
+        let opacity = s
+            .bg_opacity
+            .filter(|n| *n <= 100)
+            .map(|n| format!(r#" draw:opacity="{n}%""#))
+            .unwrap_or_default();
         styles += &format!(
-            r##"<style:style style:name="bg{i}" style:family="drawing-page"><style:drawing-page-properties draw:background-size="border" {transition} presentation:visibility="{}" draw:fill="solid" draw:fill-color="#{}"/></style:style>"##,
+            r##"<style:style style:name="bg{i}" style:family="drawing-page"><style:drawing-page-properties draw:background-size="border"{opacity} {transition} presentation:visibility="{}" draw:fill="solid" draw:fill-color="#{}"/></style:style>"##,
             if s.hidden { "hidden" } else { "visible" },
             hex(d, if s.bg.is_empty() { "paper" } else { &s.bg })
         );
@@ -1529,6 +1534,12 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                 slide.bg = "#ffffff".into();
             } else if !attr(bg, "fill-color").is_empty() {
                 slide.bg = attr(bg, "fill-color").into();
+                if attr(bg, "fill") == "solid" {
+                    slide.bg_opacity = attr(bg, "opacity")
+                        .strip_suffix('%')
+                        .and_then(|v| v.parse::<u8>().ok())
+                        .filter(|v| *v <= 100);
+                }
             }
             motion::page_style(bg, &mut slide, i, report);
             if attr(bg, "display-footer") == "false" && !attr(p, "use-footer-name").is_empty() {
@@ -2381,4 +2392,16 @@ fn numbered_labels_keep_spacing_and_punctuation() {
         19.
     );
     fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn odp_background_opacity() {
+    let path = exchange::dir().join("opacity.odp");
+    let mut d = read(std::path::Path::new("assets/Datos.mslide")).unwrap();
+    d.slides[0].bg = "#729fcf".into();
+    d.slides[0].bg_opacity = Some(58);
+    write(&d, &path, true).unwrap();
+    let copy = read(&path).unwrap();
+    assert_eq!(copy.slides[0].bg_opacity, Some(58));
+    assert_eq!(copy.slides[1].bg_opacity, None);
 }

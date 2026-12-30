@@ -188,7 +188,10 @@ pub fn paint(u: &Rc<Ui>, key: &'static str) {
         };
         let s = hex(c);
         match key {
-            "Fondo" => u.change(|d, i| d.slides[i].bg = s),
+            "Fondo" => u.change(|d, i| {
+                d.slides[i].bg = s;
+                d.slides[i].bg_opacity = None;
+            }),
             "Acento" => u.change(|d, _| d.palette[2] = s),
             _ => u.objects(|o| match key {
                 "Borde" => o.border = s.clone(),
