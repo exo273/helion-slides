@@ -89,8 +89,9 @@ pub fn open(u: &Rc<Ui>) {
     glib::spawn_future_local(async move {
         let filter = gtk::FileFilter::new();
         filter.set_name(Some(
-            "Helion · MSLIDE / PowerPoint · PPTX / OpenDocument · ODP",
+            "Helion · MSLIDE / PowerPoint · PPTX / OpenDocument · ODP, OTP",
         ));
+        filter.add_suffix("otp");
         for ext in PRESENTATIONS {
             filter.add_suffix(ext)
         }
@@ -582,12 +583,27 @@ fn format_exchange() {
             let dir = PathBuf::from(dir);
             let name = format!("test.{}", ext.to_lowercase());
             std::fs::write(dir.join(&name), &bytes).unwrap();
-            let external = dir.join("external").join(name);
-            if external.exists() {
-                assert_eq!(
-                    office::read(&external).unwrap().slides.len(),
-                    deck.slides.len()
-                )
+            let mut names = vec![name];
+            if ext == "odp" {
+                names.push("test.otp".into());
+            }
+            for name in names {
+                let external = dir.join("external").join(name);
+                if external.exists() {
+                    let copy = office::read(&external).unwrap();
+                    assert_eq!(copy.slides.len(), deck.slides.len());
+                    if ext == "odp" {
+                        for (a, b) in deck.slides.iter().zip(&copy.slides) {
+                            assert_eq!(a.notes.trim(), b.notes.trim());
+                        }
+                        assert!(
+                            copy.slides
+                                .iter()
+                                .flat_map(|s| &s.objects)
+                                .any(|o| o.kind == "table")
+                        );
+                    }
+                }
             }
         }
     }

@@ -53,7 +53,7 @@ Terminal=false
 StartupNotify=true
 Categories=Office;Presentation;
 Keywords=PowerPoint;Impress;presentaciones;slides;diapositivas;
-MimeType=application/x-helion-slides;application/vnd.openxmlformats-officedocument.presentationml.presentation;application/vnd.oasis.opendocument.presentation;
+MimeType=application/x-helion-slides;application/vnd.openxmlformats-officedocument.presentationml.presentation;application/vnd.oasis.opendocument.presentation;application/vnd.oasis.opendocument.presentation-template;
 DESKTOP
 update-mime-database "$base/mime"
 update-desktop-database "$base/applications"
