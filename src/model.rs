@@ -179,6 +179,8 @@ impl Obj {
 #[derive(Clone, Serialize, Deserialize, PartialEq, Debug, Default)]
 #[serde(default)]
 pub struct Slide {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub page_name: String,
     pub layout_id: Option<usize>,
     pub local: Option<design::Brand>,
     pub objects: Vec<Obj>,

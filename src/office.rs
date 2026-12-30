@@ -1094,6 +1094,7 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
             d.h * 2.54 / 96.
         ),
     )?;
+    let mut page_names = std::collections::HashSet::new();
     let (mut styles, mut slides) = (String::new(), String::new());
     for (i, s) in d.slides.iter().enumerate() {
         export::step(i)?;
@@ -1105,9 +1106,20 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
             if s.hidden { "hidden" } else { "visible" },
             hex(d, if s.bg.is_empty() { "paper" } else { &s.bg })
         );
+        let base = if s.page_name.is_empty() {
+            format!("Slide {}", i + 1)
+        } else {
+            s.page_name.clone()
+        };
+        let mut name = base.clone();
+        let mut suffix = 1;
+        while !page_names.insert(name.clone()) {
+            suffix += 1;
+            name = format!("{base} ({suffix})");
+        }
         slides += &format!(
-            r#"<draw:page xml:id="page{i}" draw:name="Slide {}" draw:master-page-name="{}" draw:style-name="bg{i}">"#,
-            i + 1,
+            r#"<draw:page xml:id="page{i}" draw:name="{}" draw:master-page-name="{}" draw:style-name="bg{i}">"#,
+            esc(&name),
             names[i]
         );
         for (j, o) in objects(s, i).iter().enumerate() {
@@ -1153,7 +1165,20 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
                 hex(d, &o.ink),
                 if o.italic { "italic" } else { "normal" }
             );
-            if o.kind == "table" {
+            if o.kind == "line" {
+                let (sin, cos) = o.angle.to_radians().sin_cos();
+                let (x, y) = o.center();
+                let dx = cos * o.w / 2.;
+                let dy = sin * o.w / 2.;
+                slides += &format!(
+                    r#"<draw:line xml:id="{target}" draw:style-name="{id}" svg:x1="{}pt" svg:y1="{}pt" svg:x2="{}pt" svg:y2="{}pt">{}</draw:line>"#,
+                    (x - dx) * 0.75,
+                    (y - dy) * 0.75,
+                    (x + dx) * 0.75,
+                    (y + dy) * 0.75,
+                    odtext(&o.text)
+                );
+            } else if o.kind == "table" {
                 slides += &format!(
                     "<draw:frame {pos}>{}</draw:frame>",
                     od::table(d, o, &id, &mut styles)
@@ -1295,10 +1320,10 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
     for p in pages {
         let i = d.slides.len();
         let name = attr(p, "name");
-        if !name.is_empty() && name != format!("Slide {}", i + 1) {
-            report.unsupported(i, tr("Nombre de diapositiva"));
-        }
         let mut slide = Slide::default();
+        if name != format!("Slide {}", i + 1) {
+            slide.page_name = name.into();
+        }
         let master_name = attr(p, "master-page-name");
         let base = masters.get(master_name).unwrap_or(&d);
         let mut local = base.style_only();
@@ -1353,6 +1378,7 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                     )?;
                     continue;
                 }
+                "line" => "line",
                 "ellipse" | "circle" => "ellipse",
                 "path"
                     if let Some(item) = attr(n, "name")
@@ -1394,7 +1420,17 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                     .strip_prefix("radius-")
                     .and_then(|s| s.split('-').next()?.parse().ok());
             }
-            o.y -= crate::shapes::path_offset(&o);
+            if n.has_tag_name("line") {
+                let [x, y, u, v] = ["x1", "y1", "x2", "y2"].map(|a| unit(attr(n, a)));
+                o.w = (u - x).hypot(v - y).max(0.01);
+                o.h = 2.;
+                o.x = (x + u - o.w) / 2.;
+                o.y = (y + v - o.h) / 2.;
+                o.angle = (v - y).atan2(u - x).to_degrees();
+                o.border = o.ink.clone();
+            } else {
+                o.y -= crate::shapes::path_offset(&o);
+            }
             o.group = n
                 .ancestors()
                 .filter(|v| v.has_tag_name("g"))
@@ -1956,4 +1992,29 @@ fn audit_odf_corpus() {
         count += 1;
     }
     assert!(count > 0);
+}
+
+#[test]
+fn named_diagonals() {
+    let mut d = Deck::default();
+    let mut line = Obj::new("line", 110., 180., 325., 2.);
+    line.angle = -57.;
+    line.border = "#443377".into();
+    d.slides = vec![
+        Slide {
+            page_name: "A & B".into(),
+            objects: vec![line],
+            ..Default::default()
+        };
+        2
+    ];
+    let path = exchange::dir().join("Diagonal.odp");
+    write(&d, &path, true).unwrap();
+    let copy = read(&path).unwrap();
+    assert_eq!(copy.slides[0].page_name, "A & B");
+    assert_eq!(copy.slides[1].page_name, "A & B (2)");
+    let obj = &copy.slides[0].objects[0];
+    assert_eq!(obj.kind, "line");
+    assert!((obj.angle + 57.).abs() < 0.001);
+    assert!((obj.x - 110.).abs() < 0.001 && (obj.y - 180.).abs() < 0.001);
 }
