@@ -39,3 +39,14 @@ fn save(path: &Path, bytes: &[u8]) -> Res<()> {
     Ok(())
 }
 pub mod home;
+
+/// Language catalogs are loaded once per process. Only notify after saving.
+pub fn language_saved(widget: &impl IsA<gtk::Widget>) {
+    if let Some(parent) = widget.root().and_downcast::<gtk::Window>() {
+        gtk::AlertDialog::builder()
+            .message(tr("Guardado"))
+            .detail(tr("Cierra y vuelve a abrir la aplicación para usar el nuevo idioma."))
+            .build()
+            .show(Some(&parent));
+    }
+}

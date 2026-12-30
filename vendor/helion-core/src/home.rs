@@ -165,7 +165,7 @@ fn settings(win: &gtk::ApplicationWindow) -> Row {
         line.append(&choice);
         general.append(&line);
         let hint = label(
-            "Reinicia la aplicación para aplicar el idioma.",
+            "Cierra y vuelve a abrir la aplicación para usar el nuevo idioma.",
             "dim-label",
         );
         hint.set_visible(false);
@@ -344,6 +344,7 @@ fn settings(win: &gtk::ApplicationWindow) -> Row {
                 return;
             }
             last.set(choice.selected());
+            language_saved(choice);
         }
         panel::update_default();
         status.set_css_classes(&["success", "heading"]);

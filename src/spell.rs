@@ -275,7 +275,7 @@ fn settings(
         } else if state.borrow().is_none() && prefs.enabled {
             tr("Elige un diccionario local.")
         } else {
-            tr("Reinicia la aplicación para aplicar el idioma.")
+            ""
         },
         "subdued",
     );
@@ -287,6 +287,7 @@ fn settings(
     col.append(&save);
     let state = state.clone();
     let tag = tag.clone();
+    let last = std::cell::Cell::new(ui.selected());
     bind(&save, u, move |u| {
         let language = LANGUAGES[ui.selected() as usize].0.to_owned();
         let enabled = toggle.is_active() && !codes.is_empty();
@@ -311,10 +312,13 @@ fn settings(
             status.set_text(tr("No se pudo guardar."));
             return;
         }
+        if last.replace(ui.selected()) != ui.selected() {
+            helion_core::language_saved(&u.view);
+        }
         state.replace(next);
         scan(&u.view.buffer(), &tag, &state);
         status.set_text(if p.language != i18n::language() {
-            tr("Reinicia la aplicación para aplicar el idioma.")
+            tr("Cierra y vuelve a abrir la aplicación para usar el nuevo idioma.")
         } else {
             tr("Guardado")
         });
