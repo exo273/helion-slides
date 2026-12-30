@@ -1239,8 +1239,16 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
                     odtext(&o.text)
                 );
             } else if o.kind == "text" {
+                let text_style = if o.font_independent_spacing {
+                    styles += &format!(
+                        r#"<style:style style:name="F{id}" style:family="paragraph"><style:paragraph-properties style:font-independent-line-spacing="true"/></style:style>"#
+                    );
+                    format!(r#" draw:text-style-name="F{id}""#)
+                } else {
+                    String::new()
+                };
                 slides += &format!(
-                    "<draw:frame {pos}><draw:text-box>{}</draw:text-box></draw:frame>",
+                    "<draw:frame {pos}{text_style}><draw:text-box>{}</draw:text-box></draw:frame>",
                     lists::write(o, &id, &mut styles, d)
                 )
             } else {

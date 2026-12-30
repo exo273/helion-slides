@@ -45,6 +45,7 @@ pub struct Obj {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text_insets: Option<[f64; 4]>,
     pub text_vertical: u8,
+    pub font_independent_spacing: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub paragraph_margins: Vec<[f64; 2]>,
     pub font: String,
@@ -105,6 +106,7 @@ impl Default for Obj {
             paras: vec![],
             text_insets: None,
             text_vertical: 0,
+            font_independent_spacing: false,
             paragraph_margins: vec![],
             font: String::new(),
             size: 32.,

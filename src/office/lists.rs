@@ -226,6 +226,10 @@ const PADDING: [&str; 4] = [
     "padding-bottom",
 ];
 pub(super) fn read_position(n: N, frame: N, styles: &HashMap<&str, N>, o: &mut Obj) {
+    o.font_independent_spacing = styles
+        .get(attr(n, "text-style-name"))
+        .and_then(|s| find(*s, "paragraph-properties"))
+        .is_some_and(|p| attr(p, "font-independent-line-spacing") == "true");
     let metric = |v: &str| {
         let f = unit(v);
         if f.is_finite() {
@@ -301,7 +305,7 @@ pub(super) fn graphic(o: &Obj) -> String {
 
 #[test]
 fn frame_position_and_empty_paragraph_spacing() {
-    let doc=parse(r#"<root><style name="g"><graphic-properties padding="3pt" padding-left="6pt" textarea-vertical-align="middle"/></style><style name="p"><paragraph-properties margin-top="9pt" line-height="120%" text-align="center"/></style><frame style-name="g"><text-box><p style-name="p"/><p>Second</p></text-box></frame></root>"#).unwrap();
+    let doc=parse(r#"<root><style name="g"><graphic-properties padding="3pt" padding-left="6pt" textarea-vertical-align="middle"/></style><style name="p"><paragraph-properties font-independent-line-spacing="true" margin-top="9pt" line-height="120%" text-align="center"/></style><frame style-name="g" text-style-name="p"><text-box><p style-name="p"/><p>Second</p></text-box></frame></root>"#).unwrap();
     let styles = doc
         .descendants()
         .filter(|n| n.has_tag_name("style"))
@@ -310,6 +314,7 @@ fn frame_position_and_empty_paragraph_spacing() {
     let mut o = Obj::default();
     let f = find(doc.root(), "frame").unwrap();
     read_position(f, find(f, "text-box").unwrap(), &styles, &mut o);
+    assert!(o.font_independent_spacing);
     assert_eq!(o.text_insets, Some([8., 4., 4., 4.]));
     assert_eq!(o.paragraph_margins, vec![[12., 0.], [0., 0.]]);
     assert_eq!((o.align, o.spacing), (1, 1.2));
