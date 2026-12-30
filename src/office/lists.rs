@@ -113,14 +113,15 @@ pub(super) fn write(o: &Obj, id: &str, styles: &mut String, d: &Deck) -> String 
                     let mark = esc(&o.bullet(level - 1).to_string());
                     let mut left = ((level - 1) * 27) as f64;
                     let mut width = 27.;
-                    let mut family = r#" fo:font-family="Arial""#;
+                    let mut percent = 100;
+                    let mut family = String::from(r#" fo:font-family="Arial""#);
                     let (tag, props) = if kind == 2 {
                         let attrs = if let Some(num) =
                             o.odp_numbers.as_ref().and_then(|m| m[level - 1].as_ref())
                         {
                             left = num.left;
                             width = num.width;
-                            family = "";
+                            family.clear();
                             format!(
                                 r#"style:num-format="{}" style:num-prefix="{}" style:num-suffix="{}""#,
                                 esc(&num.kind.to_string()),
@@ -132,10 +133,22 @@ pub(super) fn write(o: &Obj, id: &str, styles: &mut String, d: &Deck) -> String 
                         };
                         ("number", attrs)
                     } else {
+                        if let Some(style) = o
+                            .odp_bullet_styles
+                            .as_ref()
+                            .and_then(|m| m[level - 1].as_ref())
+                        {
+                            left = style.left;
+                            width = style.width;
+                            percent = style.percent;
+                            if !style.font.is_empty() {
+                                family = format!(r#" fo:font-family="{}""#, esc(&style.font));
+                            }
+                        }
                         ("bullet", format!(r#"text:bullet-char="{mark}""#))
                     };
                     *styles += &format!(
-                        r#"<text:list-level-style-{tag} text:level="{level}" {props}><style:list-level-properties text:space-before="{left}pt" text:min-label-width="{width}pt"/><style:text-properties{family} fo:font-size="100%"/></text:list-level-style-{tag}>"#
+                        r#"<text:list-level-style-{tag} text:level="{level}" {props}><style:list-level-properties text:space-before="{left}pt" text:min-label-width="{width}pt"/><style:text-properties{family} fo:font-size="{percent}%"/></text:list-level-style-{tag}>"#
                     );
                 }
                 *styles += "</text:list-style>";
@@ -408,17 +421,35 @@ pub(super) fn decorations(frame: N, lists: &HashMap<&str, N>, z: &mut Z, o: &mut
             let Ok(level @ 1..=9) = attr(rule, "level").parse::<usize>() else {
                 continue;
             };
+            let measure = |name, default| {
+                find(rule, "list-level-properties")
+                    .filter(|p| !attr(*p, name).is_empty())
+                    .map(|p| unit(attr(p, name)) * 0.75)
+                    .filter(|x| x.is_finite())
+                    .unwrap_or(default)
+            };
+
+            if rule.has_tag_name("list-level-style-bullet")
+                && let Some(props) = find(rule, "text-properties")
+            {
+                let font = attr(props, "font-family").to_string();
+                let percent = attr(props, "font-size")
+                    .strip_suffix('%')
+                    .and_then(|v| v.parse::<u16>().ok())
+                    .unwrap_or(100)
+                    .clamp(1, 1000);
+                o.odp_bullet_styles.get_or_insert_with(Default::default)[level - 1] =
+                    Some(BulletStyle {
+                        font,
+                        percent,
+                        left: measure("space-before", 0.),
+                        width: measure("min-label-width", 27.).max(0.),
+                    });
+            }
             let fmt = attr(rule, "num-format");
             if rule.has_tag_name("list-level-style-number")
                 && matches!(fmt, "1" | "i" | "I" | "a" | "A")
             {
-                let measure = |name, default| {
-                    find(rule, "list-level-properties")
-                        .filter(|p| !attr(*p, name).is_empty())
-                        .map(|p| unit(attr(p, name)) * 0.75)
-                        .filter(|x| x.is_finite())
-                        .unwrap_or(default)
-                };
                 o.odp_numbers.get_or_insert_with(Default::default)[level - 1] = Some(OdpNumber {
                     kind: fmt.chars().next().unwrap(),
                     prefix: attr(rule, "num-prefix").into(),

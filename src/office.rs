@@ -2233,6 +2233,12 @@ fn custom_odp_bullets_survive_edit() {
     marks[0] = Some('●');
     marks[1] = Some('−');
     o.odp_bullets = Some(marks);
+    o.odp_bullet_styles.get_or_insert_with(Default::default)[0] = Some(BulletStyle {
+        font: "StarSymbol".into(),
+        percent: 45,
+        left: 0.,
+        width: 17.,
+    });
     d.slides[0].objects = vec![o];
     let dir = std::env::temp_dir();
     let path = dir.join(format!("{}.odp", glib::uuid_string_random()));
@@ -2241,6 +2247,13 @@ fn custom_odp_bullets_survive_edit() {
         d = read(&path).unwrap();
         let o = &mut d.slides[0].objects[0];
         assert_eq!(o.prefixes(), ["●", "−"]);
+        assert_eq!(
+            o.odp_bullet_styles.as_ref().unwrap()[0]
+                .as_ref()
+                .unwrap()
+                .percent,
+            45
+        );
         o.text.push('!');
     }
     fs::remove_file(path).unwrap();

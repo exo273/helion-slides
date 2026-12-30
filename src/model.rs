@@ -45,6 +45,8 @@ pub struct Obj {
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub(crate) odp_fields: std::collections::BTreeMap<usize, crate::office::fields::Field>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub odp_bullet_styles: Option<Box<[Option<BulletStyle>; 9]>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub odp_numbers: Option<Box<[Option<OdpNumber>; 9]>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub odp_marker: Option<(Vec<u8>, f64, f64, [bool; 9])>,
@@ -118,6 +120,7 @@ impl Default for Obj {
             runs: vec![],
             paras: vec![],
             odp_fields: Default::default(),
+            odp_bullet_styles: None,
             odp_numbers: None,
             odp_marker: None,
             odp_bullets: None,
@@ -536,6 +539,14 @@ pub struct OdpNumber {
     pub kind: char,
     pub prefix: String,
     pub suffix: String,
+    pub left: f64,
+    pub width: f64,
+}
+
+#[derive(Clone, Serialize, Deserialize, PartialEq, Debug)]
+pub struct BulletStyle {
+    pub font: String,
+    pub percent: u16,
     pub left: f64,
     pub width: f64,
 }
