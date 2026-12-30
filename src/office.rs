@@ -1385,8 +1385,11 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
         .unwrap_or_default();
     let s = xml(z, "content.xml")?;
     let doc = parse(&s)?;
-    let styles: HashMap<_, _> = doc
-        .descendants()
+    let styles: HashMap<_, _> = shared
+        .iter()
+        .flat_map(|d| d.descendants())
+        .filter(|v| attr(*v, "family") == "table-cell")
+        .chain(doc.descendants())
         .filter(|v| v.has_tag_name("style"))
         .map(|n| (attr(n, "name"), n))
         .collect();

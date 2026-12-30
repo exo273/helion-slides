@@ -205,6 +205,7 @@ pub(super) fn read_table(
     let mut defaults = Vec::new();
     let mut inks = [None; 5];
     let mut mixed = [false; 5];
+    let mut sizes = Vec::new();
     let max = 80 + usize::from(chart);
     for c in t.descendants().filter(|n| n.has_tag_name("table-column")) {
         let w = unit(prop(c, styles, "table-column-properties", "column-width")).max(1.);
@@ -242,7 +243,12 @@ pub(super) fn read_table(
                     let v = if chart && !attr(c, "value").is_empty() {
                         attr(c, "value").to_string()
                     } else {
-                        od_content(c)?.replace(['\n', '\t'], " ")
+                        let text = od_content(c)?.replace('\t', " ");
+                        if chart {
+                            text.replace('\n', " ")
+                        } else {
+                            text.replace('\n', "\u{2028}")
+                        }
                     };
                     values.push(v);
                     if chart || c.has_tag_name("covered-table-cell") {
@@ -259,11 +265,28 @@ pub(super) fn read_table(
                     .find(|s| !s.is_empty())
                     .unwrap_or("");
                     let property = |family: &str, key: &str| {
-                        styles
-                            .get(name)
-                            .and_then(|s| find(*s, family))
-                            .map_or("", |v| attr(v, key))
+                        let mut current = name;
+                        for _ in 0..32 {
+                            let Some(style) = styles.get(current) else {
+                                break;
+                            };
+                            if let Some(p) = style.children().find(|v| v.has_tag_name(family)) {
+                                let value = attr(p, key);
+                                if !value.is_empty() {
+                                    return value;
+                                }
+                            }
+                            current = attr(*style, "parent-style-name");
+                            if current.is_empty() {
+                                break;
+                            }
+                        }
+                        ""
                     };
+                    let size = unit(property("text-properties", "font-size"));
+                    if (1.0..=1500.).contains(&size) {
+                        sizes.push(size);
+                    }
                     // Impress also stores fills and borders on graphic and paragraph properties.
                     let field = |key: &str| {
                         let v = property("table-cell-properties", key);
@@ -355,6 +378,11 @@ pub(super) fn read_table(
     }
     if rows.is_empty() {
         return Err(tr("Datos no válidos").into());
+    }
+    if let Some(&size) = sizes.first()
+        && sizes.iter().all(|v| *v == size)
+    {
+        o.size = size;
     }
     for (ink, conflict) in inks.iter_mut().zip(mixed) {
         if conflict {
@@ -564,4 +592,19 @@ fn imported_chart_palette_can_be_overridden() {
     assert_eq!(surface::series(&obj, 1), render::series_color(1));
     obj.surface.palette = 1;
     assert_ne!(surface::series(&obj, 0), "#123456");
+}
+
+#[test]
+fn merged_cell_paragraphs_and_inherited_size() {
+    let doc=parse(r#"<root><style name="base"><text-properties font-size="18pt"/><graphic-properties textarea-vertical-align="top"/></style><style name="child" parent-style-name="base"/><table><table-row default-cell-style-name="child"><table-cell number-columns-spanned="2"><p>A</p><p>B</p></table-cell><covered-table-cell/></table-row></table></root>"#).unwrap();
+    let mut o = Obj::default();
+    let styles = doc
+        .descendants()
+        .filter(|v| v.has_tag_name("style"))
+        .map(|v| (attr(v, "name"), v))
+        .collect();
+    let rows = read_table(find(doc.root(), "table").unwrap(), &mut o, &styles, false).unwrap();
+    assert_eq!(rows[0][0], "A\u{2028}B");
+    assert_eq!(o.size, 24.);
+    assert_eq!(o.sheet.alignment, [(0, 0, false)]);
 }
