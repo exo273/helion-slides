@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Helion Suite RC17
+
+ODP text frames retain custom bullet characters by level in the editor and when exported. Each text frame uses one marker per level.
+
 ### Helion Suite RC16
 
 Zero-width strokes render as hairlines at the current zoom. Added an opt-in GTK canvas capture test.
