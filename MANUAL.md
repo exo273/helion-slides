@@ -357,3 +357,7 @@ cp "${CARGO_TARGET_DIR:-target}/release/helion-slides" .
 ```
 
 Los recursos de los editores se incluyen en `engines/assets` y sus licencias en `engines/licenses`. La base de exportación PPTX deriva de la plantilla de python-pptx. Consulta [su licencia](assets/LICENSE-python-pptx).
+
+## Plantillas de OpenDocument
+
+En **Archivo → Abrir**, selecciona una plantilla **.otp** para empezar una copia nueva. Al guardar, elige un nombre y selecciona **ODP** para seguir trabajando en OpenDocument. La plantilla original se conserva. Conserva una copia MSLIDE para mantener el patrón y los efectos avanzados.
