@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Helion Suite RC21
+
+Preserve text frame alignment separately from paragraph alignment and retain table cell padding and border widths in ODP. All 38 presentations kept their page counts. Identical pages increased from 44 to 50 of 75.
+
 ### Helion Suite RC20
 
 Inherit presentation styles by family. Keep per-level bullet fonts, scaling and indentation, shared table cell styles and line breaks in merged cells. Matching LibreOffice PDF pages increased from 29 to 44 out of 75.
