@@ -1,3 +1,4 @@
+mod master;
 mod motion;
 mod od;
 mod report;
@@ -71,9 +72,9 @@ fn raster(d: &Deck, o: &Obj, _i: usize) -> Res<Vec<u8>> {
         .save_to_bufferv("png", &[])
         .map_err(msg)
 }
-fn objects(d: &Deck, s: &Slide, i: usize) -> Vec<Obj> {
+fn objects(s: &Slide, i: usize) -> Vec<Obj> {
     let mut v: Vec<_> = s.objects.iter().filter(|o| s.visible(o)).cloned().collect();
-    v.extend(d.decorations(i, false));
+
     for o in &mut v {
         if o.kind == "media" {
             o.text = media::caption(o)
@@ -181,7 +182,11 @@ fn ppt(d: &Deck, z: &mut Archive) -> Res<()> {
         );
         let mut parts = vec![];
         let count = s.objects.iter().filter(|o| s.visible(o)).count();
-        for (j, o) in objects(d, s, i).into_iter().enumerate() {
+        for (j, o) in objects(s, i)
+            .into_iter()
+            .chain(d.decorations(i, false))
+            .enumerate()
+        {
             let shared = j >= count && o.slot != "number" && scoped.is_none();
             if shared && master_done {
                 continue;
@@ -1079,11 +1084,12 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
     let mut manifest = format!(
         r#"<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3"><manifest:file-entry manifest:full-path="/" manifest:media-type="{mime}"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/>"#
     );
+    let (shared, masters, names) = master::write(d, z, &mut manifest)?;
     put(
         z,
         "styles.xml",
         format!(
-            r#"<office:document-styles {NS}><office:styles/><office:automatic-styles><style:page-layout style:name="size"><style:page-layout-properties fo:margin-top="0cm" fo:margin-bottom="0cm" fo:margin-left="0cm" fo:margin-right="0cm" fo:page-width="{:.4}cm" fo:page-height="{:.4}cm" style:print-orientation="landscape"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Helion" style:page-layout-name="size"/></office:master-styles></office:document-styles>"#,
+            r#"<office:document-styles {NS}><office:styles/><office:automatic-styles>{shared}<style:page-layout style:name="size"><style:page-layout-properties fo:margin-top="0cm" fo:margin-bottom="0cm" fo:margin-left="0cm" fo:margin-right="0cm" fo:page-width="{:.4}cm" fo:page-height="{:.4}cm" style:print-orientation="landscape"/></style:page-layout></office:automatic-styles><office:master-styles>{masters}</office:master-styles></office:document-styles>"#,
             d.w * 2.54 / 96.,
             d.h * 2.54 / 96.
         ),
@@ -1100,10 +1106,11 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
             hex(d, if s.bg.is_empty() { "paper" } else { &s.bg })
         );
         slides += &format!(
-            r#"<draw:page xml:id="page{i}" draw:name="Slide {}" draw:master-page-name="Helion" draw:style-name="bg{i}">"#,
-            i + 1
+            r#"<draw:page xml:id="page{i}" draw:name="Slide {}" draw:master-page-name="{}" draw:style-name="bg{i}">"#,
+            i + 1,
+            names[i]
         );
-        for (j, o) in objects(d, s, i).iter().enumerate() {
+        for (j, o) in objects(s, i).iter().enumerate() {
             let id = format!("s{i}_{j}");
             let marker = if o.kind == "media" {
                 r#"draw:name="Helion.media""#.into()
@@ -1238,8 +1245,9 @@ fn unit(s: &str) -> f64 {
 fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
     let mut d = Deck::default();
     d.slides.clear();
-    if let Ok(s) = xml(z, "styles.xml")
-        && let Ok(doc) = parse(&s)
+    let defs = xml(z, "styles.xml").unwrap_or_default();
+    let shared = parse(&defs).ok();
+    if let Some(doc) = &shared
         && let Some(p) = doc
             .descendants()
             .find(|n| {
@@ -1254,6 +1262,11 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
             d.h = h
         }
     }
+    let masters = shared
+        .as_ref()
+        .map(|doc| master::read(doc, z, &d))
+        .transpose()?
+        .unwrap_or_default();
     let s = xml(z, "content.xml")?;
     let doc = parse(&s)?;
     let styles: HashMap<_, _> = doc
@@ -1261,19 +1274,59 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
         .filter(|v| v.has_tag_name("style"))
         .map(|n| (attr(n, "name"), n))
         .collect();
-    for p in doc.descendants().filter(|v| v.has_tag_name("page")) {
+    let footers: HashMap<_, _> = doc
+        .descendants()
+        .filter(|n| n.has_tag_name("footer-decl"))
+        .map(|n| (attr(n, "name"), n.text().unwrap_or("")))
+        .collect();
+    let pages = doc.descendants().filter(|v| v.has_tag_name("page"));
+    let primary = if masters.contains_key("Helion0") {
+        "Helion0"
+    } else {
+        pages
+            .clone()
+            .next()
+            .map(|p| attr(p, "master-page-name"))
+            .unwrap_or("")
+    };
+    if let Some(base) = masters.get(primary) {
+        d = base.style_only();
+    }
+    for p in pages {
         let i = d.slides.len();
         let name = attr(p, "name");
         if !name.is_empty() && name != format!("Slide {}", i + 1) {
             report.unsupported(i, tr("Nombre de diapositiva"));
         }
         let mut slide = Slide::default();
+        let master_name = attr(p, "master-page-name");
+        let base = masters.get(master_name).unwrap_or(&d);
+        let mut local = base.style_only();
+        if let Some(value) = footers.get(attr(p, "use-footer-name")) {
+            local.footer = (*value).to_owned();
+        }
         if let Some(style) = styles.get(attr(p, "style-name"))
             && let Some(bg) = find(*style, "drawing-page-properties")
         {
             slide.hidden = attr(bg, "visibility") == "hidden";
             slide.bg = attr(bg, "fill-color").into();
             motion::page_style(bg, &mut slide, i, report);
+            if attr(bg, "display-footer") == "false" && !attr(p, "use-footer-name").is_empty() {
+                local.footer.clear();
+            }
+            if attr(bg, "display-page-number") == "true" {
+                local.numbers = true;
+            }
+            if attr(bg, "background-objects-visible") == "false" {
+                local.logo = Arc::default();
+            }
+        }
+        if master_name != primary
+            || local.numbers != d.numbers
+            || local.footer != d.footer
+            || local.logo != d.logo
+        {
+            slide.local = Some(local.brand());
         }
         let mut ids = HashMap::new();
         for n in p.descendants().filter(|n| {

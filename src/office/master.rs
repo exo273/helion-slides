@@ -1,0 +1,174 @@
+use super::*;
+
+pub(super) fn write(
+    d: &Deck,
+    z: &mut Archive,
+    manifest: &mut String,
+) -> Res<(String, String, Vec<String>)> {
+    let mut styles = String::new();
+    let mut masters = String::new();
+    let mut names = vec![];
+    let mut locals: Vec<(usize, &design::Brand)> = vec![];
+    for (i, s) in d.slides.iter().enumerate() {
+        let n = match &s.local {
+            None => 0,
+            Some(b) => {
+                locals.iter().position(|(_, v)| *v == b).unwrap_or_else(|| {
+                    locals.push((i, b));
+                    locals.len() - 1
+                }) + 1
+            }
+        };
+        names.push(format!("Helion{n}"));
+    }
+    for n in 0..=locals.len() {
+        let local = if n == 0 {
+            None
+        } else {
+            d.local_style(locals[n - 1].0)
+        };
+        let deck = local.as_ref().unwrap_or(d);
+        masters +=
+            &format!(r#"<style:master-page style:name="Helion{n}" style:page-layout-name="size">"#);
+        for o in deck.decorations(0, false) {
+            let key = &o.slot;
+            let id = format!("Master{n}{key}");
+            styles += &format!(
+                r##"<style:style style:name="{id}" style:family="graphic"><style:graphic-properties draw:fill="none" draw:stroke="none" draw:auto-grow-height="false"/><style:text-properties fo:font-family="{}" fo:font-size="{}pt" fo:color="#{}"/></style:style>"##,
+                esc(&deck.font),
+                o.size * 0.75,
+                hex(deck, &o.ink)
+            );
+            masters += &format!(
+                r#"<draw:frame draw:name="Helion.{key}" draw:style-name="{id}" svg:x="{}pt" svg:y="{}pt" svg:width="{}pt" svg:height="{}pt">"#,
+                o.x * 0.75,
+                o.y * 0.75,
+                o.w * 0.75,
+                o.h * 0.75
+            );
+            match key.as_str() {
+                "logo" => {
+                    let path = format!("Pictures/{id}.png");
+                    put(z, &path, raster(deck, &o, 0)?)?;
+                    *manifest += &format!(
+                        r#"<manifest:file-entry manifest:full-path="{path}" manifest:media-type="image/png"/>"#
+                    );
+                    masters += &format!(
+                        r#"<draw:image xlink:href="{path}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>"#
+                    );
+                }
+                "number" => {
+                    masters += r#"<draw:text-box><text:p><text:page-number text:select-page="current">1</text:page-number></text:p></draw:text-box>"#
+                }
+                _ => masters += &format!("<draw:text-box>{}</draw:text-box>", odtext(&o.text)),
+            }
+            masters += "</draw:frame>";
+        }
+        masters += "</style:master-page>";
+    }
+    Ok((styles, masters, names))
+}
+
+pub(super) fn read(doc: &Document, z: &mut Z, d: &Deck) -> Res<HashMap<String, Deck>> {
+    let mut masters = HashMap::new();
+    let styles: HashMap<_, _> = doc
+        .descendants()
+        .filter(|n| n.has_tag_name("style"))
+        .map(|n| (attr(n, "name"), n))
+        .collect();
+    for m in doc.descendants().filter(|n| n.has_tag_name("master-page")) {
+        let mut deck = d.style_only();
+        for frame in m.children().filter(|n| n.has_tag_name("frame")) {
+            let key = match attr(frame, "name") {
+                "Helion.footer" => {
+                    deck.footer = od_content(frame)?;
+                    "footer"
+                }
+                "Helion.number" => {
+                    deck.numbers = true;
+                    "number"
+                }
+                "Helion.logo" => {
+                    let Some(image) = find(frame, "image") else {
+                        continue;
+                    };
+                    let data = bytes(z, attr(image, "href").trim_start_matches("./"))?;
+                    deck.logo = Arc::new(glib::base64_encode(&data).into());
+                    "logo"
+                }
+                _ if attr(frame, "class") == "footer" => "footer",
+                _ if attr(frame, "class") == "page-number" => "number",
+                _ if find(frame, "page-number").is_some() => {
+                    deck.numbers = true;
+                    "number"
+                }
+                _ => continue,
+            };
+            let size = styles
+                .get(attr(frame, "style-name"))
+                .and_then(|s| find(*s, "text-properties"))
+                .map(|s| unit(attr(s, "font-size")))
+                .filter(|v| *v > 0.)
+                .unwrap_or(16.);
+            let [x, y, w, h] = ["x", "y", "width", "height"].map(|k| unit(attr(frame, k)));
+            if w > 0. && h > 0. {
+                deck.frames.insert(
+                    key.into(),
+                    [x / d.w, y / d.h, w / d.w, h / d.h, size / d.w.min(d.h)],
+                );
+                if !design::valid(&deck.frames) {
+                    deck.frames.remove(key);
+                }
+            }
+        }
+        masters.insert(attr(m, "name").to_owned(), deck);
+    }
+    Ok(masters)
+}
+
+#[cfg(test)]
+pub(super) fn check(d: &Deck) {
+    assert_eq!(d.slides.len(), 3);
+    assert_eq!(d.footer, "Helion & datos");
+    assert!(d.numbers);
+    assert!(!d.logo.is_empty());
+    assert!((d.frames["footer"][0] - 0.1).abs() < 0.001);
+    assert!(d.slides[1].local.is_none());
+    let local = d.local_style(2).unwrap();
+    assert_eq!(local.footer, "Apéndice");
+    assert!(!local.numbers);
+    assert_eq!(d.slides[0].objects.len(), 1);
+}
+
+#[test]
+fn shared() {
+    let mut d = Deck {
+        footer: "Helion & datos".into(),
+        numbers: true,
+        ..Default::default()
+    };
+    d.logo=Arc::new(glib::base64_encode(br##"<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle cx="16" cy="16" r="15" fill="#ee7733"/></svg>"##).to_string());
+    d.frames
+        .insert("footer".into(), [0.1, 0.9, 0.6, 0.06, 0.024]);
+    let mut local = d.style_only();
+    local.footer = "Apéndice".into();
+    local.numbers = false;
+    d.slides = (0..3)
+        .map(|i| Slide {
+            objects: vec![Obj::text(
+                ["Inicio", "Indicadores", "Apéndice"][i],
+                120.,
+                200.,
+                900.,
+                100.,
+                48.,
+                true,
+            )],
+            local: (i == 2).then(|| local.brand()),
+            ..Default::default()
+        })
+        .collect();
+    let path = super::exchange::dir().join("Master.odp");
+    super::write(&d, &path, true).unwrap();
+    check(&super::read(&path).unwrap());
+}
