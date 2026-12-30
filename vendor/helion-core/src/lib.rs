@@ -44,6 +44,9 @@ pub mod home;
 pub fn language_saved(widget: &impl IsA<gtk::Widget>) {
     if let Some(parent) = widget.root().and_downcast::<gtk::Window>() {
         gtk::AlertDialog::builder()
+            .buttons([tr("Cerrar")])
+            .default_button(0)
+            .cancel_button(0)
             .message(tr("Guardado"))
             .detail(tr("Cierra y vuelve a abrir la aplicación para usar el nuevo idioma."))
             .build()
