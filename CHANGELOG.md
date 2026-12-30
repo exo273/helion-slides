@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Helion Suite RC22
+
+Retain editable opacity and original image bytes for fitted PNGs in ODP. The transparency sample now matches the reference, bringing the total to 51 of 75 identical pages. All 38 presentations kept their page counts.
+
 ### Helion Suite RC21
 
 Preserve text frame alignment separately from paragraph alignment and retain table cell padding and border widths in ODP. All 38 presentations kept their page counts. Identical pages increased from 44 to 50 of 75.
