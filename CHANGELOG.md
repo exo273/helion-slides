@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Helion Suite RC27
+
+Preserve two-color linear gradients and tiled PNG fills in ODP table cells with LibreOffice extensions. Keep column widths stable across frame rounding differences. Printed matches rose to 55/75.
+
 ### Helion Suite RC26
 
 Preserve whole percentage opacity on solid Impress page backgrounds and preview over white. Choosing a new background resets opacity. Rendered matches increased to 54 of 75.
