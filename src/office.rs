@@ -1933,3 +1933,27 @@ mod exchange {
         }
     }
 }
+
+#[test]
+#[ignore = "requires a local OpenDocument corpus"]
+fn audit_odf_corpus() {
+    let input = std::path::PathBuf::from(std::env::var_os("HELION_CORPUS").unwrap());
+    let out = std::path::PathBuf::from(std::env::var_os("HELION_RESULTS").unwrap());
+    assert_ne!(input.canonicalize().unwrap(), out.canonicalize().unwrap());
+    let mut count = 0;
+    for entry in std::fs::read_dir(input).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().and_then(|v| v.to_str()) != Some("odp") {
+            continue;
+        }
+        let result = (|| -> std::result::Result<Vec<u8>, String> { encode(&read(&path)?, true) })();
+        let data = result.unwrap_or_else(|e| panic!("{} {e}", path.display()));
+        use std::io::Write as _;
+        std::fs::File::create_new(out.join(path.file_name().unwrap()))
+            .unwrap()
+            .write_all(&data)
+            .unwrap();
+        count += 1;
+    }
+    assert!(count > 0);
+}
