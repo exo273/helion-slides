@@ -839,7 +839,7 @@ fn main() {
         }
     }
     legacy::connect();
-    helion_core::localize(i18n::tr);
+    i18n::configure();
     i18n::init();
     unsafe { std::env::set_var("LANGUAGE", i18n::language()) }
     let app = adw::Application::builder()

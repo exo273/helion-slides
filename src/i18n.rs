@@ -101,3 +101,16 @@ fn complete_catalogs() {
         }
     }
 }
+
+pub fn configure() {
+    helion_core::localize(tr);
+    helion_core::home::register_language(helion_core::home::Language {
+        choices: &LANGUAGES,
+        current: || Preferences::load().language,
+        write: |code| {
+            let mut prefs = Preferences::load();
+            prefs.language = code.to_owned();
+            prefs.save().map_err(|e| e.to_string())
+        },
+    });
+}

@@ -6,6 +6,16 @@ use gtk::{
 };
 use std::fs;
 
+pub struct Language {
+    pub choices: &'static [(&'static str, &'static str)],
+    pub current: fn() -> String,
+    pub write: fn(&str) -> Result<(), String>,
+}
+static LANGUAGE: std::sync::OnceLock<Language> = std::sync::OnceLock::new();
+pub fn register_language(language: Language) {
+    let _ = LANGUAGE.set(language);
+}
+
 fn recent_path(app: &str) -> PathBuf {
     cfg().join(format!("recent-{app}.json"))
 }
@@ -132,6 +142,37 @@ fn settings(win: &gtk::ApplicationWindow) -> Row {
     sections.add_titled(&cloud_page, Some("cloud"), "Nextcloud");
     sections.add_titled(&panel::documents(true), Some("mcp"), "MCP");
     general.append(&start);
+    let language = LANGUAGE.get().map(|spec| {
+        let current = (spec.current)();
+        let names = spec
+            .choices
+            .iter()
+            .map(|(_, name)| *name)
+            .collect::<Vec<_>>();
+        let choice = gtk::DropDown::from_strings(&names);
+        choice.set_selected(
+            spec.choices
+                .iter()
+                .position(|(code, _)| *code == current)
+                .unwrap_or(0) as u32,
+        );
+        let title = label("Idioma de la interfaz", "heading");
+        title.set_mnemonic_widget(Some(&choice));
+        title.set_hexpand(true);
+        let line = Row::new(Horizontal, 12);
+        line.append(&title);
+        line.append(&choice);
+        general.append(&line);
+        let hint = label(
+            "Reinicia la aplicación para aplicar el idioma.",
+            "dim-label",
+        );
+        hint.set_visible(false);
+        general.append(&hint);
+        let initial = choice.selected();
+        choice.connect_selected_notify(move |c| hint.set_visible(c.selected() != initial));
+        (spec, choice, std::cell::Cell::new(initial))
+    });
     cloud_page.append(&gtk::Separator::new(Horizontal));
     cloud_page.append(&label("Nextcloud", "title-3"));
     cloud_page.append(&label(
@@ -254,6 +295,10 @@ fn settings(win: &gtk::ApplicationWindow) -> Row {
         let reset = reset.clone();
         move |_| reset()
     });
+    if let Some((_, choice, _)) = &language {
+        let reset = reset.clone();
+        choice.connect_selected_notify(move |_| reset());
+    }
     printers.connect_selected_notify(move |_| reset());
     let before = std::cell::RefCell::new(initial);
     apply.connect_clicked(move |_| {
@@ -279,6 +324,16 @@ fn settings(win: &gtk::ApplicationWindow) -> Row {
             return;
         }
         before.replace(prefs);
+        if let Some((spec, choice, last)) = &language
+            && last.get() != choice.selected()
+        {
+            if let Err(e) = (spec.write)(spec.choices[choice.selected() as usize].0) {
+                status.set_css_classes(&["error"]);
+                status.set_text(&e);
+                return;
+            }
+            last.set(choice.selected());
+        }
         panel::update_default();
         status.set_css_classes(&["success", "heading"]);
         status.set_text(tr("Guardado"));
