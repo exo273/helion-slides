@@ -125,7 +125,22 @@ pub(super) fn write(o: &Obj, id: &str, styles: &mut String, d: &Deck) -> String 
             }
         }
         let end = start + line.chars().count();
-        out += "<text:p>";
+        if o.align != 0 || !o.paragraph_margins.is_empty() {
+            let align = ["left", "center", "right"][o.align.min(2)];
+            let [before, after] = o.paragraph_margins.get(i).copied().unwrap_or_default();
+            *styles += &format!(
+                r#"<style:style style:name="P{id}_{i}" style:family="paragraph"><style:paragraph-properties fo:text-align="{align}" fo:margin-top="{}pt" fo:margin-bottom="{}pt" fo:line-height="{}%"/></style:style>"#,
+                before * 0.75,
+                after * 0.75,
+                o.spacing * 100.
+            );
+            out += &format!(r#"<text:p text:style-name="P{id}_{i}">"#);
+        } else {
+            out += "<text:p>";
+        }
+        if start == end {
+            out += &format!(r#"<text:span text:style-name="t{id}"/>"#);
+        }
         for (a, b, style) in o.segments(start, end) {
             let mut key = format!("t{id}");
             if style != Style::default() {
@@ -202,4 +217,102 @@ fn second_item_preserves_its_font_and_unicode_range() {
     let body = write(&obj, "A", &mut xml, &Deck::default());
     assert!(body.contains(">Dos</text:span>"));
     assert!(xml.contains("Arial Black") && xml.contains("16pt"));
+}
+
+const PADDING: [&str; 4] = [
+    "padding-left",
+    "padding-top",
+    "padding-right",
+    "padding-bottom",
+];
+pub(super) fn read_position(n: N, frame: N, styles: &HashMap<&str, N>, o: &mut Obj) {
+    let metric = |v: &str| {
+        let f = unit(v);
+        if f.is_finite() {
+            f.clamp(0., 10000.)
+        } else {
+            0.
+        }
+    };
+    if let Some(g) = styles
+        .get(attr(n, "style-name"))
+        .and_then(|s| find(*s, "graphic-properties"))
+    {
+        o.text_vertical = match attr(g, "textarea-vertical-align") {
+            "middle" => 1,
+            "bottom" => 2,
+            _ => 0,
+        };
+        if !attr(g, "padding").is_empty() || PADDING.iter().any(|key| !attr(g, key).is_empty()) {
+            o.text_insets = Some(PADDING.map(|key| {
+                let v = attr(g, key);
+                metric(if v.is_empty() { attr(g, "padding") } else { v })
+            }));
+        }
+    }
+    for (i, p) in frame
+        .descendants()
+        .filter(|p| p.has_tag_name("p") || p.has_tag_name("h"))
+        .enumerate()
+    {
+        let mut margin = [0.; 2];
+        if let Some(prop) = styles
+            .get(attr(p, "style-name"))
+            .and_then(|s| find(*s, "paragraph-properties"))
+        {
+            if i == 0 {
+                o.align = match attr(prop, "text-align") {
+                    "center" => 1,
+                    "right" | "end" => 2,
+                    _ => 0,
+                };
+                if let Some(h) = attr(prop, "line-height")
+                    .strip_suffix('%')
+                    .and_then(|s| s.parse::<f64>().ok())
+                    .filter(|v| (10.0..=1000.).contains(v))
+                {
+                    o.spacing = h / 100.;
+                }
+            }
+            margin = [
+                metric(attr(prop, "margin-top")),
+                metric(attr(prop, "margin-bottom")),
+            ];
+        }
+        o.paragraph_margins.push(margin);
+    }
+    if o.paragraph_margins.iter().all(|v| *v == [0.; 2]) {
+        o.paragraph_margins.clear();
+    }
+}
+pub(super) fn graphic(o: &Obj) -> String {
+    let mut s = String::new();
+    if let Some(v) = o.text_insets {
+        for (key, n) in PADDING.iter().zip(v) {
+            s += &format!(r#" fo:{key}="{}pt""#, n * 0.75);
+        }
+    }
+    if o.text_insets.is_some() || o.text_vertical > 0 {
+        let pos = ["top", "middle", "bottom"][o.text_vertical.min(2) as usize];
+        s += &format!(r#" draw:textarea-vertical-align="{pos}" draw:auto-grow-height="false""#);
+    }
+    s
+}
+
+#[test]
+fn frame_position_and_empty_paragraph_spacing() {
+    let doc=parse(r#"<root><style name="g"><graphic-properties padding="3pt" padding-left="6pt" textarea-vertical-align="middle"/></style><style name="p"><paragraph-properties margin-top="9pt" line-height="120%" text-align="center"/></style><frame style-name="g"><text-box><p style-name="p"/><p>Second</p></text-box></frame></root>"#).unwrap();
+    let styles = doc
+        .descendants()
+        .filter(|n| n.has_tag_name("style"))
+        .map(|n| (attr(n, "name"), n))
+        .collect();
+    let mut o = Obj::default();
+    let f = find(doc.root(), "frame").unwrap();
+    read_position(f, find(f, "text-box").unwrap(), &styles, &mut o);
+    assert_eq!(o.text_insets, Some([8., 4., 4., 4.]));
+    assert_eq!(o.paragraph_margins, vec![[12., 0.], [0., 0.]]);
+    assert_eq!((o.align, o.spacing), (1, 1.2));
+    assert!(graphic(&o).contains(r#"draw:textarea-vertical-align="middle""#));
+    assert!(graphic(&o).contains(r#"fo:padding-left="6pt""#));
 }

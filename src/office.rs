@@ -1174,9 +1174,10 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
                     o.stroke * 0.75
                 )
             };
+            let insets = lists::graphic(o);
             let family = esc(if o.font.is_empty() { &d.font } else { &o.font });
             styles += &format!(
-                r##"<style:style style:family="graphic" style:name="{id}"><style:graphic-properties draw:fill="{}" draw:fill-color="#{}" draw:opacity="{:.0}%" {stroke}/><style:text-properties fo:font-family="{family}" fo:font-size="{}pt" fo:font-weight="{}" fo:color="#{}"/></style:style>"##,
+                r##"<style:style style:family="graphic" style:name="{id}"><style:graphic-properties draw:fill="{}" draw:fill-color="#{}" draw:opacity="{:.0}%" {stroke}{insets}/><style:text-properties fo:font-family="{family}" fo:font-size="{}pt" fo:font-weight="{}" fo:color="#{}"/></style:style>"##,
                 if o.fill.is_empty() { "none" } else { "solid" },
                 hex(d, &o.fill),
                 100. * o.surface.alpha() * o.opacity,
@@ -1568,6 +1569,7 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                 o.italic = attr(t, "font-style") == "italic";
             }
             if let Some(frame) = find(n, "text-box") {
+                lists::read_position(n, frame, &styles, &mut o);
                 lists::read_fonts(frame, &styles, &mut o);
             }
             let mut insert = |o: Obj| {
