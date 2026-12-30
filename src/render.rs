@@ -2,6 +2,17 @@ use super::*;
 use cairo::{Context as C, Format, ImageSurface};
 use gtk::{gdk_pixbuf::Pixbuf, pango};
 use std::f64::consts::{PI, TAU};
+// ODF zero-width strokes are hairlines at every zoom level.
+fn set_stroke_width(c: &C, width: f64) {
+    let width = if width == 0. {
+        c.device_to_user_distance(1., 0.)
+            .map(|(x, y)| x.hypot(y))
+            .unwrap_or(1.)
+    } else {
+        width
+    };
+    c.set_line_width(width);
+}
 pub fn rgb(s: &str) -> (f64, f64, f64) {
     let v = u32::from_str_radix(s.trim_start_matches('#'), 16).unwrap_or(0);
     (
@@ -729,7 +740,7 @@ fn draw_live(c: &C, d: &Deck, o: &Obj, index: usize, live: Option<(&media::Playe
             }
             if !o.border.is_empty() {
                 color(c, d.color(&o.border));
-                c.set_line_width(o.stroke);
+                set_stroke_width(c, o.stroke);
                 if o.dashed {
                     c.set_dash(&[9., 6.], 0.)
                 }
@@ -847,7 +858,7 @@ fn paint_slide(
             let (u, v) = q.center();
             c.push_group();
             color(c, d.color(&o.ink));
-            c.set_line_width(o.stroke);
+            set_stroke_width(c, o.stroke);
             c.move_to(x, y);
             c.line_to(u, v);
             let _ = c.stroke();
