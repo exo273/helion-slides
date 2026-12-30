@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Helion Suite RC11
+
+ODP exchange retains chart series colors, table backgrounds, uniform header and body text colors, borders and vertical alignment. Unmodified PNG images that fit their frames avoid resampling. Simple Impress bullets import as editable characters. Multilevel list semantics are not preserved.
+
 ### Helion Suite RC10
 
 ODP import and export preserve custom slide names and native straight lines with their endpoints, angle and inherited line colors and widths. Duplicate slide names receive a numeric suffix. Complex transformations, markers and dash patterns may still differ.
