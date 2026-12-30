@@ -34,6 +34,12 @@ pub(super) fn table(d: &Deck, o: &Obj, id: &str, styles: &mut String) -> String 
                 "Cell"
             };
             let key = format!("{prefix}{id}x{r}_{k}");
+            let align = o
+                .sheet
+                .alignment
+                .iter()
+                .find(|v| (v.0, v.1) == (r, k))
+                .map_or("middle", |v| if v.2 { "bottom" } else { "top" });
             let mut border = String::new();
             for (i, side) in ["top", "right", "bottom", "left"].iter().enumerate() {
                 let v = c
@@ -48,7 +54,7 @@ pub(super) fn table(d: &Deck, o: &Obj, id: &str, styles: &mut String) -> String 
                 border += &format!(r#" fo:border-{side}="{line}""#)
             }
             *styles += &format!(
-                r##"<style:style style:name="{key}" style:family="table-cell"><style:table-cell-properties fo:background-color="#{}" {border} style:vertical-align="middle"/><style:text-properties fo:font-weight="{weight}" fo:color="#{}" fo:font-size="{}pt"/></style:style>"##,
+                r##"<style:style style:name="{key}" style:family="table-cell"><style:table-cell-properties fo:background-color="#{}" {border} style:vertical-align="{align}"/><style:text-properties fo:font-weight="{weight}" fo:color="#{}" fo:font-size="{}pt"/></style:style>"##,
                 hex(d, bg),
                 hex(d, ink),
                 o.size * 0.75
@@ -196,6 +202,9 @@ pub(super) fn read_table(
     chart: bool,
 ) -> Res<sheet::Rows> {
     let mut rows = vec![];
+    let mut defaults = Vec::new();
+    let mut inks = [None; 5];
+    let mut mixed = [false; 5];
     let max = 80 + usize::from(chart);
     for c in t.descendants().filter(|n| n.has_tag_name("table-column")) {
         let w = unit(prop(c, styles, "table-column-properties", "column-width")).max(1.);
@@ -203,6 +212,10 @@ pub(super) fn read_table(
         if times > 32 - o.sheet.widths.len() {
             return Err(tr(sheet::LIMIT).into());
         }
+        defaults.extend(std::iter::repeat_n(
+            attr(c, "default-cell-style-name"),
+            times,
+        ));
         o.sheet.widths.extend(std::iter::repeat_n(w, times));
     }
     for row in t.descendants().filter(|n| n.has_tag_name("table-row")) {
@@ -237,7 +250,65 @@ pub(super) fn read_table(
                     }
                     let w = count(c, "number-columns-spanned").min(32 - k);
                     let h = count(c, "number-rows-spanned").min(80 - r);
-                    let field = |key: &str| prop(c, styles, "table-cell-properties", key);
+                    let name = [
+                        attr(c, "style-name"),
+                        attr(row, "default-cell-style-name"),
+                        defaults.get(k).copied().unwrap_or(""),
+                    ]
+                    .into_iter()
+                    .find(|s| !s.is_empty())
+                    .unwrap_or("");
+                    let property = |family: &str, key: &str| {
+                        styles
+                            .get(name)
+                            .and_then(|s| find(*s, family))
+                            .map_or("", |v| attr(v, key))
+                    };
+                    // Impress also stores fills and borders on graphic and paragraph properties.
+                    let field = |key: &str| {
+                        let v = property("table-cell-properties", key);
+                        if !v.is_empty() {
+                            return v;
+                        }
+                        match key {
+                            "background-color"
+                                if property("graphic-properties", "fill") == "solid" =>
+                            {
+                                property("graphic-properties", "fill-color")
+                            }
+                            "vertical-align" => {
+                                property("graphic-properties", "textarea-vertical-align")
+                            }
+                            _ => property("paragraph-properties", key),
+                        }
+                    };
+                    match field("vertical-align") {
+                        "bottom" => o.sheet.alignment.push((r, k, true)),
+                        "top" => o.sheet.alignment.push((r, k, false)),
+                        "" if !property("graphic-properties", "fill").is_empty() => {
+                            o.sheet.alignment.push((r, k, false))
+                        }
+                        _ => (),
+                    }
+                    // Keep uniform header and body inks without guessing on mixed roles.
+                    let ink = find(c, "span")
+                        .map_or("", |span| prop(span, styles, "text-properties", "color"));
+                    let ink = if ink.is_empty() {
+                        property("text-properties", "color")
+                    } else {
+                        ink
+                    };
+                    if let Some(rgb) = ink
+                        .strip_prefix('#')
+                        .filter(|v| v.len() == 6 && v.bytes().all(|b| b.is_ascii_hexdigit()))
+                        .and_then(|v| u32::from_str_radix(v, 16).ok())
+                    {
+                        let role = if r == 0 { 0 } else { 2 };
+                        let [_, red, green, blue] = rgb.to_be_bytes();
+                        let value = [red, green, blue];
+                        mixed[role] |= inks[role].is_some_and(|old| old != value);
+                        inks[role] = Some(value);
+                    }
                     let bg = field("background-color");
                     if w > 1 || bg.starts_with('#') {
                         o.cells.push((
@@ -259,8 +330,8 @@ pub(super) fn read_table(
                             let v = field(key);
                             if v.is_empty() { field("border") } else { v }
                         });
-                    if !attr(c, "style-name").starts_with("HelionGrid")
-                        && !attr(c, "style-name").starts_with("MeridianGrid")
+                    if !name.starts_with("HelionGrid")
+                        && !name.starts_with("MeridianGrid")
                         && edges.iter().any(|v| !v.is_empty())
                     {
                         o.sheet.edges.push((
@@ -284,6 +355,14 @@ pub(super) fn read_table(
     }
     if rows.is_empty() {
         return Err(tr("Datos no válidos").into());
+    }
+    for (ink, conflict) in inks.iter_mut().zip(mixed) {
+        if conflict {
+            *ink = None;
+        }
+    }
+    if inks.iter().any(Option::is_some) {
+        o.sheet.look.inks = Some(inks);
     }
     for sizes in [&mut o.sheet.widths, &mut o.sheet.heights] {
         let mean = sizes.iter().sum::<f64>() / sizes.len().max(1) as f64;
@@ -330,7 +409,47 @@ pub(super) fn read_chart(src: &str, o: &mut Obj) -> Res<()> {
         .map(|style| attr(*style, "data-style-name"))
         .filter(|id| !id.is_empty())
         .unwrap_or("unit");
+    let color = |node| {
+        let key = if o.kind == "plot" {
+            "stroke-color"
+        } else {
+            "fill-color"
+        };
+        let raw = prop(node, &styles, "graphic-properties", key);
+        if raw
+            .strip_prefix('#')
+            .is_some_and(|s| s.len() == 6 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+        {
+            raw.to_owned()
+        } else {
+            String::new()
+        }
+    };
+    let mut series_colors = Vec::new();
+    for series in plot
+        .children()
+        .filter(|n| n.has_tag_name("series"))
+        .take(32)
+    {
+        if o.kind == "pie" {
+            for point in series.children().filter(|n| n.has_tag_name("data-point")) {
+                series_colors.extend(std::iter::repeat_n(
+                    color(point),
+                    count(point, "repeated").min(80 - series_colors.len()),
+                ));
+                if series_colors.len() == 80 {
+                    break;
+                }
+            }
+            break;
+        }
+        series_colors.push(color(series));
+    }
+    if series_colors.iter().all(String::is_empty) {
+        series_colors.clear();
+    }
     o.sheet = sheet::Style {
+        series_colors,
         unit: doc
             .descendants()
             .find(|n| n.has_tag_name("number-style") && attr(*n, "name") == number_style)
@@ -417,4 +536,21 @@ fn charts() {
     let path = super::exchange::dir().join("Charts.odp");
     super::write(&d, &path, true).unwrap();
     chart_check(&super::read(&path).unwrap());
+}
+
+#[test]
+fn impress_row_colors_and_alignment() {
+    let xml = r##"<doc><style name="Blue"><graphic-properties fill="solid" fill-color="#123456" textarea-vertical-align="bottom"/><paragraph-properties border="1pt solid #010203"/><text-properties color="#ffeeaa"/></style><table><table-row default-cell-style-name="Blue"><table-cell><p>Text</p></table-cell></table-row></table></doc>"##;
+    let doc = parse(xml).unwrap();
+    let styles = HashMap::from([("Blue", find(doc.root(), "style").unwrap())]);
+    let mut o = Obj::new("table", 0., 0., 400., 200.);
+    let rows = read_table(find(doc.root(), "table").unwrap(), &mut o, &styles, false).unwrap();
+    sheet::set(&mut o, rows).unwrap();
+    assert_eq!(o.sheet.alignment, [(0, 0, true)]);
+    assert_eq!(o.sheet.edges[0].2[0], "#010203");
+    let mut out = String::new();
+    table(&Deck::default(), &o, "test", &mut out);
+    for expected in ["#123456", "#ffeeaa", "vertical-align=\"bottom\""] {
+        assert!(out.contains(expected), "{out}");
+    }
 }

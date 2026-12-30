@@ -11,6 +11,11 @@ pub struct Style {
     pub widths: Vec<f64>,
     pub vertical: Vec<(usize, usize, usize)>,
     pub edges: Vec<(usize, usize, [String; 4])>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub series_colors: Vec<String>,
+    // Sparse overrides. Middle is the native default, true means bottom.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub alignment: Vec<(usize, usize, bool)>,
     pub series: Vec<String>,
     pub legend: bool,
     pub axes: bool,
@@ -62,6 +67,7 @@ pub fn set(o: &mut Obj, rows: Rows) -> Res<()> {
         .collect::<Vec<_>>()
         .join("\n");
     o.sheet.heights.truncate(h);
+    o.sheet.alignment.retain(|&(r, k, _)| r < h && k < w);
     o.sheet.widths.truncate(w);
     o.sheet.series.truncate(w.saturating_sub(1));
     o.cells.retain_mut(|(r, k, n, _)| {
@@ -538,6 +544,16 @@ fn remove_table_item(o: &mut Obj, row: Option<usize>, col: usize) {
         }
         &mut o.sheet.widths
     };
+    o.sheet.alignment.retain_mut(|(r, k, _)| {
+        let pos = if vertical { r } else { k };
+        if *pos == index {
+            return false;
+        }
+        if *pos > index {
+            *pos -= 1;
+        }
+        true
+    });
     if index < sizes.len() {
         sizes.remove(index);
     }

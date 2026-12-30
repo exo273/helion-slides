@@ -51,7 +51,12 @@ pub fn supported(o: &Obj) -> bool {
     !o.locked && (chart(&o.kind) || o.kind != "line" && shapes::lookup(&o.kind).is_some())
 }
 
-pub fn series(o: &Obj, i: usize) -> &'static str {
+pub fn series(o: &Obj, i: usize) -> &str {
+    if o.surface.palette == 0
+        && let Some(color) = o.sheet.series_colors.get(i).filter(|s| !s.is_empty())
+    {
+        return color;
+    }
     const SETS: [[&str; 6]; 3] = [
         [
             "#f47861", "#f7a448", "#ebcc9d", "#50496e", "#549a9c", "#bb6689",

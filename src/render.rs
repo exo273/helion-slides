@@ -24,7 +24,7 @@ pub fn font(name: &str) -> &str {
     }
 }
 fn text(c: &C, d: &Deck, o: &Obj, value: &str) {
-    rich_text(c, d, o, value, None);
+    rich_text(c, d, o, value, None, 0.);
 }
 fn rich_text(
     c: &C,
@@ -32,6 +32,7 @@ fn rich_text(
     o: &Obj,
     value: &str,
     measure: Option<&Cell<f64>>,
+    vertical: f64,
 ) -> Vec<((f64, f64, f64, f64), String)> {
     let mut link_boxes = vec![];
     let cols = o.columns.clamp(1, 10);
@@ -158,7 +159,10 @@ fn rich_text(
             }
             base += len + 1;
         }
-        c.move_to(left, 0.);
+        c.move_to(
+            left,
+            (o.h - layout.pixel_size().1 as f64).max(0.) * vertical,
+        );
         pangocairo::functions::show_layout(c, &layout);
     }
     link_boxes
@@ -175,7 +179,7 @@ pub fn link_at(d: &Deck, o: &Obj, x: f64, y: f64) -> Option<String> {
         (x - cx) * cos + (y - cy) * sin + o.w / 2.,
         (y - cy) * cos - (x - cx) * sin + o.h / 2.,
     );
-    rich_text(&c, d, o, &o.text, None)
+    rich_text(&c, d, o, &o.text, None, 0.)
         .into_iter()
         .find(|((a, b, w, h), _)| u >= *a && u < a + w && v >= *b && v < b + h)
         .map(|v| v.1)
@@ -235,7 +239,13 @@ fn table(c: &C, d: &Deck, o: &Obj) {
         t.font = o.font.clone();
         t.ink = paint.ink;
         c.translate(x + 2., y + 2.);
-        text(c, d, &t, &cell.content(&rows));
+        let vertical = o
+            .sheet
+            .alignment
+            .iter()
+            .find(|v| (v.0, v.1) == (cell.r, cell.k))
+            .map_or(0.5, |v| if v.2 { 1. } else { 0. });
+        rich_text(c, d, &t, &cell.content(&rows), None, vertical);
         c.restore().unwrap()
     }
     // Custom edges take priority over the adjacent cell's default grid.
@@ -876,7 +886,7 @@ pub fn fitted_size(d: &Deck, o: &Obj) -> f64 {
         && let Ok(s) = ImageSurface::create(Format::ARgb32, 1, 1)
         && let Ok(c) = C::new(&s)
     {
-        rich_text(&c, d, o, &o.text, Some(&size));
+        rich_text(&c, d, o, &o.text, Some(&size), 0.);
     }
     size.get()
 }
