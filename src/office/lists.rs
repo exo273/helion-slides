@@ -168,7 +168,11 @@ pub(super) fn write(o: &Obj, id: &str, styles: &mut String, d: &Deck) -> String 
             || o.odp_shrink
         {
             let left = o.text_indent_left * 0.75;
-            let align = ["left", "center", "right"][o.align.min(2)];
+            let align = if o.odp_frame_align {
+                "left"
+            } else {
+                ["left", "center", "right"][o.align.min(2)]
+            };
             let [before, after] = o.paragraph_margins.get(i).copied().unwrap_or_default();
             *styles += &format!(
                 r#"<style:style style:name="P{id}_{i}" style:family="paragraph"><style:paragraph-properties fo:text-align="{align}" fo:margin-left="{left}pt" fo:margin-top="{}pt" fo:margin-bottom="{}pt" fo:line-height="{}%"/></style:style>"#,
@@ -288,6 +292,13 @@ pub(super) fn read_position(n: N, frame: N, styles: &HashMap<&str, N>, o: &mut O
         .get(attr(n, "style-name"))
         .and_then(|s| find(*s, "graphic-properties"))
     {
+        if let Some(pos) = ["left", "center", "right"]
+            .iter()
+            .position(|v| *v == attr(g, "textarea-horizontal-align"))
+        {
+            o.odp_frame_align = true;
+            o.align = pos;
+        }
         o.odp_auto_width = attr(g, "auto-grow-width") == "true";
         if !attr(g, "shrink-to-fit").is_empty() {
             o.fit = attr(g, "shrink-to-fit") == "true";
@@ -320,7 +331,11 @@ pub(super) fn read_position(n: N, frame: N, styles: &HashMap<&str, N>, o: &mut O
                 if o.odp_shrink {
                     o.text_indent_left = metric(attr(prop, "margin-left"));
                 }
+                if matches!(attr(prop, "text-align"), "center" | "right" | "end") {
+                    o.odp_frame_align = false;
+                }
                 o.align = match attr(prop, "text-align") {
+                    "left" | "start" if o.odp_frame_align => o.align,
                     "center" => 1,
                     "right" | "end" => 2,
                     "start" | "left" => 0,
@@ -347,6 +362,12 @@ pub(super) fn read_position(n: N, frame: N, styles: &HashMap<&str, N>, o: &mut O
 }
 pub(super) fn graphic(o: &Obj) -> String {
     let mut s = String::new();
+    if o.odp_frame_align {
+        s += &format!(
+            r#" draw:textarea-horizontal-align="{}""#,
+            ["left", "center", "right"][o.align.min(2)]
+        );
+    }
     if o.odp_auto_width && !(o.odp_shrink && o.fit) {
         s += r#" draw:auto-grow-width="true""#;
     }

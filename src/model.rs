@@ -57,6 +57,8 @@ pub struct Obj {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text_insets: Option<[f64; 4]>,
     pub text_vertical: u8,
+    #[serde(default)]
+    pub odp_frame_align: bool,
     pub odp_shrink: bool,
     pub odp_auto_width: bool,
     pub text_indent_left: f64,
@@ -127,6 +129,7 @@ impl Default for Obj {
             odp_embedded: None,
             text_insets: None,
             text_vertical: 0,
+            odp_frame_align: false,
             odp_shrink: false,
             odp_auto_width: false,
             text_indent_left: 0.,

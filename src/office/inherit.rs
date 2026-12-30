@@ -67,6 +67,12 @@ pub(super) fn apply(n: N, styles: &Named, o: &mut Obj) {
                         "top" => 0,
                         _ => o.text_vertical,
                     };
+                    if matches!(
+                        attr(p, "textarea-horizontal-align"),
+                        "center" | "right" | "left"
+                    ) {
+                        o.odp_frame_align = true;
+                    }
                     o.align = match attr(p, "textarea-horizontal-align") {
                         "center" => 1,
                         "right" => 2,
@@ -90,6 +96,7 @@ fn family_and_local_overrides() {
         .collect();
     let mut o = Obj::default();
     apply(find(doc.root(), "frame").unwrap(), &styles, &mut o);
+    assert!(lists::graphic(&o).contains(r#"draw:textarea-horizontal-align="right""#));
     assert_eq!((o.align, o.text_vertical), (2, 1));
     assert_eq!(o.size, unit("32pt"));
     assert_eq!(o.font, "Liberation Sans");
