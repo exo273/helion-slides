@@ -963,3 +963,6 @@ fn perf_large() {
     u.add(Some(1));
     assert_eq!(u.thumbnails.borrow().rows.len(), 301);
 }
+
+#[cfg(test)]
+mod odf_editor_snapshot;
