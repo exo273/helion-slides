@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Helion Suite RC19
+
+Preserve local PNG list markers, numbered label punctuation and spacing, automatic frame width and standalone author, filename, date and time fields in ODP. Editing the field text replaces it with literal text.
+
 ### Helion Suite RC18
 
 ODP exchange supports editable simple Writer text and linear MathML expressions inside embedded objects. Complex layouts and typography remain limited. Edits outside the supported math subset fall back to text.
