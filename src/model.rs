@@ -42,6 +42,8 @@ pub struct Obj {
     pub text: String,
     pub runs: Vec<Run>,
     pub paras: Vec<Para>,
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub(crate) odp_fields: std::collections::BTreeMap<usize, crate::office::fields::Field>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub odp_numbers: Option<Box<[Option<OdpNumber>; 9]>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -54,6 +56,7 @@ pub struct Obj {
     pub text_insets: Option<[f64; 4]>,
     pub text_vertical: u8,
     pub odp_shrink: bool,
+    pub odp_auto_width: bool,
     pub text_indent_left: f64,
     pub font_independent_spacing: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -114,6 +117,7 @@ impl Default for Obj {
             text: String::new(),
             runs: vec![],
             paras: vec![],
+            odp_fields: Default::default(),
             odp_numbers: None,
             odp_marker: None,
             odp_bullets: None,
@@ -121,6 +125,7 @@ impl Default for Obj {
             text_insets: None,
             text_vertical: 0,
             odp_shrink: false,
+            odp_auto_width: false,
             text_indent_left: 0.,
             font_independent_spacing: false,
             paragraph_margins: vec![],

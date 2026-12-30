@@ -1,4 +1,5 @@
 mod embedded;
+pub(crate) mod fields;
 mod lists;
 mod master;
 mod motion;
@@ -1388,6 +1389,13 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
         .filter(|v| v.has_tag_name("style"))
         .map(|n| (attr(n, "name"), n))
         .collect();
+    let formats: HashMap<_, _> = shared
+        .iter()
+        .flat_map(|d| d.descendants())
+        .chain(doc.descendants())
+        .filter(|n| matches!(n.tag_name().name(), "date-style" | "time-style"))
+        .map(|n| (attr(n, "name"), n))
+        .collect();
     let lists: HashMap<_, _> = shared
         .iter()
         .flat_map(|d| d.descendants())
@@ -1556,6 +1564,7 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
             }
             o.text = od_paragraphs(n, &lists, &mut o.paras)?;
             o.odp_bullets = lists::bullets(n, &lists);
+            fields::read(n, &formats, &mut o);
             lists::decorations(n, &lists, z, &mut o);
             if o.paras.iter().all(|p| *p == Para::default()) {
                 o.paras.clear();

@@ -197,7 +197,11 @@ pub(super) fn write(o: &Obj, id: &str, styles: &mut String, d: &Deck) -> String 
             }
             out += &format!(
                 r#"<text:span text:style-name="{key}">{}</text:span>"#,
-                od_inline(&chars[a..b].iter().collect::<String>())
+                o.odp_fields
+                    .get(&i)
+                    .filter(|_| a == start && b == end)
+                    .and_then(|f| f.write(line, &format!("Field{id}_{i}"), styles))
+                    .unwrap_or_else(|| od_inline(&chars[a..b].iter().collect::<String>()))
             );
         }
         out += "</text:p>";
@@ -271,6 +275,7 @@ pub(super) fn read_position(n: N, frame: N, styles: &HashMap<&str, N>, o: &mut O
         .get(attr(n, "style-name"))
         .and_then(|s| find(*s, "graphic-properties"))
     {
+        o.odp_auto_width = attr(g, "auto-grow-width") == "true";
         if !attr(g, "shrink-to-fit").is_empty() {
             o.fit = attr(g, "shrink-to-fit") == "true";
             o.odp_shrink = o.fit;
@@ -327,6 +332,9 @@ pub(super) fn read_position(n: N, frame: N, styles: &HashMap<&str, N>, o: &mut O
 }
 pub(super) fn graphic(o: &Obj) -> String {
     let mut s = String::new();
+    if o.odp_auto_width && !(o.odp_shrink && o.fit) {
+        s += r#" draw:auto-grow-width="true""#;
+    }
     if o.odp_shrink && o.fit {
         s += r#" style:shrink-to-fit="true" draw:auto-grow-width="false""#;
         if o.text_insets.is_none() && o.text_vertical == 0 {
