@@ -45,6 +45,8 @@ pub struct Obj {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text_insets: Option<[f64; 4]>,
     pub text_vertical: u8,
+    pub odp_shrink: bool,
+    pub text_indent_left: f64,
     pub font_independent_spacing: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub paragraph_margins: Vec<[f64; 2]>,
@@ -106,6 +108,8 @@ impl Default for Obj {
             paras: vec![],
             text_insets: None,
             text_vertical: 0,
+            odp_shrink: false,
+            text_indent_left: 0.,
             font_independent_spacing: false,
             paragraph_margins: vec![],
             font: String::new(),
@@ -417,6 +421,7 @@ impl Deck {
                             || o.h <= 0.
                             || !(0.0..=1.).contains(&o.opacity)
                             || o.crop <= 0.
+                            || !(0.0..=10000.).contains(&o.text_indent_left)
                             || o.text_vertical > 2
                             || o.text_insets
                                 .iter()

@@ -1322,7 +1322,7 @@ fn line_properties<'a>(o: &mut Obj, styles: &HashMap<&str, N<'a>>, mut key: &'a 
         }
         let width = attr(prop, "stroke-width");
         if !width.is_empty() {
-            o.stroke = unit(width).max(0.1);
+            o.stroke = unit(width).max(0.);
         }
         match attr(prop, "stroke") {
             "none" => visible = false,
@@ -1574,7 +1574,8 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
             if n.has_tag_name("line") {
                 line_properties(&mut o, &line_styles, attr(n, "style-name"));
             }
-            if let Some(span) = find(n, "span")
+            if let Some(span) =
+                find(n, "span").or_else(|| find(n, "text-box").and_then(|b| find(b, "p")))
                 && let Some(style) = styles.get(attr(span, "style-name"))
                 && let Some(t) = find(*style, "text-properties")
             {
@@ -1588,6 +1589,9 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                 let size = unit(attr(t, "font-size"));
                 if size > 0. {
                     o.size = size
+                }
+                if attr(t, "use-window-font-color") == "true" {
+                    o.ink = "#000000".into();
                 }
                 if !attr(t, "color").is_empty() {
                     o.ink = attr(t, "color").into()

@@ -125,11 +125,16 @@ pub(super) fn write(o: &Obj, id: &str, styles: &mut String, d: &Deck) -> String 
             }
         }
         let end = start + line.chars().count();
-        if o.align != 0 || !o.paragraph_margins.is_empty() {
+        if o.align != 0
+            || !o.paragraph_margins.is_empty()
+            || o.text_indent_left > 0.
+            || o.odp_shrink
+        {
+            let left = o.text_indent_left * 0.75;
             let align = ["left", "center", "right"][o.align.min(2)];
             let [before, after] = o.paragraph_margins.get(i).copied().unwrap_or_default();
             *styles += &format!(
-                r#"<style:style style:name="P{id}_{i}" style:family="paragraph"><style:paragraph-properties fo:text-align="{align}" fo:margin-top="{}pt" fo:margin-bottom="{}pt" fo:line-height="{}%"/></style:style>"#,
+                r#"<style:style style:name="P{id}_{i}" style:family="paragraph"><style:paragraph-properties fo:text-align="{align}" fo:margin-left="{left}pt" fo:margin-top="{}pt" fo:margin-bottom="{}pt" fo:line-height="{}%"/></style:style>"#,
                 before * 0.75,
                 after * 0.75,
                 o.spacing * 100.
@@ -242,6 +247,10 @@ pub(super) fn read_position(n: N, frame: N, styles: &HashMap<&str, N>, o: &mut O
         .get(attr(n, "style-name"))
         .and_then(|s| find(*s, "graphic-properties"))
     {
+        if !attr(g, "shrink-to-fit").is_empty() {
+            o.fit = attr(g, "shrink-to-fit") == "true";
+            o.odp_shrink = o.fit;
+        }
         o.text_vertical = match attr(g, "textarea-vertical-align") {
             "middle" => 1,
             "bottom" => 2,
@@ -265,6 +274,9 @@ pub(super) fn read_position(n: N, frame: N, styles: &HashMap<&str, N>, o: &mut O
             .and_then(|s| find(*s, "paragraph-properties"))
         {
             if i == 0 {
+                if o.odp_shrink {
+                    o.text_indent_left = metric(attr(prop, "margin-left"));
+                }
                 o.align = match attr(prop, "text-align") {
                     "center" => 1,
                     "right" | "end" => 2,
@@ -291,6 +303,12 @@ pub(super) fn read_position(n: N, frame: N, styles: &HashMap<&str, N>, o: &mut O
 }
 pub(super) fn graphic(o: &Obj) -> String {
     let mut s = String::new();
+    if o.odp_shrink && o.fit {
+        s += r#" style:shrink-to-fit="true" draw:auto-grow-width="false""#;
+        if o.text_insets.is_none() && o.text_vertical == 0 {
+            s += r#" draw:auto-grow-height="false""#;
+        }
+    }
     if let Some(v) = o.text_insets {
         for (key, n) in PADDING.iter().zip(v) {
             s += &format!(r#" fo:{key}="{}pt""#, n * 0.75);
@@ -305,7 +323,7 @@ pub(super) fn graphic(o: &Obj) -> String {
 
 #[test]
 fn frame_position_and_empty_paragraph_spacing() {
-    let doc=parse(r#"<root><style name="g"><graphic-properties padding="3pt" padding-left="6pt" textarea-vertical-align="middle"/></style><style name="p"><paragraph-properties font-independent-line-spacing="true" margin-top="9pt" line-height="120%" text-align="center"/></style><frame style-name="g" text-style-name="p"><text-box><p style-name="p"/><p>Second</p></text-box></frame></root>"#).unwrap();
+    let doc=parse(r#"<root><style name="g"><graphic-properties shrink-to-fit="true" padding="3pt" padding-left="6pt" textarea-vertical-align="middle"/></style><style name="p"><paragraph-properties font-independent-line-spacing="true" margin-left="12pt" margin-top="9pt" line-height="120%" text-align="center"/></style><frame style-name="g" text-style-name="p"><text-box><p style-name="p"/><p>Second</p></text-box></frame></root>"#).unwrap();
     let styles = doc
         .descendants()
         .filter(|n| n.has_tag_name("style"))
@@ -315,6 +333,8 @@ fn frame_position_and_empty_paragraph_spacing() {
     let f = find(doc.root(), "frame").unwrap();
     read_position(f, find(f, "text-box").unwrap(), &styles, &mut o);
     assert!(o.font_independent_spacing);
+    assert!(o.odp_shrink && o.fit);
+    assert_eq!(o.text_indent_left, 16.);
     assert_eq!(o.text_insets, Some([8., 4., 4., 4.]));
     assert_eq!(o.paragraph_margins, vec![[12., 0.], [0., 0.]]);
     assert_eq!((o.align, o.spacing), (1, 1.2));

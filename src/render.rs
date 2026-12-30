@@ -37,6 +37,7 @@ fn rich_text(
     let mut link_boxes = vec![];
     let cols = o.columns.clamp(1, 10);
     let [left_pad, top, right, bottom] = o.text_insets.unwrap_or([4., 0., 4., 0.]);
+    let left_pad = left_pad + o.text_indent_left;
     let vertical = if o.text_vertical > 0 {
         f64::from(o.text_vertical) * 0.5
     } else {
@@ -117,7 +118,7 @@ fn rich_text(
         loop {
             desc.set_absolute_size(size * 1024.);
             layout.set_font_description(Some(&desc));
-            if !o.fit || layout.pixel_size().1 as f64 <= o.h || size <= 6. {
+            if !o.fit || layout.pixel_size().1 as f64 <= o.h - top - bottom || size <= 6. {
                 break;
             }
             size *= 0.93
