@@ -1240,7 +1240,7 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
             } else if o.kind == "text" {
                 slides += &format!(
                     "<draw:frame {pos}><draw:text-box>{}</draw:text-box></draw:frame>",
-                    lists::write(o, &id, &mut styles)
+                    lists::write(o, &id, &mut styles, d)
                 )
             } else {
                 let tag = if o.kind == "ellipse" {
@@ -1548,7 +1548,10 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                 && let Some(style) = styles.get(attr(span, "style-name"))
                 && let Some(t) = find(*style, "text-properties")
             {
-                let f = attr(t, "font-family");
+                let mut f = attr(t, "font-family");
+                if f.is_empty() && k == "text" && find(n, "text-box").is_some() {
+                    f = attr(t, "font-name");
+                }
                 if !f.is_empty() {
                     o.font = f.trim_matches(['\'', '"']).into()
                 }
@@ -1563,6 +1566,9 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                     o.bold = attr(t, "font-weight") == "bold"
                 }
                 o.italic = attr(t, "font-style") == "italic";
+            }
+            if let Some(frame) = find(n, "text-box") {
+                lists::read_fonts(frame, &styles, &mut o);
             }
             let mut insert = |o: Obj| {
                 for a in n.attributes().filter(|a| a.name() == "id") {
