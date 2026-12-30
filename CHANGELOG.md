@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Helion Suite RC10
+
+ODP import and export preserve custom slide names and native straight lines with their endpoints, angle and inherited line colors and widths. Duplicate slide names receive a numeric suffix. Complex transformations, markers and dash patterns may still differ.
+
 ### Helion Suite RC9
 
 Slides now writes native ODP timing for fade, slide and push transitions and five object effects. Supported presets retain click order, delays, durations and concurrent or sequential starts. Other directions, custom paths and interactive triggers may change or be omitted.
