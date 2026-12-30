@@ -43,6 +43,8 @@ pub struct Obj {
     pub runs: Vec<Run>,
     pub paras: Vec<Para>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub odp_bullets: Option<[Option<char>; 9]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub text_insets: Option<[f64; 4]>,
     pub text_vertical: u8,
     pub odp_shrink: bool,
@@ -106,6 +108,7 @@ impl Default for Obj {
             text: String::new(),
             runs: vec![],
             paras: vec![],
+            odp_bullets: None,
             text_insets: None,
             text_vertical: 0,
             odp_shrink: false,

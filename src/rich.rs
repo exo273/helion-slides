@@ -60,6 +60,15 @@ impl Obj {
             level: 0,
         })
     }
+    pub fn bullet(&self, level: usize) -> char {
+        self.odp_bullets
+            .as_ref()
+            .and_then(|b| b.get(level))
+            .copied()
+            .flatten()
+            .filter(|c| !c.is_control())
+            .unwrap_or(['•', '◦', '▪'][level % 3])
+    }
     pub fn prefixes(&self) -> Vec<String> {
         let mut counts = [0; 9];
         self.text
@@ -73,7 +82,7 @@ impl Obj {
                     counts[n] = 0
                 }
                 match p.list {
-                    1 => ["•", "◦", "▪"][n % 3].to_string(),
+                    1 => self.bullet(n).to_string(),
                     2 => {
                         counts[n] += 1;
                         format!("{}.", counts[n])

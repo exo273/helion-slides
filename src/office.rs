@@ -1545,6 +1545,7 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                 report.unsupported(i, "draw:transform")
             }
             o.text = od_paragraphs(n, &lists, &mut o.paras)?;
+            o.odp_bullets = lists::bullets(n, &lists);
             if o.paras.iter().all(|p| *p == Para::default()) {
                 o.paras.clear();
             }
@@ -2180,4 +2181,27 @@ fn fitted_png_keeps_source_but_crop_and_opacity_require_rendering() {
     obj.crop = 1.;
     obj.opacity = 0.5;
     assert!(original_png(&obj).is_none());
+}
+
+#[test]
+fn custom_odp_bullets_survive_edit() {
+    let mut d = Deck::default();
+    let mut o = Obj::new("text", 10., 10., 300., 90.);
+    o.text = "one\ntwo".into();
+    o.paras = vec![Para { list: 1, level: 0 }, Para { list: 1, level: 1 }];
+    let mut marks = [None; 9];
+    marks[0] = Some('●');
+    marks[1] = Some('−');
+    o.odp_bullets = Some(marks);
+    d.slides[0].objects = vec![o];
+    let dir = std::env::temp_dir();
+    let path = dir.join(format!("{}.odp", glib::uuid_string_random()));
+    for _ in 0..2 {
+        write(&d, &path, true).unwrap();
+        d = read(&path).unwrap();
+        let o = &mut d.slides[0].objects[0];
+        assert_eq!(o.prefixes(), ["●", "−"]);
+        o.text.push('!');
+    }
+    fs::remove_file(path).unwrap();
 }

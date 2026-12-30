@@ -100,7 +100,7 @@ pub(super) fn write(o: &Obj, id: &str, styles: &mut String, d: &Deck) -> String 
                 defined[kind] = true;
                 *styles += &format!(r#"<text:list-style style:name="{name}">"#);
                 for level in 1..=9 {
-                    let mark = ["•", "◦", "▪"][(level - 1) % 3];
+                    let mark = esc(&o.bullet(level - 1).to_string());
                     let (tag, props) = if kind == 2 {
                         (
                             "number",
@@ -340,4 +340,25 @@ fn frame_position_and_empty_paragraph_spacing() {
     assert_eq!((o.align, o.spacing), (1, 1.2));
     assert!(graphic(&o).contains(r#"draw:textarea-vertical-align="middle""#));
     assert!(graphic(&o).contains(r#"fo:padding-left="6pt""#));
+}
+
+pub(super) fn bullets(frame: N, lists: &HashMap<&str, N>) -> Option<[Option<char>; 9]> {
+    let mut marks = [None; 9];
+    for list in frame.descendants().filter(|v| v.has_tag_name("list")) {
+        let Some(style) = lists.get(attr(list, "style-name")) else {
+            continue;
+        };
+        for rule in style
+            .children()
+            .filter(|v| v.has_tag_name("list-level-style-bullet"))
+        {
+            if let Ok(level @ 1..=9) = attr(rule, "level").parse::<usize>()
+                && let Some(mark) = attr(rule, "bullet-char").chars().next()
+                && mark != ['•', '◦', '▪'][(level - 1) % 3]
+            {
+                marks[level - 1] = Some(mark);
+            }
+        }
+    }
+    marks.iter().any(Option::is_some).then_some(marks)
 }
