@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Helion Suite RC26
+
+Preserve whole percentage opacity on solid Impress page backgrounds and preview over white. Choosing a new background resets opacity. Rendered matches increased to 54 of 75.
+
 ### Helion Suite RC25
 
 Import, draw and export compound ODP paths including cubic and quadratic Bézier curves. Support rotation followed by translation and limit paths to 4096 elements.
