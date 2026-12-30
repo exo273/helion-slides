@@ -11,12 +11,12 @@ jobs:
       - name: Install build and validation dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-4-dev libadwaita-1-dev libsoup-3.0-dev python3-lxml fonts-liberation libwebkitgtk-6.0-dev
+          sudo apt-get install -y libgtk-4-dev libadwaita-1-dev libsoup-3.0-dev python3-lxml fonts-liberation libwebkitgtk-6.0-dev libreoffice-impress
       - name: Generate and validate ODF 1.3 packages
         run: |
           export HELION_INTEROP="$(mktemp -d)"
           export SLIDES_TEST="$HELION_INTEROP"
-          cargo test --locked -- files::format_exchange office::tests::roundtrip office::exchange::editable_odp save_format:: --test-threads=1
+          cargo test --locked -- files::format_exchange office::tests::roundtrip office::exchange::editable_odp office::motion:: office::master:: office::od:: save_format:: --test-threads=1
           cd "$HELION_INTEROP"
           base=https://docs.oasis-open.org/office/OpenDocument/v1.3/os/schemas/OpenDocument-v1.3
           curl -fsSL --retry 3 "$base-schema.rng" -o schema.rng
@@ -29,7 +29,7 @@ jobs:
           schema = xml.RelaxNG(file="schema.rng")
           manifest = xml.RelaxNG(file="manifest.rng")
           ns = "{urn:oasis:names:tc:opendocument:xmlns:manifest:1.0}"
-          for path in "test.odp Basic.odp Datos.odp Editado.odp".split():
+          for path in "test.odp Basic.odp Datos.odp Editado.odp Motion.odp Charts.odp Master.odp".split():
               print(path, flush=True)
               with ZipFile(path) as archive:
                   first = archive.infolist()[0]
@@ -48,3 +48,7 @@ jobs:
                       if name.endswith(".xml"):
                           schema.assertValid(xml.fromstring(archive.read(name)))
           PY
+          mkdir -p external
+          libreoffice -env:UserInstallation="file://$HELION_INTEROP/profile" --headless --convert-to odp --outdir external Charts.odp Motion.odp Master.odp
+          cd "$GITHUB_WORKSPACE"
+          cargo test --locked office::motion::impress -- --ignored --exact
