@@ -48,7 +48,7 @@ pub(super) fn table(d: &Deck, o: &Obj, id: &str, styles: &mut String) -> String 
                 border += &format!(r#" fo:border-{side}="{line}""#)
             }
             *styles += &format!(
-                r##"<style:style style:name="{key}" style:family="table-cell"><style:table-cell-properties fo:background-color="#{}" {border} draw:textarea-vertical-align="middle"/><style:text-properties fo:font-weight="{weight}" fo:color="#{}" fo:font-size="{}pt"/></style:style>"##,
+                r##"<style:style style:name="{key}" style:family="table-cell"><style:table-cell-properties fo:background-color="#{}" {border} style:vertical-align="middle"/><style:text-properties fo:font-weight="{weight}" fo:color="#{}" fo:font-size="{}pt"/></style:style>"##,
                 hex(d, bg),
                 hex(d, ink),
                 o.size * 0.75

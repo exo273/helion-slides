@@ -1703,6 +1703,18 @@ mod exchange {
         d.slides[2].notes = "Edita los valores directamente en la tabla.".into();
         write(&d, &path.with_extension("pptx"), false).unwrap();
         write(&d, &path, true).unwrap();
+        let mut archive = ZipArchive::new(Cursor::new(std::fs::read(&path).unwrap())).unwrap();
+        let content = xml(&mut archive, "content.xml").unwrap();
+        let tree = parse(&content).unwrap();
+        let mut cells = tree
+            .descendants()
+            .filter(|n| n.has_tag_name("table-cell-properties"))
+            .peekable();
+        assert!(cells.peek().is_some());
+        for cell in cells {
+            assert_eq!(attr(cell, "vertical-align"), "middle");
+            assert_eq!(attr(cell, "textarea-vertical-align"), "");
+        }
         let mut imported = read(&path).unwrap();
         for i in [1, 2] {
             let orig = &d.slides[i].objects[1];
