@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Helion Suite RC15
+
+ODP import and export retain text frame auto-shrink, the first paragraph’s left inset for auto-fitted text, paragraph font fallback and zero-width hairlines. Mixed paragraph indents can still differ.
+
 ### Helion Suite RC14
 
 ODP exchange preserves font-independent line spacing on text frames, inherited solid master colors, unfilled master backgrounds and page margins for border-sized backgrounds. Per-master page dimensions and bitmap fills remain limited.
