@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+New installations start in English. Existing language preferences are preserved. Settings offers 14 interface languages and previews for built in and custom PNG or SVG icons. The restart notice uses the current interface language.
+
+Presentation templates now translate slide text, chart labels and speaker notes. Open OTP templates as new presentations. ODP import preserves text spacing.
+
+## Cambios pendientes de publicación
+
+Las instalaciones nuevas se inician en inglés. Se conserva el idioma elegido anteriormente. Configuración permite elegir entre 14 idiomas y previsualizar los iconos incluidos o personalizados en PNG o SVG. El aviso de reinicio usa el idioma activo.
+
+Las plantillas traducen textos, etiquetas de gráficos y notas del orador. Las plantillas OTP se abren como presentaciones nuevas. La importación ODP conserva los espacios del texto.
+
 ## Helion Slides 1.0.0-rc.16 · Linux x86_64
 
 Use Save As for MSLIDE, PPTX or ODP. Adjust 3D chart materials and rehearse with speaker notes.
