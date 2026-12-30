@@ -412,5 +412,8 @@
   "Aquí aparecerán los archivos que abras o guardes.": "Qui appariranno i file aperti o salvati.",
   "General": "Generale",
   "Abre un archivo para configurar sus permisos y su sincronización.": "Apri un file per impostare i permessi e la sincronizzazione.",
-  "PPTX y ODP pueden cambiar efectos y objetos. Guarda una copia MSLIDE para conservar la edición completa.": "PPTX e ODP possono modificare effetti e oggetti. Conserva una copia MSLIDE per tutte le opzioni di modifica."
+  "PPTX y ODP pueden cambiar efectos y objetos. Guarda una copia MSLIDE para conservar la edición completa.": "PPTX e ODP possono modificare effetti e oggetti. Conserva una copia MSLIDE per tutte le opzioni di modifica.",
+  "Icono de la aplicación": "Icona dell’app",
+  "Automático": "Automatico",
+  "Completo": "Completo"
 }

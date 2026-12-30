@@ -412,5 +412,8 @@
   "Aquí aparecerán los archivos que abras o guardes.": "Здесь появятся открытые или сохранённые файлы.",
   "General": "Общие",
   "Abre un archivo para configurar sus permisos y su sincronización.": "Откройте файл для настройки разрешений и синхронизации.",
-  "PPTX y ODP pueden cambiar efectos y objetos. Guarda una copia MSLIDE para conservar la edición completa.": "В PPTX и ODP эффекты и объекты могут измениться. Сохраните копию MSLIDE для полноценного редактирования."
+  "PPTX y ODP pueden cambiar efectos y objetos. Guarda una copia MSLIDE para conservar la edición completa.": "В PPTX и ODP эффекты и объекты могут измениться. Сохраните копию MSLIDE для полноценного редактирования.",
+  "Icono de la aplicación": "Значок приложения",
+  "Automático": "Автоматически",
+  "Completo": "Полный"
 }

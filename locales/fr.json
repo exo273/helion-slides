@@ -412,5 +412,8 @@
   "Aquí aparecerán los archivos que abras o guardes.": "Les fichiers ouverts ou enregistrés apparaîtront ici.",
   "General": "Général",
   "Abre un archivo para configurar sus permisos y su sincronización.": "Ouvrez un fichier pour configurer ses autorisations et sa synchronisation.",
-  "PPTX y ODP pueden cambiar efectos y objetos. Guarda una copia MSLIDE para conservar la edición completa.": "PPTX et ODP peuvent modifier les effets et les objets. Gardez une copie MSLIDE pour toutes les fonctions d’édition."
+  "PPTX y ODP pueden cambiar efectos y objetos. Guarda una copia MSLIDE para conservar la edición completa.": "PPTX et ODP peuvent modifier les effets et les objets. Gardez une copie MSLIDE pour toutes les fonctions d’édition.",
+  "Icono de la aplicación": "Icône de l’application",
+  "Automático": "Automatique",
+  "Completo": "Complet"
 }

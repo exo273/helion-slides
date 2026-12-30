@@ -412,5 +412,8 @@
   "Aquí aparecerán los archivos que abras o guardes.": "Εδώ εμφανίζονται τα αρχεία που ανοίγετε ή αποθηκεύετε.",
   "General": "Γενικά",
   "Abre un archivo para configurar sus permisos y su sincronización.": "Ανοίξτε ένα αρχείο για να ρυθμίσετε τα δικαιώματα και τον συγχρονισμό.",
-  "PPTX y ODP pueden cambiar efectos y objetos. Guarda una copia MSLIDE para conservar la edición completa.": "Τα PPTX και ODP μπορεί να αλλάξουν εφέ και αντικείμενα. Κρατήστε αντίγραφο MSLIDE για πλήρη επεξεργασία."
+  "PPTX y ODP pueden cambiar efectos y objetos. Guarda una copia MSLIDE para conservar la edición completa.": "Τα PPTX και ODP μπορεί να αλλάξουν εφέ και αντικείμενα. Κρατήστε αντίγραφο MSLIDE για πλήρη επεξεργασία.",
+  "Icono de la aplicación": "Εικονίδιο εφαρμογής",
+  "Automático": "Αυτόματο",
+  "Completo": "Πλήρες"
 }
