@@ -6,7 +6,7 @@
 
 **[Télécharger · 1.0.0-rc.16](https://github.com/exo273/helion-slides/releases/tag/v1.0.0-rc.16)** · [Changelog](CHANGELOG.md) · [Issues](https://github.com/exo273/helion-slides/issues) · MSLIDE · PPTX · ODP
 
-<p align="center"><a href="README.md">Español</a> · <a href="README.en.md">English</a> · <strong>Français</strong> · <a href="README.de.md">Deutsch</a> · <a href="README.it.md">Italiano</a> · <a href="README.pt.md">Português</a> · <a href="README.nl.md">Nederlands</a> · <a href="README.pl.md">Polski</a> · <a href="README.sv.md">Svenska</a> · <a href="README.cs.md">Čeština</a> · <a href="README.ro.md">Română</a> · <a href="README.el.md">Ελληνικά</a> · <a href="README.uk.md">Українська</a> · <a href="README.ru.md">Русский</a></p>
+<p align="center"><a href="README.es.md">Español</a> · <a href="README.md">English</a> · <strong>Français</strong> · <a href="README.de.md">Deutsch</a> · <a href="README.it.md">Italiano</a> · <a href="README.pt.md">Português</a> · <a href="README.nl.md">Nederlands</a> · <a href="README.pl.md">Polski</a> · <a href="README.sv.md">Svenska</a> · <a href="README.cs.md">Čeština</a> · <a href="README.ro.md">Română</a> · <a href="README.el.md">Ελληνικά</a> · <a href="README.uk.md">Українська</a> · <a href="README.ru.md">Русский</a></p>
 
 Présentez vos résultats avec des graphiques en 3D, des transitions et des notes pour le présentateur. Vous pouvez créer et enregistrer des fichiers hors ligne. La synchronisation et les services externes nécessitent un accès réseau.
 

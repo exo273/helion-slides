@@ -1,56 +1,56 @@
 <div align="center">
   <img src="helion-slides.svg" width="80" alt="">
   <h1>Helion Slides</h1>
-  <p><strong>Presentaciones · Linux x86_64</strong><br>1.0.0-rc.16 · Rust · GTK 4 · libadwaita</p>
+  <p><strong>Presentations · Linux x86_64</strong><br>1.0.0-rc.16 · Rust · GTK 4 · libadwaita</p>
 </div>
 
-**[Descargar · 1.0.0-rc.16](https://github.com/exo273/helion-slides/releases/tag/v1.0.0-rc.16)** · [Changelog](CHANGELOG.md) · [Issues](https://github.com/exo273/helion-slides/issues) · MSLIDE · PPTX · ODP
+**[Download · 1.0.0-rc.16](https://github.com/exo273/helion-slides/releases/tag/v1.0.0-rc.16)** · [Changelog](CHANGELOG.md) · [Issues](https://github.com/exo273/helion-slides/issues) · MSLIDE · PPTX · ODP
 
-<p align="center"><strong>Español</strong> · <a href="README.en.md">English</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.it.md">Italiano</a> · <a href="README.pt.md">Português</a> · <a href="README.nl.md">Nederlands</a> · <a href="README.pl.md">Polski</a> · <a href="README.sv.md">Svenska</a> · <a href="README.cs.md">Čeština</a> · <a href="README.ro.md">Română</a> · <a href="README.el.md">Ελληνικά</a> · <a href="README.uk.md">Українська</a> · <a href="README.ru.md">Русский</a></p>
+<p align="center"><a href="README.es.md">Español</a> · <strong>English</strong> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.it.md">Italiano</a> · <a href="README.pt.md">Português</a> · <a href="README.nl.md">Nederlands</a> · <a href="README.pl.md">Polski</a> · <a href="README.sv.md">Svenska</a> · <a href="README.cs.md">Čeština</a> · <a href="README.ro.md">Română</a> · <a href="README.el.md">Ελληνικά</a> · <a href="README.uk.md">Українська</a> · <a href="README.ru.md">Русский</a></p>
 
-Presenta tus resultados con gráficos 3D, transiciones y notas del orador. Ajusta colores, iluminación y materiales en la vista previa. Puedes crear y guardar archivos sin conexión. La sincronización y los servicios externos necesitan acceso a la red.
+Present results with 3D charts, transitions and speaker notes. Adjust colors, lighting and materials in the preview. You can create and save files offline. Synchronization and external services require network access.
 
-[Ejemplo editable · MSLIDE](showcase/es/deck.mslide) · [Helion Suite](https://github.com/exo273/helion-suite/blob/main/README.md) · [Guía detallada (ES)](MANUAL.md) · [Instalación](#install) · [Compilar y probar](#build)
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="showcase/es/dark/slides.webp">
-  <img src="showcase/es/light/slides.webp" width="100%" alt="Resultados trimestrales con gráficos de columnas y anillo">
-</picture>
-
-## Ejemplo editable
-
-Parte de un patrón común, ordena los objetos por capas y ensaya con las notas del orador. Guarda una copia en PPTX u ODP y comprueba el resultado.
-
-### Dale volumen a tus datos
-
-Ajusta el ángulo, el redondeo y la transparencia. Prueba el acabado esmerilado y mira el resultado antes de guardar.
+[Editable example · MSLIDE](showcase/en/deck.mslide) · [Helion Suite](https://github.com/exo273/helion-suite/blob/main/README.md) · [Detailed guide (ES)](MANUAL.md) · [Installation](#install) · [Build and test](#build)
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="showcase/es/dark/materials.webp">
-  <img src="showcase/es/light/materials.webp" width="100%" alt="Editor de gráficos 3D con vista previa">
+  <source media="(prefers-color-scheme: dark)" srcset="showcase/en/dark/slides.webp">
+  <img src="showcase/en/light/slides.webp" width="100%" alt="Quarterly results with column and doughnut charts">
 </picture>
 
-## Compatibilidad · Microsoft PowerPoint
+## Editable example
 
-**MSLIDE · PPTX · ODP** · Guarda el original en MSLIDE para conservar los materiales y el patrón.
+Start with a slide master, arrange objects in layers and rehearse with speaker notes. Save a PPTX or ODP copy and check the result.
+
+### Give your data depth
+
+Adjust the angle, corner rounding and transparency. Preview frosted glass before you save.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="showcase/en/dark/materials.webp">
+  <img src="showcase/en/light/materials.webp" width="100%" alt="3D chart editor with a live preview">
+</picture>
+
+## Compatibility · Microsoft PowerPoint
+
+**MSLIDE · PPTX · ODP** · Keep the MSLIDE original to preserve materials and the slide master.
 
 [Cristal.mslide](assets/Cristal.mslide) · [Datos.mslide](assets/Datos.mslide) · [Ensayo.mslide](assets/Ensayo.mslide) (ES)
 
 ## Helion Core
 
-Elige una plantilla o abre un archivo reciente. Docs, Sheets y Slides comparten los ajustes de inicio e impresión.
+Choose a template or open a recent file. The applications share startup and print settings.
 
 **Nextcloud** · WebDAV / HTTPS
 
-**MCP** · Elige qué puede leer el agente y revisa sus propuestas antes de aplicarlas. Si usas un agente remoto, el proveedor puede recibir el texto y los archivos que compartas. Revisa los permisos antes de conectar el servicio.
+**MCP** · Choose what the agent can read and review suggestions before applying them. A remote agent provider may receive the text and files you share. Check permissions before connecting.
 
 <a name="install"></a>
 
-## Instalación
+## Installation
 
-Versión candidata. Trabaja con copias de tus archivos.
+Release candidate. Work on copies of your files.
 
-**AppImage** · Activa el permiso de ejecución en las propiedades del archivo y ábrelo con doble clic.
+**AppImage** · Allow execution in file properties, then double-click the file.
 
 **Flatpak** · Helion Slides · GNOME 51
 
@@ -58,11 +58,11 @@ Versión candidata. Trabaja con copias de tus archivos.
 flatpak install --user ./Helion-Slides-1.0.0-rc.16-x86_64.flatpak
 ```
 
-GNOME 51 se instala por separado si hace falta. El aislamiento puede limitar los agentes locales y las carpetas compartidas. Si recibiste un TAR, extráelo primero.
+GNOME 51 is installed separately if needed. Sandboxing may restrict local agents and shared folders. If you received a TAR archive, extract it first.
 
 <a name="build"></a>
 
-## Compilar y probar
+## Build and test
 
 [Helion Core](vendor/helion-core/) · `vendor/helion-core`
 
@@ -75,19 +75,19 @@ cargo build --release --locked
 cargo test --locked
 ```
 
-[Guía detallada (ES)](MANUAL.md) · [COMPATIBILIDAD.md](COMPATIBILIDAD.md) · [RESPALDO.md](RESPALDO.md) · [ROADMAP.md](ROADMAP.md)
+[Detailed guide (ES)](MANUAL.md) · [COMPATIBILIDAD.md](COMPATIBILIDAD.md) · [RESPALDO.md](RESPALDO.md) · [ROADMAP.md](ROADMAP.md)
 
-## Repositorios
+## Repositories
 
 [Helion Suite](https://github.com/exo273/helion-suite/blob/main/README.md) · [Helion Docs](https://github.com/exo273/helion-docs/blob/main/README.md) · [Helion Sheets](https://github.com/exo273/helion-sheets/blob/main/README.md) · [Helion Slides](https://github.com/exo273/helion-slides/blob/main/README.md) · [Helion Notes](https://github.com/exo273/helion-notes/blob/main/README.md) · [Helion Core](vendor/helion-core/)
 
-¿Qué tal funciona Helion con tus archivos? Prueba primero los ejemplos. Si encuentras una diferencia, indica la versión, tu distribución y los pasos para repetirla con datos ficticios.
+How does Helion handle your files? Start with the samples. If something changes, share your version, distribution and steps to reproduce it with fictional data.
 
 [GitHub Issues](https://github.com/exo273/helion-slides/issues/new?template=feedback.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [SVG](helion-slides.svg) · [Sticker](helion-slides-sticker.svg)
 
-## Verificar la firma
+## Verify the signature
 
-Descarga el paquete y su archivo .sigstore.json en la misma carpeta. Antes de abrirlo, usa Cosign 3 con el nombre exacto del paquete. Continúa solo si aparece `Verified OK`.
+Download the package and its .sigstore.json file to the same folder. Before opening it, run Cosign 3 with the exact package name. Proceed only if you see `Verified OK`.
 
 ```sh
 file='Helion-Slides-1.0.0-rc.16-x86_64.AppImage'
@@ -98,10 +98,10 @@ cosign verify-blob --bundle "$file.sigstore.json" \
 
 [Cosign](https://docs.sigstore.dev/cosign/system_config/installation/) · [Sigstore](.github/workflows/sign.yml)
 
-## Licencia
+## License
 
-Helion Suite se distribuye bajo la **AGPL-3.0** para mantener el proyecto libre y transparente, también en la nube. Al distribuir una versión modificada debes mantener la licencia y facilitar el código fuente correspondiente. Si la modificas para ofrecerla en red, debes ofrecer ese código gratuitamente a quienes interactúen con ella a distancia. Tus documentos (XLSX, DOCX, PDF, etc.) siguen siendo tuyos. El uso de las aplicaciones no los somete a la AGPL.
+Helion Suite is released under **AGPL-3.0** to keep it open over time, including in the cloud. If you distribute a modified version, retain the license and provide the corresponding source. If you run a modified version as a network service, offer that source free of charge to everyone who interacts with it remotely. Your documents (XLSX, DOCX, PDF, etc.) remain yours. Using the apps does not put them under the AGPL.
 
-*Los componentes de terceros conservan sus licencias originales.*
+*Third-party components retain their original licenses.*
 
 [AGPL-3.0-only](LICENSE) · [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
