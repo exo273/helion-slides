@@ -77,3 +77,123 @@ fn basic_vector_fallback() {
     assert!(basic_svg(br#"<svg><image href="photo.png"/></svg>"#).is_none());
     assert!(basic_svg(br#"<svg><path fill="url(#pattern)"/></svg>"#).is_none());
 }
+
+// ODF rotates around the local origin, while the editor rotates about the centre.
+pub(super) fn polygon(n: N, o: &mut Obj, prop: Option<N>, dash: Option<N>) -> Option<()> {
+    let nums = |v: &str| {
+        v.split(|c: char| c.is_ascii_whitespace() || c == ',')
+            .filter(|s| !s.is_empty())
+            .take(8193)
+            .map(|s| s.parse::<f64>().ok().filter(|n| n.is_finite()))
+            .collect::<Option<Vec<_>>>()
+    };
+    let v = nums(attr(n, "viewBox"))?;
+    let [x, y, w, h] = v.as_slice() else {
+        return None;
+    };
+    let pts = nums(attr(n, "points"))?;
+    if *w <= 0. || *h <= 0. || pts.len() < 4 || pts.len() % 2 != 0 {
+        return None;
+    }
+    let points: Vec<_> = pts
+        .chunks_exact(2)
+        .map(|p| [(p[0] - x) / w, (p[1] - y) / h])
+        .collect();
+    if !points.iter().flatten().all(|v| v.abs() <= 100.) {
+        return None;
+    }
+    let transform = attr(n, "transform").trim();
+    if !transform.is_empty() {
+        let raw = transform
+            .strip_prefix("rotate")?
+            .trim_start()
+            .strip_prefix('(')?;
+        let (angle, rest) = raw.split_once(')')?;
+        let r = -angle.trim().parse::<f64>().ok()?;
+        let pos = rest
+            .trim()
+            .strip_prefix("translate")?
+            .trim_start()
+            .strip_prefix('(')?
+            .strip_suffix(')')?
+            .replace(',', " ");
+        let mut coords = pos.split_whitespace();
+        let (tx, ty) = (unit(coords.next()?), unit(coords.next()?));
+        let (s, c) = r.sin_cos();
+        o.x = tx + ((c - 1.) * o.w - s * o.h) / 2.;
+        o.y = ty + (s * o.w + (c - 1.) * o.h) / 2.;
+        o.angle = r.to_degrees();
+    }
+    let get = |key| prop.map_or("", |p| attr(p, key));
+    let pct = |key| {
+        dash.and_then(|n| attr(n, key).strip_suffix('%')?.parse::<u16>().ok())
+            .filter(|n| *n > 0)
+            .unwrap_or(100)
+    };
+    let join = match get("stroke-linejoin") {
+        "round" => 1,
+        "bevel" => 2,
+        _ => 0,
+    };
+    let cap = match get("stroke-linecap") {
+        "round" => 1,
+        "square" => 2,
+        _ => 0,
+    };
+    if get("fill") == "none" {
+        o.fill.clear();
+    }
+    o.outline = Some(PolyPath {
+        points,
+        closed: n.has_tag_name("polygon"),
+        join,
+        cap,
+        dash: [pct("dots1-length"), pct("distance")],
+    });
+    Some(())
+}
+
+pub(super) fn element(o: &Obj, p: &PolyPath, id: &str, target: &str) -> String {
+    let tag = if p.closed { "polygon" } else { "polyline" };
+    let (s, c) = o.angle.to_radians().sin_cos();
+    let tx = o.x - ((c - 1.) * o.w - s * o.h) / 2.;
+    let ty = o.y - (s * o.w + (c - 1.) * o.h) / 2.;
+    let pts = p
+        .points
+        .iter()
+        .map(|[x, y]| {
+            format!(
+                "{},{}",
+                (x * 1000000.).round() as i64,
+                (y * 1000000.).round() as i64
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    format!(
+        r#"<draw:{tag} xml:id="{target}" draw:style-name="{id}" svg:width="{}pt" svg:height="{}pt" draw:transform="rotate ({}) translate ({}pt {}pt)" svg:viewBox="0 0 1000000 1000000" draw:points="{pts}"/>"#,
+        o.w * 0.75,
+        o.h * 0.75,
+        -o.angle.to_radians(),
+        tx * 0.75,
+        ty * 0.75
+    )
+}
+#[test]
+fn rotated_polyline_roundtrip() {
+    let mut o = Obj::new("rect", 45., 100., 160., 210.);
+    o.angle = 73.;
+    let p = PolyPath {
+        closed: false,
+        points: vec![[0., 0.], [0.5, 1.], [1., 0.]],
+        join: 0,
+        cap: 0,
+        dash: [100, 100],
+    };
+    let xml = format!("<root {NS}>{}</root>", element(&o, &p, "A", "id1"));
+    let doc = parse(&xml).unwrap();
+    let mut copy = Obj::new("rect", 0., 0., o.w, o.h);
+    polygon(find(doc.root(), "polyline").unwrap(), &mut copy, None, None).unwrap();
+    assert!((o.x - copy.x).abs() + (o.y - copy.y).abs() + (o.angle - copy.angle).abs() < 1e-6);
+    assert_eq!(copy.outline.unwrap().points, p.points);
+}

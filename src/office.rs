@@ -262,7 +262,7 @@ fn ppt(d: &Deck, z: &mut Archive) -> Res<()> {
                     r#"<p:graphicFrame><p:nvGraphicFramePr>{nv}<p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm>{pos}</p:xfrm><a:graphic><a:graphicData uri="{0}"><c:chart xmlns:c="{0}" r:id="rId{id}"/></a:graphicData></a:graphic></p:graphicFrame>"#,
                     charts::NS
                 );
-            } else if is_image(o) {
+            } else if is_image(o) || o.outline.is_some() {
                 let path = format!("media/s{n}-{id}.png");
                 let (bytes, crop) = match shapes::picture(o) {
                     Some(v) => v,
@@ -1113,13 +1113,26 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
     let mut manifest = format!(
         r#"<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3"><manifest:file-entry manifest:full-path="/" manifest:media-type="{mime}"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/>"#
     );
+    let mut dashes = String::new();
+    for (i, s) in d.slides.iter().enumerate() {
+        for (j, o) in objects(s, i).iter().enumerate() {
+            if o.dashed
+                && let Some(p) = &o.outline
+            {
+                dashes += &format!(
+                    r#"<draw:stroke-dash draw:name="Dashs{i}_{j}" draw:style="rect" draw:dots1="1" draw:dots1-length="{}%" draw:distance="{}%"/>"#,
+                    p.dash[0], p.dash[1]
+                );
+            }
+        }
+    }
     let (shared, masters, names) = master::write(d, z, &mut manifest)?;
     let [top, bottom, left, right] = d.odp_margins.map(|v| v.clamp(0., 10000.) * 2.54 / 96.);
     put(
         z,
         "styles.xml",
         format!(
-            r#"<office:document-styles {NS}><office:styles/><office:automatic-styles>{shared}<style:page-layout style:name="size"><style:page-layout-properties fo:margin-top="{top:.4}cm" fo:margin-bottom="{bottom:.4}cm" fo:margin-left="{left:.4}cm" fo:margin-right="{right:.4}cm" fo:page-width="{:.4}cm" fo:page-height="{:.4}cm" style:print-orientation="landscape"/></style:page-layout></office:automatic-styles><office:master-styles>{masters}</office:master-styles></office:document-styles>"#,
+            r#"<office:document-styles {NS}><office:styles>{dashes}</office:styles><office:automatic-styles>{shared}<style:page-layout style:name="size"><style:page-layout-properties fo:margin-top="{top:.4}cm" fo:margin-bottom="{bottom:.4}cm" fo:margin-left="{left:.4}cm" fo:margin-right="{right:.4}cm" fo:page-width="{:.4}cm" fo:page-height="{:.4}cm" style:print-orientation="landscape"/></style:page-layout></office:automatic-styles><office:master-styles>{masters}</office:master-styles></office:document-styles>"#,
             d.w * 2.54 / 96.,
             d.h * 2.54 / 96.
         ),
@@ -1169,7 +1182,7 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
                 o.w * 0.75,
                 o.h * 0.75
             );
-            let stroke = if o.border.is_empty() {
+            let mut stroke = if o.border.is_empty() {
                 r#"draw:stroke="none""#.to_string()
             } else {
                 format!(
@@ -1178,6 +1191,17 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
                     o.stroke * 0.75
                 )
             };
+            if let Some(p) = &o.outline {
+                let cap = ["butt", "round", "square"][p.cap.min(2) as usize];
+                let join = ["miter", "round", "bevel"][p.join.min(2) as usize];
+                if o.dashed {
+                    stroke = stroke.replace(
+                        r#"draw:stroke="solid""#,
+                        &format!(r#"draw:stroke="dash" draw:stroke-dash="Dash{id}""#),
+                    );
+                }
+                stroke += &format!(r#" svg:stroke-linecap="{cap}" draw:stroke-linejoin="{join}""#);
+            }
             let source = original_png(o);
             let mut insets = lists::graphic(o);
             if source.is_some() && o.opacity < 1. {
@@ -1204,7 +1228,9 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
                 hex(d, &o.ink),
                 if o.italic { "italic" } else { "normal" }
             );
-            if o.kind == "line" {
+            if let Some(p) = &o.outline {
+                slides += &vector::element(o, p, &id, &target);
+            } else if o.kind == "line" {
                 let (sin, cos) = o.angle.to_radians().sin_cos();
                 let (x, y) = o.center();
                 let dx = cos * o.w / 2.;
@@ -1443,6 +1469,12 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
         .filter(|n| n.has_tag_name("list-style"))
         .map(|n| (attr(n, "name"), n))
         .collect();
+    let dash_styles: HashMap<_, _> = shared
+        .iter()
+        .flat_map(|d| d.descendants())
+        .filter(|n| n.has_tag_name("stroke-dash"))
+        .map(|n| (attr(n, "name"), n))
+        .collect();
     let line_styles: HashMap<_, _> = shared
         .iter()
         .flat_map(|d| d.descendants())
@@ -1551,7 +1583,7 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                 {
                     item.0
                 }
-                "rect" | "custom-shape" => "rect",
+                "rect" | "custom-shape" | "polygon" | "polyline" => "rect",
                 "frame" => "text",
                 _ => {
                     report.unsupported(i, n.tag_name().name());
@@ -1599,7 +1631,9 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                 .filter(|v| v.has_tag_name("g"))
                 .last()
                 .map_or(0, |v| v.range().start + 1);
-            if !attr(n, "transform").is_empty() {
+            if !matches!(n.tag_name().name(), "polygon" | "polyline")
+                && !attr(n, "transform").is_empty()
+            {
                 report.unsupported(i, "draw:transform")
             }
             o.text = od_paragraphs(n, &lists, &mut o.paras)?;
@@ -1632,7 +1666,17 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                     }
                 }
             }
-            if n.has_tag_name("line") {
+            if matches!(n.tag_name().name(), "polygon" | "polyline") {
+                let prop = line_styles
+                    .get(attr(n, "style-name"))
+                    .and_then(|s| find(*s, "graphic-properties"));
+                let dash = prop.and_then(|p| dash_styles.get(attr(p, "stroke-dash")).copied());
+                if vector::polygon(n, &mut o, prop, dash).is_none() {
+                    report.unsupported(i, "draw:points");
+                    continue;
+                }
+            }
+            if n.has_tag_name("line") || o.outline.is_some() {
                 line_properties(&mut o, &line_styles, attr(n, "style-name"));
             }
             if k == "text" {

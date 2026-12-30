@@ -698,7 +698,23 @@ fn draw_live(c: &C, d: &Deck, o: &Obj, index: usize, live: Option<(&media::Playe
     }
     let kind = if o.oval { "ellipse" } else { &o.kind };
     let shape = shapes::lookup(kind).is_some();
-    let path = |c: &C, k: &str, w: f64, h: f64| shapes::rounded(c, k, w, h, o.surface.rounding);
+    let path = |c: &C, k: &str, w: f64, h: f64| {
+        if let Some(p) = &o.outline {
+            c.new_path();
+            for (i, [x, y]) in p.points.iter().enumerate() {
+                if i == 0 {
+                    c.move_to(x * w, y * h)
+                } else {
+                    c.line_to(x * w, y * h)
+                }
+            }
+            if p.closed {
+                c.close_path();
+            }
+        } else {
+            shapes::rounded(c, k, w, h, o.surface.rounding)
+        }
+    };
     let finish = if shape {
         o.surface
     } else {
@@ -741,7 +757,21 @@ fn draw_live(c: &C, d: &Deck, o: &Obj, index: usize, live: Option<(&media::Playe
             if !o.border.is_empty() {
                 color(c, d.color(&o.border));
                 set_stroke_width(c, o.stroke);
-                if o.dashed {
+                if let Some(p) = &o.outline {
+                    c.set_line_cap(match p.cap {
+                        1 => cairo::LineCap::Round,
+                        2 => cairo::LineCap::Square,
+                        _ => cairo::LineCap::Butt,
+                    });
+                    c.set_line_join(match p.join {
+                        1 => cairo::LineJoin::Round,
+                        2 => cairo::LineJoin::Bevel,
+                        _ => cairo::LineJoin::Miter,
+                    });
+                    if o.dashed {
+                        c.set_dash(&p.dash.map(|n| n as f64 * o.stroke.max(0.1) / 100.), 0.);
+                    }
+                } else if o.dashed {
                     c.set_dash(&[9., 6.], 0.)
                 }
                 c.stroke().unwrap()

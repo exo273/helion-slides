@@ -1,5 +1,13 @@
 use super::*;
 use serde::{Deserialize, Serialize};
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PolyPath {
+    pub points: Vec<[f64; 2]>,
+    pub closed: bool,
+    pub join: u8,
+    pub cap: u8,
+    pub dash: [u16; 2],
+}
 pub const THEMES: [(&str, [&str; 4]); 13] = [
     ("Helion", ["#fff9f2", "#292236", "#e44c34", "#f6b452"]),
     ("Atlas", ["#f6f9ff", "#122342", "#2365cd", "#60cbcf"]),
@@ -71,6 +79,8 @@ pub struct Obj {
     pub fill: String,
     pub border: String,
     pub gradient: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outline: Option<PolyPath>,
     pub stroke: f64,
     pub angle: f64,
     pub opacity: f64,
@@ -141,6 +151,7 @@ impl Default for Obj {
             fill: String::new(),
             gradient: String::new(),
             border: String::new(),
+            outline: None,
             stroke: 2.,
             angle: 0.,
             opacity: 1.,
@@ -453,6 +464,11 @@ impl Deck {
                                 .any(|v| !(0.0..=10000.).contains(v))
                             || o.spacing <= 0.
                             || o.gap < 0.
+                            || o.outline.as_ref().is_some_and(|p| {
+                                !(2..=4096).contains(&p.points.len())
+                                    || !p.points.iter().flatten().all(|n| n.abs() <= 100.)
+                                    || p.dash.contains(&0)
+                            })
                             || o.stroke < 0.
                             || o.list > 2
                             || o.align > 2
