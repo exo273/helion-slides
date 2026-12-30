@@ -27,7 +27,7 @@ impl Effect {
     }
 }
 type Item = (usize, Effect);
-fn sequence(s: &Slide) -> Vec<Item> {
+pub(crate) fn sequence(s: &Slide) -> Vec<Item> {
     let mut rows = vec![];
     for (i, o) in s.objects.iter().enumerate() {
         if o.effects.is_empty() && o.effect > 0 {

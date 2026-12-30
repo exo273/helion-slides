@@ -1,3 +1,4 @@
+mod motion;
 mod od;
 mod report;
 mod shapes;
@@ -1010,7 +1011,7 @@ fn read_ppt(z: &mut Z, report: &mut Report) -> Res<Deck> {
     }
     d.validate()
 }
-const NS: &str = r#"xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:chart="urn:oasis:names:tc:opendocument:xmlns:chart:1.0" xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:presentation="urn:oasis:names:tc:opendocument:xmlns:presentation:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" office:version="1.3""#;
+const NS: &str = r#"xmlns:anim="urn:oasis:names:tc:opendocument:xmlns:animation:1.0" xmlns:smil="urn:oasis:names:tc:opendocument:xmlns:smil-compatible:1.0" xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:chart="urn:oasis:names:tc:opendocument:xmlns:chart:1.0" xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:presentation="urn:oasis:names:tc:opendocument:xmlns:presentation:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" office:version="1.3""#;
 fn od_inline(v: &str) -> String {
     esc(v)
         .replace(' ', "<text:s/>")
@@ -1092,13 +1093,14 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
         export::step(i)?;
         let scoped = d.local_style(i);
         let d = scoped.as_ref().unwrap_or(d);
+        let transition = motion::transition(s);
         styles += &format!(
-            r##"<style:style style:name="bg{i}" style:family="drawing-page"><style:drawing-page-properties presentation:visibility="{}" draw:fill="solid" draw:fill-color="#{}"/></style:style>"##,
+            r##"<style:style style:name="bg{i}" style:family="drawing-page"><style:drawing-page-properties {transition} presentation:visibility="{}" draw:fill="solid" draw:fill-color="#{}"/></style:style>"##,
             if s.hidden { "hidden" } else { "visible" },
             hex(d, if s.bg.is_empty() { "paper" } else { &s.bg })
         );
         slides += &format!(
-            r#"<draw:page draw:name="Slide {}" draw:master-page-name="Helion" draw:style-name="bg{i}">"#,
+            r#"<draw:page xml:id="page{i}" draw:name="Slide {}" draw:master-page-name="Helion" draw:style-name="bg{i}">"#,
             i + 1
         );
         for (j, o) in objects(d, s, i).iter().enumerate() {
@@ -1110,8 +1112,9 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
             } else {
                 String::new()
             };
+            let target = motion::target(o, i, j);
             let pos = format!(
-                r#"svg:x="{}pt" svg:y="{}pt" svg:width="{}pt" svg:height="{}pt" draw:style-name="{id}""#,
+                r#"xml:id="{target}" svg:x="{}pt" svg:y="{}pt" svg:width="{}pt" svg:height="{}pt" draw:style-name="{id}""#,
                 o.x * 0.75,
                 (o.y + crate::shapes::path_offset(o)) * 0.75,
                 o.w * 0.75,
@@ -1167,13 +1170,8 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
                     || o.kind == "rect" && o.surface.round() > 0.)
             {
                 let path = crate::shapes::odf_path(o)?;
-                let radius = o
-                    .surface
-                    .rounding
-                    .map(|r| format!(r#"draw:id="radius-{r}-{id}""#))
-                    .unwrap_or_default();
                 slides += &format!(
-                    r#"<draw:path {pos} {radius} draw:name="Helion.shape.{}" svg:viewBox="0 0 10000 10000" svg:d="{path}">{}</draw:path>"#,
+                    r#"<draw:path {pos} draw:name="Helion.shape.{}" svg:viewBox="0 0 10000 10000" svg:d="{path}">{}</draw:path>"#,
                     o.kind,
                     odtext(&o.text)
                 );
@@ -1204,6 +1202,7 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
                 )
             }
         }
+        motion::write(s, i, &mut slides);
         slides += &format!(
             r#"<presentation:notes><draw:frame presentation:class="notes" svg:width="15cm" svg:height="10cm" svg:x="1cm" svg:y="12cm"><draw:text-box>{}</draw:text-box></draw:frame></presentation:notes></draw:page>"#,
             odtext(&s.notes)
@@ -1273,8 +1272,10 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
             && let Some(bg) = find(*style, "drawing-page-properties")
         {
             slide.hidden = attr(bg, "visibility") == "hidden";
-            slide.bg = attr(bg, "fill-color").into()
+            slide.bg = attr(bg, "fill-color").into();
+            motion::page_style(bg, &mut slide, i, report);
         }
+        let mut ids = HashMap::new();
         for n in p.descendants().filter(|n| {
             n.is_element()
                 && n.id() != p.id()
@@ -1290,6 +1291,7 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                 continue;
             }
             let k = match n.tag_name().name() {
+                "par" if attr(n, "node-type") == "timing-root" => continue,
                 "notes" => {
                     slide.notes = od_content(
                         n.descendants()
@@ -1331,7 +1333,11 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                 && (attr(n, "name").starts_with("Helion.shape.")
                     || attr(n, "name").starts_with("Meridian.shape."))
             {
-                o.surface.rounding = attr(n, "id")
+                o.surface.rounding = n
+                    .attributes()
+                    .map(|a| a.value())
+                    .find(|a| a.starts_with("radius-"))
+                    .unwrap_or("")
                     .strip_prefix("radius-")
                     .and_then(|s| s.split('-').next()?.parse().ok());
             }
@@ -1388,13 +1394,19 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                 }
                 o.italic = attr(t, "font-style") == "italic";
             }
+            let mut insert = |o: Obj| {
+                for a in n.attributes().filter(|a| a.name() == "id") {
+                    ids.insert(a.value(), slide.objects.len());
+                }
+                slide.objects.push(o)
+            };
             if let Some(t) = find(n, "table") {
                 o.kind = "table".into();
                 match od::read_table(t, &mut o, &styles, false)
                     .and_then(|rows| sheet::set(&mut o, rows))
                 {
                     Ok(()) => {
-                        slide.objects.push(o);
+                        insert(o);
                         continue;
                     }
                     Err(e) => {
@@ -1413,7 +1425,7 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                     .and_then(|s| od::read_chart(&s, &mut chart))
                 {
                     Ok(()) => {
-                        slide.objects.push(chart);
+                        insert(chart);
                         continue;
                     }
                     Err(_) => report.unsupported(i, path),
@@ -1439,8 +1451,9 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
             } else if object.is_some() {
                 continue;
             }
-            slide.objects.push(o)
+            insert(o)
         }
+        motion::read(p, &mut slide, &ids, i, report);
         d.slides.push(slide)
     }
     d.validate()
@@ -1687,7 +1700,7 @@ fn hidden_layers_and_connectors_are_native_only() {
 #[cfg(test)]
 mod exchange {
     use super::*;
-    fn dir() -> PathBuf {
+    pub(super) fn dir() -> PathBuf {
         let path = std::env::var_os("SLIDES_TEST")
             .map(PathBuf::from)
             .unwrap_or_else(|| std::env::temp_dir().join(glib::uuid_string_random().as_str()));
