@@ -1,5 +1,6 @@
 mod embedded;
 pub(crate) mod fields;
+mod inherit;
 mod lists;
 mod master;
 mod motion;
@@ -1389,6 +1390,13 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
         .filter(|v| v.has_tag_name("style"))
         .map(|n| (attr(n, "name"), n))
         .collect();
+    let named: inherit::Named = shared
+        .iter()
+        .flat_map(|d| d.descendants())
+        .chain(doc.descendants())
+        .filter(|n| n.has_tag_name("style"))
+        .map(|n| ((attr(n, "family"), attr(n, "name")), n))
+        .collect();
     let formats: HashMap<_, _> = shared
         .iter()
         .flat_map(|d| d.descendants())
@@ -1594,6 +1602,9 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
             }
             if n.has_tag_name("line") {
                 line_properties(&mut o, &line_styles, attr(n, "style-name"));
+            }
+            if k == "text" {
+                inherit::apply(n, &named, &mut o);
             }
             if let Some(span) =
                 find(n, "span").or_else(|| find(n, "text-box").and_then(|b| find(b, "p")))

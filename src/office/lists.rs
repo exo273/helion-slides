@@ -283,7 +283,8 @@ pub(super) fn read_position(n: N, frame: N, styles: &HashMap<&str, N>, o: &mut O
         o.text_vertical = match attr(g, "textarea-vertical-align") {
             "middle" => 1,
             "bottom" => 2,
-            _ => 0,
+            "top" => 0,
+            _ => o.text_vertical,
         };
         if !attr(g, "padding").is_empty() || PADDING.iter().any(|key| !attr(g, key).is_empty()) {
             o.text_insets = Some(PADDING.map(|key| {
@@ -309,7 +310,8 @@ pub(super) fn read_position(n: N, frame: N, styles: &HashMap<&str, N>, o: &mut O
                 o.align = match attr(prop, "text-align") {
                     "center" => 1,
                     "right" | "end" => 2,
-                    _ => 0,
+                    "start" | "left" => 0,
+                    _ => o.align,
                 };
                 if let Some(h) = attr(prop, "line-height")
                     .strip_suffix('%')
