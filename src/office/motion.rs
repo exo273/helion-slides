@@ -274,5 +274,7 @@ pub(super) fn page_style(bg: N, s: &mut Slide, i: usize, report: &mut Report) {
 #[test]
 #[ignore = "requires Impress export"]
 fn impress() {
+    od::chart_check(&super::read(&super::exchange::dir().join("external/Charts.odp")).unwrap());
     check(&super::read(&super::exchange::dir().join("external/Motion.odp")).unwrap());
 }
+

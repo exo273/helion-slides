@@ -99,6 +99,8 @@ pub(super) fn chart(
         "plot" => "line",
         _ => "bar",
     };
+    let circular = matches!(kind, "circle" | "ring");
+    let series_kind = if circular { "circle" } else { kind };
     let legend = if o.sheet.legend {
         r#"<chart:legend chart:style-name="clear" chart:legend-position="bottom"/>"#
     } else {
@@ -114,7 +116,7 @@ pub(super) fn chart(
     for (j, name) in data.names.iter().enumerate() {
         let c = col(j + 2);
         series += &format!(
-            r#"<chart:series chart:class="chart:{kind}" chart:style-name="series{j}" chart:values-cell-range-address="local-table.{c}2:.{c}{last}" chart:label-cell-address="local-table.{c}1"/>"#
+            r#"<chart:series chart:class="chart:{series_kind}" chart:style-name="series{j}" chart:values-cell-range-address="local-table.{c}2:.{c}{last}" chart:label-cell-address="local-table.{c}1"/>"#
         );
         table += &format!(
             r#"<table:table-cell office:value-type="string">{}</table:table-cell>"#,
@@ -139,22 +141,22 @@ pub(super) fn chart(
     let (vertical, stack, axes, labels) = (
         o.kind == "bar",
         o.sheet.stacked,
-        o.sheet.axes && kind != "circle",
+        o.sheet.axes && !circular,
         if o.sheet.hide_labels { "none" } else { "value" },
     );
     let mut series_styles = String::new();
-    for j in 0..data.names.len().max(if kind == "circle" {
-        data.categories.len()
-    } else {
-        0
-    }) {
+    for j in 0..data
+        .names
+        .len()
+        .max(if circular { data.categories.len() } else { 0 })
+    {
         let color = hex(d, surface::series(o, j));
         let stroke = if kind == "line" { "solid" } else { "none" };
         series_styles += &format!(
             r##"<style:style style:name="series{j}" style:family="chart" style:data-style-name="unit"><style:chart-properties chart:data-label-number="{labels}" chart:link-data-style-to-source="false"/><style:graphic-properties draw:stroke="{stroke}" svg:stroke-width="1.5pt" svg:stroke-color="#{color}" draw:fill="solid" draw:fill-color="#{color}"/></style:style>"##
         );
     }
-    if kind == "circle" {
+    if circular {
         let points = (0..data.categories.len())
             .map(|i| format!(r#"<chart:data-point chart:style-name="series{i}"/>"#))
             .collect::<String>();
@@ -306,9 +308,7 @@ pub(super) fn read_chart(src: &str, o: &mut Obj) -> Res<()> {
         .collect();
     let plot = find(chart, "plot-area").ok_or(tr("Gráfico"))?;
     let opt = |n, key: &str| prop(n, &styles, "chart-properties", key);
-    if opt(plot, "series-source") == "rows" {
-        return Err(tr("Gráfico").into());
-    }
+
     o.kind = match attr(chart, "class").split(':').next_back() {
         Some("bar") if opt(plot, "vertical") == "true" => "bar",
         Some("bar") => "column",
@@ -322,10 +322,18 @@ pub(super) fn read_chart(src: &str, o: &mut Obj) -> Res<()> {
     }
     .into();
     let mut rows = read_table(find(chart, "table").ok_or(tr("Gráfico"))?, o, &styles, true)?;
+    if opt(plot, "series-source") == "rows" {
+        rows = transpose(rows)?;
+    }
+    let number_style = find(plot, "series")
+        .and_then(|serie| styles.get(attr(serie, "style-name")))
+        .map(|style| attr(*style, "data-style-name"))
+        .filter(|id| !id.is_empty())
+        .unwrap_or("unit");
     o.sheet = sheet::Style {
         unit: doc
             .descendants()
-            .find(|n| n.has_tag_name("number-style") && attr(*n, "name") == "unit")
+            .find(|n| n.has_tag_name("number-style") && attr(*n, "name") == number_style)
             .and_then(|n| find(n, "text"))
             .and_then(|n| n.text())
             .unwrap_or("")
@@ -345,4 +353,68 @@ pub(super) fn read_chart(src: &str, o: &mut Obj) -> Res<()> {
     sheet::set(o, rows)?;
     sheet::chart(o).ok_or(tr("Gráfico"))?;
     Ok(())
+}
+
+fn transpose(rows: sheet::Rows) -> Res<sheet::Rows> {
+    let width = rows.first().map_or(0, Vec::len);
+    if width < 2 || rows.len() < 2 || rows.iter().any(|r| r.len() != width) {
+        return Err(tr("Datos no válidos").into());
+    }
+    let mut cols = vec![Vec::with_capacity(rows.len()); width];
+    for row in rows {
+        for (col, value) in cols.iter_mut().zip(row) {
+            col.push(value);
+        }
+    }
+    Ok(cols)
+}
+#[test]
+fn series_by_row() {
+    let xml = r#"<root><style name="plot"><chart-properties series-source="rows"/></style><chart class="chart:line"><plot-area style-name="plot"/><table><table-row><table-cell/><table-cell><p>Ene</p></table-cell><table-cell><p>Feb</p></table-cell></table-row><table-row><table-cell><p>Ventas</p></table-cell><table-cell value="53"/><table-cell value="78"/></table-row></table></chart></root>"#;
+    let mut o = Obj::default();
+    read_chart(xml, &mut o).unwrap();
+    assert_eq!(o.text, "Ene\t53\nFeb\t78");
+    assert_eq!(o.sheet.series, ["Ventas"]);
+}
+
+#[cfg(test)]
+pub(super) fn chart_check(d: &Deck) {
+    for (i, k) in ["column", "bar", "plot", "pie", "pie"].iter().enumerate() {
+        let o = d.slides[i].objects.iter().find(|o| o.kind == *k).unwrap();
+        assert_eq!(o.surface.ring, i == 4);
+        let data = sheet::chart(o).unwrap();
+        assert_eq!(data.categories, ["Ene", "Feb", "Mar"]);
+        assert_eq!(data.names[0], "Ventas");
+        assert_eq!(data.values[1][0], 35.);
+        if i < 3 {
+            assert_eq!(data.names[1], "Costes");
+            assert_eq!(data.values[2][1], 18.);
+        }
+    }
+}
+#[test]
+fn charts() {
+    let mut d = Deck::default();
+    d.slides.clear();
+    for (i, k) in ["column", "bar", "plot", "pie", "pie"].iter().enumerate() {
+        let mut o = Obj::new(k, 160., 130., 960., 500.);
+        o.text = if i < 3 {
+            "Ene\t22\t12\nFeb\t35\t15\nMar\t51\t18"
+        } else {
+            "Ene\t22\nFeb\t35\nMar\t51"
+        }
+        .into();
+        o.sheet.series = if i < 3 {
+            vec!["Ventas".into(), "Costes".into()]
+        } else {
+            vec!["Ventas".into()]
+        };
+        o.surface.ring = i == 4;
+        let mut s = Slide::default();
+        s.objects.push(o);
+        d.slides.push(s);
+    }
+    let path = super::exchange::dir().join("Charts.odp");
+    super::write(&d, &path, true).unwrap();
+    chart_check(&super::read(&path).unwrap());
 }
