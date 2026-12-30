@@ -1045,6 +1045,9 @@ fn od_inline(v: &str) -> String {
         .replace('\u{2028}', "<text:line-break/>")
 }
 fn od_content(n: N) -> Res<String> {
+    od_paragraphs(n, &HashMap::new())
+}
+fn od_paragraphs(n: N, lists: &HashMap<&str, N>) -> Res<String> {
     let mut result = String::new();
     for (i, p) in n
         .descendants()
@@ -1053,6 +1056,20 @@ fn od_content(n: N) -> Res<String> {
     {
         if i > 0 {
             result.push('\n');
+        }
+        // Slides stores bullets as editable characters. Only mark the first
+        // paragraph of each item, leaving continuation paragraphs untouched.
+        if let Some(item) = p.parent_element().filter(|n| n.has_tag_name("list-item"))
+            && p.prev_sibling_element().is_none()
+            && let Some(list) = item.parent_element().filter(|n| n.has_tag_name("list"))
+            && let Some(style) = lists.get(attr(list, "style-name"))
+            && let Some(rule) = style
+                .children()
+                .find(|n| n.has_tag_name("list-level-style-bullet") && attr(*n, "level") == "1")
+            && let Some(mark) = attr(rule, "bullet-char").chars().next()
+        {
+            result.push(mark);
+            result.push(' ');
         }
         for el in p.descendants() {
             if el.is_text() {
@@ -1360,6 +1377,13 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
         .filter(|v| v.has_tag_name("style"))
         .map(|n| (attr(n, "name"), n))
         .collect();
+    let lists: HashMap<_, _> = shared
+        .iter()
+        .flat_map(|d| d.descendants())
+        .chain(doc.descendants())
+        .filter(|n| n.has_tag_name("list-style"))
+        .map(|n| (attr(n, "name"), n))
+        .collect();
     let line_styles: HashMap<_, _> = shared
         .iter()
         .flat_map(|d| d.descendants())
@@ -1507,7 +1531,7 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
             if !attr(n, "transform").is_empty() {
                 report.unsupported(i, "draw:transform")
             }
-            o.text = od_content(n)?;
+            o.text = od_paragraphs(n, &lists)?;
             if let Some(style) = styles.get(attr(n, "style-name")) {
                 if let Some(t) = find(*style, "text-properties") {
                     o.font = attr(t, "font-family").to_owned();
@@ -2102,4 +2126,14 @@ fn inherited_line_style() {
     line_properties(&mut o, &styles, "derived");
     assert_eq!(o.border, "#127a02");
     assert_eq!(o.stroke, 4.);
+}
+
+#[test]
+fn impress_bullet_only_on_first_paragraph() {
+    let doc=parse(r#"<doc><list-style name="L"><list-level-style-bullet level="1" bullet-char="•"/></list-style><list style-name="L"><list-item><p>One</p><p>More</p></list-item><list-item><p>Two</p></list-item></list></doc>"#).unwrap();
+    let styles = HashMap::from([("L", find(doc.root(), "list-style").unwrap())]);
+    assert_eq!(
+        od_paragraphs(doc.root(), &styles).unwrap(),
+        "• One\nMore\n• Two"
+    );
 }
