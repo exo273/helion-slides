@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Helion Suite RC5
+
+ODP table cells use the standard vertical alignment attribute. Opening an ODP starts a protected editing session. Save proposes a separate file and export also checks for aliases of the original. Custom slide names are flagged in the import report.
+
 ODP preserves hidden slides when exchanging presentations with Impress.
 
 New installations start in English. Existing language preferences are preserved. Settings offers 14 interface languages and previews for built in and custom PNG or SVG icons. The restart notice uses the current interface language.
