@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Helion Suite RC24
+
+Render and export rotated ODP polygons and polylines with stroke caps, joins and simple dash patterns. All six shapes in the closed-shapes sample now match the reference print. Identical pages increased to 53 of 75.
+
 ### Helion Suite RC23
 
 Keep simple SVG primitives alongside a PNG fallback in ODP. All 38 presentations retained their page counts. Identical pages increased to 52 of 75.
