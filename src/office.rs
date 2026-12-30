@@ -1,3 +1,4 @@
+mod embedded;
 mod lists;
 mod master;
 mod motion;
@@ -1239,6 +1240,8 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
                     o.kind,
                     odtext(&o.text)
                 );
+            } else if let Some(object) = embedded::write(z, &mut manifest, &id, o)? {
+                slides += &format!("<draw:frame {pos}>{object}</draw:frame>");
             } else if o.kind == "text" {
                 let text_style = if o.font_independent_spacing {
                     styles += &format!(
@@ -1633,9 +1636,18 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                     .trim_start_matches("./")
                     .trim_end_matches('/');
                 let mut chart = o.clone();
-                match xml(z, &format!("{path}/content.xml"))
-                    .and_then(|s| od::read_chart(&s, &mut chart))
+                let part = xml(z, &format!("{path}/content.xml"));
+                if styles
+                    .get(attr(n, "style-name"))
+                    .and_then(|s| find(*s, "graphic-properties"))
+                    .is_none_or(|g| attr(g, "ole-draw-aspect") != "4")
+                    && let Ok(xml) = &part
+                    && embedded::read(xml, &mut o).is_some()
                 {
+                    insert(o);
+                    continue;
+                }
+                match part.and_then(|s| od::read_chart(&s, &mut chart)) {
                     Ok(()) => {
                         insert(chart);
                         continue;
