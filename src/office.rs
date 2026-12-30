@@ -1011,9 +1011,60 @@ fn read_ppt(z: &mut Z, report: &mut Report) -> Res<Deck> {
     d.validate()
 }
 const NS: &str = r#"xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:chart="urn:oasis:names:tc:opendocument:xmlns:chart:1.0" xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:presentation="urn:oasis:names:tc:opendocument:xmlns:presentation:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" office:version="1.3""#;
+fn od_inline(v: &str) -> String {
+    esc(v)
+        .replace(' ', "<text:s/>")
+        .replace('\t', "<text:tab/>")
+        .replace('\u{2028}', "<text:line-break/>")
+}
+fn od_content(n: N) -> Res<String> {
+    let mut result = String::new();
+    for (i, p) in n
+        .descendants()
+        .filter(|p| p.has_tag_name("p") || p.has_tag_name("h"))
+        .enumerate()
+    {
+        if i > 0 {
+            result.push('\n');
+        }
+        for el in p.descendants() {
+            if el.is_text() {
+                result.push_str(el.text().unwrap_or_default());
+            }
+            match el.tag_name().name() {
+                "s" => {
+                    let count = match attr(el, "c") {
+                        "" => 1,
+                        value => value
+                            .parse::<usize>()
+                            .ok()
+                            .filter(|v| (1..=100_000).contains(v))
+                            .ok_or("ODP · text:c")?,
+                    };
+                    result.extend(std::iter::repeat_n(' ', count));
+                }
+                "tab" => result.push('\t'),
+                "line-break" => result.push('\n'),
+                _ => {}
+            }
+            if result.len() > 4_000_000 {
+                return Err("ODP · text".into());
+            }
+        }
+    }
+    Ok(result)
+}
+#[test]
+fn od_spacing() {
+    let doc = parse(
+        r#"<p xmlns:text="urn:test">A<text:s text:c="3"/>B<text:tab/>C<text:line-break/>D</p>"#,
+    )
+    .unwrap();
+    assert_eq!(od_content(doc.root()).unwrap(), "A   B\tC\nD");
+}
 fn odtext(v: &str) -> String {
     v.split('\n')
-        .map(|s| format!("<text:p>{}</text:p>", esc(s)))
+        .map(|s| format!("<text:p>{}</text:p>", od_inline(s)))
         .collect()
 }
 fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
@@ -1234,11 +1285,11 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
             }
             let k = match n.tag_name().name() {
                 "notes" => {
-                    slide.notes = content(
+                    slide.notes = od_content(
                         n.descendants()
                             .find(|v| attr(*v, "class") == "notes")
                             .unwrap_or(n),
-                    );
+                    )?;
                     continue;
                 }
                 "ellipse" | "circle" => "ellipse",
@@ -1287,7 +1338,7 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
             if !attr(n, "transform").is_empty() {
                 report.unsupported(i, "draw:transform")
             }
-            o.text = content(n);
+            o.text = od_content(n)?;
             if let Some(style) = styles.get(attr(n, "style-name")) {
                 if let Some(t) = find(*style, "text-properties") {
                     o.font = attr(t, "font-family").to_owned();
@@ -1413,7 +1464,7 @@ pub fn import(p: &Path, report: &mut Report) -> Res<Deck> {
     }
 }
 pub fn write(d: &Deck, p: &Path, od: bool) -> Res<()> {
-    atomic(p, &encode(d,od)?).map_err(msg)
+    atomic(p, &encode(d, od)?).map_err(msg)
 }
 pub fn encode(d: &Deck, od: bool) -> Res<Vec<u8>> {
     let mut z = ZipWriter::new(Cursor::new(vec![]));

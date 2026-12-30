@@ -64,7 +64,7 @@ pub(super) fn table(d: &Deck, o: &Obj, id: &str, styles: &mut String) -> String 
                 c.h,
                 format!(
                     r#"<text:p><text:span text:style-name="ink{key}">{}</text:span></text:p>"#,
-                    esc(&c.content(&rows))
+                    od_inline(&c.content(&rows))
                 )
             );
         }
@@ -227,7 +227,7 @@ pub(super) fn read_table(
                     let v = if chart && !attr(c, "value").is_empty() {
                         attr(c, "value").to_string()
                     } else {
-                        content(c).replace(['\n', '\t'], " ")
+                        od_content(c)?.replace(['\n', '\t'], " ")
                     };
                     values.push(v);
                     if chart || c.has_tag_name("covered-table-cell") {
