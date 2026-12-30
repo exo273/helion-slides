@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Helion Suite RC25
+
+Import, draw and export compound ODP paths including cubic and quadratic Bézier curves. Support rotation followed by translation and limit paths to 4096 elements.
+
 ### Helion Suite RC24
 
 Render and export rotated ODP polygons and polylines with stroke caps, joins and simple dash patterns. All six shapes in the closed-shapes sample now match the reference print. Identical pages increased to 53 of 75.
