@@ -1267,6 +1267,42 @@ fn unit(s: &str) -> f64 {
     }
     0.
 }
+fn line_properties<'a>(o: &mut Obj, styles: &HashMap<&str, N<'a>>, mut key: &'a str) {
+    let mut chain = Vec::new();
+    for _ in 0..32 {
+        let Some(&style) = styles.get(key) else { break };
+        if let Some(prop) = find(style, "graphic-properties") {
+            chain.push(prop);
+        }
+        key = attr(style, "parent-style-name");
+        if key.is_empty() {
+            break;
+        }
+    }
+    let mut visible = true;
+    for prop in chain.into_iter().rev() {
+        let color = attr(prop, "stroke-color");
+        if !color.is_empty() {
+            o.border = color.into();
+        }
+        let width = attr(prop, "stroke-width");
+        if !width.is_empty() {
+            o.stroke = unit(width).max(0.1);
+        }
+        match attr(prop, "stroke") {
+            "none" => visible = false,
+            "solid" | "dash" => {
+                visible = true;
+                o.dashed = attr(prop, "stroke") == "dash";
+            }
+            _ => {}
+        }
+    }
+    if !visible {
+        o.border.clear();
+    }
+}
+
 fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
     let mut d = Deck::default();
     d.slides.clear();
@@ -1297,6 +1333,13 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
     let styles: HashMap<_, _> = doc
         .descendants()
         .filter(|v| v.has_tag_name("style"))
+        .map(|n| (attr(n, "name"), n))
+        .collect();
+    let line_styles: HashMap<_, _> = shared
+        .iter()
+        .flat_map(|d| d.descendants())
+        .chain(doc.descendants())
+        .filter(|n| n.has_tag_name("style") && attr(*n, "family") == "graphic")
         .map(|n| (attr(n, "name"), n))
         .collect();
     let footers: HashMap<_, _> = doc
@@ -1462,6 +1505,9 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                         o.stroke = unit(attr(g, "stroke-width")).max(0.1)
                     }
                 }
+            }
+            if n.has_tag_name("line") {
+                line_properties(&mut o, &line_styles, attr(n, "style-name"));
             }
             if let Some(span) = find(n, "span")
                 && let Some(style) = styles.get(attr(span, "style-name"))
@@ -2017,4 +2063,18 @@ fn named_diagonals() {
     assert_eq!(obj.kind, "line");
     assert!((obj.angle + 57.).abs() < 0.001);
     assert!((obj.x - 110.).abs() < 0.001 && (obj.y - 180.).abs() < 0.001);
+}
+
+#[test]
+fn inherited_line_style() {
+    let doc=parse(r##"<root><style name="base"><graphic-properties stroke="solid" stroke-width="3pt" stroke-color="#127a02"/></style><style name="derived" parent-style-name="base"><graphic-properties/></style></root>"##).unwrap();
+    let styles = doc
+        .descendants()
+        .filter(|n| n.has_tag_name("style"))
+        .map(|n| (attr(n, "name"), n))
+        .collect();
+    let mut o = Obj::default();
+    line_properties(&mut o, &styles, "derived");
+    assert_eq!(o.border, "#127a02");
+    assert_eq!(o.stroke, 4.);
 }
