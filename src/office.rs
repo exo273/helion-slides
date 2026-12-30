@@ -61,7 +61,6 @@ fn geom(k: &str) -> &str {
 fn original_png(o: &Obj) -> Option<Vec<u8>> {
     if o.kind != "image"
         || o.crop != 1.
-        || o.opacity != 1.
         || o.framed
         || o.oval
         || o.shadow
@@ -1178,13 +1177,21 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
                     o.stroke * 0.75
                 )
             };
-            let insets = lists::graphic(o);
+            let source = original_png(o);
+            let mut insets = lists::graphic(o);
+            if source.is_some() && o.opacity < 1. {
+                insets += &format!(r#" draw:image-opacity="{}%""#, o.opacity * 100.);
+            }
             let family = esc(if o.font.is_empty() { &d.font } else { &o.font });
             styles += &format!(
                 r##"<style:style style:family="graphic" style:name="{id}"><style:graphic-properties draw:fill="{}" draw:fill-color="#{}" draw:opacity="{:.0}%" {stroke}{insets}/><style:text-properties fo:font-family="{family}" fo:font-size="{}pt" fo:font-weight="{}" fo:color="#{}"/></style:style>"##,
                 if o.fill.is_empty() { "none" } else { "solid" },
                 hex(d, &o.fill),
-                100. * o.surface.alpha() * o.opacity,
+                if o.kind == "image" {
+                    100.
+                } else {
+                    100. * o.surface.alpha() * o.opacity
+                },
                 o.size * 0.75,
                 if o.bold { "bold" } else { "normal" },
                 hex(d, &o.ink)
@@ -1221,7 +1228,7 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
                 )
             } else if is_image(o) {
                 let k = format!("Pictures/{id}.png");
-                let encoded = match original_png(o) {
+                let encoded = match source {
                     Some(bytes) => bytes,
                     None => raster(d, o, i)?,
                 };
@@ -1690,6 +1697,15 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                 && let Ok(b) = bytes(z, attr(img, "href").trim_start_matches("./"))
             {
                 o.kind = "image".into();
+                if let Some(alpha) = styles
+                    .get(attr(n, "style-name"))
+                    .and_then(|s| find(*s, "graphic-properties"))
+                    .and_then(|g| attr(g, "image-opacity").strip_suffix('%'))
+                    .and_then(|s| s.parse::<f64>().ok())
+                    .filter(|v| (0.0..=100.).contains(v))
+                {
+                    o.opacity = alpha / 100.;
+                }
                 if let Some(source) = attr(n, "name")
                     .strip_prefix("Helion.png.")
                     .or_else(|| attr(n, "name").strip_prefix("Meridian.png."))
@@ -2212,7 +2228,7 @@ fn impress_bullet_only_on_first_paragraph() {
 }
 
 #[test]
-fn fitted_png_keeps_source_but_crop_and_opacity_require_rendering() {
+fn fitted_png_keeps_source_and_editable_opacity() {
     let mut obj = Obj::new("image", 0., 0., 80., 80.);
     obj.data = Arc::new("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=".into());
     assert_eq!(
@@ -2222,8 +2238,18 @@ fn fitted_png_keeps_source_but_crop_and_opacity_require_rendering() {
     obj.crop = 1.5;
     assert!(original_png(&obj).is_none());
     obj.crop = 1.;
-    obj.opacity = 0.5;
-    assert!(original_png(&obj).is_none());
+    obj.opacity = 0.49;
+    let mut d = Deck::default();
+    d.slides[0].objects = vec![obj.clone()];
+    let path = std::env::temp_dir().join(format!("{}.odp", glib::uuid_string_random()));
+    for _ in 0..2 {
+        write(&d, &path, true).unwrap();
+        d = read(&path).unwrap();
+        let out = &d.slides[0].objects[0];
+        assert_eq!(out.opacity, 0.49);
+        assert_eq!(out.data, obj.data);
+    }
+    std::fs::remove_file(path).unwrap();
 }
 
 #[test]
