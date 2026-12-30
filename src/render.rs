@@ -701,6 +701,31 @@ fn draw_live(c: &C, d: &Deck, o: &Obj, index: usize, live: Option<(&media::Playe
     let path = |c: &C, k: &str, w: f64, h: f64| {
         if let Some(p) = &o.outline {
             c.new_path();
+            if let Some(curve) = &p.curve {
+                use kurbo::PathEl::*;
+                for el in curve.iter() {
+                    match el {
+                        MoveTo(a) => c.move_to(a.x * w, a.y * h),
+                        LineTo(a) => c.line_to(a.x * w, a.y * h),
+                        CurveTo(a, b, d) => {
+                            c.curve_to(a.x * w, a.y * h, b.x * w, b.y * h, d.x * w, d.y * h)
+                        }
+                        QuadTo(a, b) => {
+                            let (x, y) = c.current_point().unwrap_or_default();
+                            c.curve_to(
+                                (x + 2. * a.x * w) / 3.,
+                                (y + 2. * a.y * h) / 3.,
+                                (b.x + 2. * a.x) * w / 3.,
+                                (b.y + 2. * a.y) * h / 3.,
+                                b.x * w,
+                                b.y * h,
+                            );
+                        }
+                        ClosePath => c.close_path(),
+                    }
+                }
+                return;
+            }
             for (i, [x, y]) in p.points.iter().enumerate() {
                 if i == 0 {
                     c.move_to(x * w, y * h)

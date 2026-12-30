@@ -1583,7 +1583,7 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                 {
                     item.0
                 }
-                "rect" | "custom-shape" | "polygon" | "polyline" => "rect",
+                "rect" | "custom-shape" | "polygon" | "polyline" | "path" => "rect",
                 "frame" => "text",
                 _ => {
                     report.unsupported(i, n.tag_name().name());
@@ -1631,7 +1631,7 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                 .filter(|v| v.has_tag_name("g"))
                 .last()
                 .map_or(0, |v| v.range().start + 1);
-            if !matches!(n.tag_name().name(), "polygon" | "polyline")
+            if !matches!(n.tag_name().name(), "polygon" | "polyline" | "path")
                 && !attr(n, "transform").is_empty()
             {
                 report.unsupported(i, "draw:transform")
@@ -1666,13 +1666,13 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                     }
                 }
             }
-            if matches!(n.tag_name().name(), "polygon" | "polyline") {
+            if matches!(n.tag_name().name(), "polygon" | "polyline" | "path") {
                 let prop = line_styles
                     .get(attr(n, "style-name"))
                     .and_then(|s| find(*s, "graphic-properties"));
                 let dash = prop.and_then(|p| dash_styles.get(attr(p, "stroke-dash")).copied());
                 if vector::polygon(n, &mut o, prop, dash).is_none() {
-                    report.unsupported(i, "draw:points");
+                    report.unsupported(i, n.tag_name().name());
                     continue;
                 }
             }

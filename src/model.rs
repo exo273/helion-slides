@@ -2,11 +2,25 @@ use super::*;
 use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PolyPath {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub curve: Option<kurbo::BezPath>,
     pub points: Vec<[f64; 2]>,
     pub closed: bool,
     pub join: u8,
     pub cap: u8,
     pub dash: [u16; 2],
+}
+impl PolyPath {
+    pub fn valid_curve(path: &kurbo::BezPath) -> bool {
+        if !(2..=4096).contains(&path.elements().len())
+            || !matches!(path.elements().first(), Some(kurbo::PathEl::MoveTo(_)))
+            || !path.is_finite()
+        {
+            return false;
+        }
+        let r = path.control_box();
+        r.x0 >= -100. && r.y0 >= -100. && r.x1 <= 100. && r.y1 <= 100.
+    }
 }
 pub const THEMES: [(&str, [&str; 4]); 13] = [
     ("Helion", ["#fff9f2", "#292236", "#e44c34", "#f6b452"]),
@@ -465,8 +479,10 @@ impl Deck {
                             || o.spacing <= 0.
                             || o.gap < 0.
                             || o.outline.as_ref().is_some_and(|p| {
-                                !(2..=4096).contains(&p.points.len())
-                                    || !p.points.iter().flatten().all(|n| n.abs() <= 100.)
+                                p.curve.as_ref().map_or_else(
+                                    || !(2..=4096).contains(&p.points.len()),
+                                    |c| !p.points.is_empty() || !PolyPath::valid_curve(c),
+                                ) || !p.points.iter().flatten().all(|n| n.abs() <= 100.)
                                     || p.dash.contains(&0)
                             })
                             || o.stroke < 0.

@@ -91,17 +91,34 @@ pub(super) fn polygon(n: N, o: &mut Obj, prop: Option<N>, dash: Option<N>) -> Op
     let [x, y, w, h] = v.as_slice() else {
         return None;
     };
-    let pts = nums(attr(n, "points"))?;
-    if *w <= 0. || *h <= 0. || pts.len() < 4 || pts.len() % 2 != 0 {
+    if *w <= 0. || *h <= 0. {
         return None;
     }
-    let points: Vec<_> = pts
-        .chunks_exact(2)
-        .map(|p| [(p[0] - x) / w, (p[1] - y) / h])
-        .collect();
-    if !points.iter().flatten().all(|v| v.abs() <= 100.) {
-        return None;
-    }
+    let (points, curve) = if n.has_tag_name("path") {
+        let data = attr(n, "d");
+        if data.len() > 131072 {
+            return None;
+        }
+        let matrix = kurbo::Affine::new([1. / w, 0., 0., 1. / h, -x / w, -y / h]);
+        let path = matrix * kurbo::BezPath::from_svg(data).ok()?;
+        if !PolyPath::valid_curve(&path) {
+            return None;
+        }
+        (Vec::new(), Some(path))
+    } else {
+        let pts = nums(attr(n, "points"))?;
+        if pts.len() < 4 || pts.len() % 2 != 0 {
+            return None;
+        }
+        let points: Vec<_> = pts
+            .chunks_exact(2)
+            .map(|p| [(p[0] - x) / w, (p[1] - y) / h])
+            .collect();
+        if !points.iter().flatten().all(|v| v.abs() <= 100.) {
+            return None;
+        }
+        (points, None)
+    };
     let transform = attr(n, "transform").trim();
     if !transform.is_empty() {
         let raw = transform
@@ -144,6 +161,7 @@ pub(super) fn polygon(n: N, o: &mut Obj, prop: Option<N>, dash: Option<N>) -> Op
         o.fill.clear();
     }
     o.outline = Some(PolyPath {
+        curve,
         points,
         closed: n.has_tag_name("polygon"),
         join,
@@ -158,20 +176,29 @@ pub(super) fn element(o: &Obj, p: &PolyPath, id: &str, target: &str) -> String {
     let (s, c) = o.angle.to_radians().sin_cos();
     let tx = o.x - ((c - 1.) * o.w - s * o.h) / 2.;
     let ty = o.y - (s * o.w + (c - 1.) * o.h) / 2.;
-    let pts = p
-        .points
-        .iter()
-        .map(|[x, y]| {
-            format!(
-                "{},{}",
-                (x * 1000000.).round() as i64,
-                (y * 1000000.).round() as i64
-            )
-        })
-        .collect::<Vec<_>>()
-        .join(" ");
+    let (tag, attr_name, pts) = if let Some(path) = &p.curve {
+        (
+            "path",
+            "svg:d",
+            (kurbo::Affine::scale(1000000.) * path).to_svg(),
+        )
+    } else {
+        let pts = p
+            .points
+            .iter()
+            .map(|[x, y]| {
+                format!(
+                    "{},{}",
+                    (x * 1000000.).round() as i64,
+                    (y * 1000000.).round() as i64
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(" ");
+        (tag, "draw:points", pts)
+    };
     format!(
-        r#"<draw:{tag} xml:id="{target}" draw:style-name="{id}" svg:width="{}pt" svg:height="{}pt" draw:transform="rotate ({}) translate ({}pt {}pt)" svg:viewBox="0 0 1000000 1000000" draw:points="{pts}"/>"#,
+        r#"<draw:{tag} xml:id="{target}" draw:style-name="{id}" svg:width="{}pt" svg:height="{}pt" draw:transform="rotate ({}) translate ({}pt {}pt)" svg:viewBox="0 0 1000000 1000000" {attr_name}="{pts}"/>"#,
         o.w * 0.75,
         o.h * 0.75,
         -o.angle.to_radians(),
@@ -184,6 +211,7 @@ fn rotated_polyline_roundtrip() {
     let mut o = Obj::new("rect", 45., 100., 160., 210.);
     o.angle = 73.;
     let p = PolyPath {
+        curve: None,
         closed: false,
         points: vec![[0., 0.], [0.5, 1.], [1., 0.]],
         join: 0,
@@ -196,4 +224,23 @@ fn rotated_polyline_roundtrip() {
     polygon(find(doc.root(), "polyline").unwrap(), &mut copy, None, None).unwrap();
     assert!((o.x - copy.x).abs() + (o.y - copy.y).abs() + (o.angle - copy.angle).abs() < 1e-6);
     assert_eq!(copy.outline.unwrap().points, p.points);
+}
+
+#[test]
+fn compound_curve_roundtrip() {
+    let xml = format!(
+        r#"<root {NS}><draw:path svg:viewBox="10 20 100 200" svg:d="M10 20c0 100 50 200 100 200Z M20 40Q60 120 90 180"/></root>"#
+    );
+    let doc = parse(&xml).unwrap();
+    let mut o = Obj::new("rect", 10., 20., 200., 100.);
+    polygon(find(doc.root(), "path").unwrap(), &mut o, None, None).unwrap();
+    let p = o.outline.as_ref().unwrap();
+    let xml = format!("<root {NS}>{}</root>", element(&o, p, "A", "id1"));
+    let doc = parse(&xml).unwrap();
+    let mut copy = Obj::new("rect", 0., 0., o.w, o.h);
+    polygon(find(doc.root(), "path").unwrap(), &mut copy, None, None).unwrap();
+    let curve = copy.outline.unwrap().curve.unwrap();
+    assert_eq!(curve.elements().len(), 5);
+    assert!(matches!(curve.elements()[1],kurbo::PathEl::CurveTo(_,_,p) if p.x==1. && p.y==1.));
+    assert!(matches!(curve.elements()[4], kurbo::PathEl::QuadTo(..)));
 }
