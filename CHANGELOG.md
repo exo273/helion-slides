@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Helion Suite RC14
+
+ODP exchange preserves font-independent line spacing on text frames, inherited solid master colors, unfilled master backgrounds and page margins for border-sized backgrounds. Per-master page dimensions and bitmap fills remain limited.
+
 ### Helion Suite RC13
 
 ODP text boxes retain padding, vertical alignment, paragraph margins and first-paragraph alignment and line spacing. Link hit testing follows the vertical text offset. Impress text baselines can still differ.
