@@ -415,5 +415,8 @@
   "PPTX y ODP pueden cambiar efectos y objetos. Guarda una copia MSLIDE para conservar la edición completa.": "Τα PPTX και ODP μπορεί να αλλάξουν εφέ και αντικείμενα. Κρατήστε αντίγραφο MSLIDE για πλήρη επεξεργασία.",
   "Icono de la aplicación": "Εικονίδιο εφαρμογής",
   "Automático": "Αυτόματο",
-  "Completo": "Πλήρες"
+  "Completo": "Πλήρες",
+  "Cierra y vuelve a abrir la aplicación para usar el nuevo idioma.": "Κλείστε και ανοίξτε ξανά την εφαρμογή για να χρησιμοποιήσετε τη νέα γλώσσα.",
+  "Elegir icono…": "Επιλογή εικονιδίου…",
+  "Elige un archivo PNG o SVG válido de hasta 5 MB.": "Επιλέξτε έγκυρο αρχείο PNG ή SVG έως 5 MB."
 }

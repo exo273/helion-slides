@@ -415,5 +415,8 @@
   "PPTX y ODP pueden cambiar efectos y objetos. Guarda una copia MSLIDE para conservar la edición completa.": "PPTX și ODP pot modifica efectele și obiectele. Păstrează o copie MSLIDE pentru editare completă.",
   "Icono de la aplicación": "Pictograma aplicației",
   "Automático": "Automat",
-  "Completo": "Complet"
+  "Completo": "Complet",
+  "Cierra y vuelve a abrir la aplicación para usar el nuevo idioma.": "Închide și redeschide aplicația pentru a folosi noua limbă.",
+  "Elegir icono…": "Alege pictograma…",
+  "Elige un archivo PNG o SVG válido de hasta 5 MB.": "Alege un fișier PNG sau SVG valid de cel mult 5 MB."
 }

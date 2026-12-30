@@ -415,5 +415,8 @@
   "PPTX y ODP pueden cambiar efectos y objetos. Guarda una copia MSLIDE para conservar la edición completa.": "PPTX et ODP peuvent modifier les effets et les objets. Gardez une copie MSLIDE pour toutes les fonctions d’édition.",
   "Icono de la aplicación": "Icône de l’application",
   "Automático": "Automatique",
-  "Completo": "Complet"
+  "Completo": "Complet",
+  "Cierra y vuelve a abrir la aplicación para usar el nuevo idioma.": "Fermez puis rouvrez l’application pour utiliser la nouvelle langue.",
+  "Elegir icono…": "Choisir une icône…",
+  "Elige un archivo PNG o SVG válido de hasta 5 MB.": "Choisissez un fichier PNG ou SVG valide de 5 Mo maximum."
 }

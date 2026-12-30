@@ -415,5 +415,8 @@
   "PPTX y ODP pueden cambiar efectos y objetos. Guarda una copia MSLIDE para conservar la edición completa.": "У PPTX та ODP ефекти й об’єкти можуть змінитися. Збережіть копію MSLIDE для повного редагування.",
   "Icono de la aplicación": "Піктограма програми",
   "Automático": "Автоматично",
-  "Completo": "Повна"
+  "Completo": "Повна",
+  "Cierra y vuelve a abrir la aplicación para usar el nuevo idioma.": "Закрийте й знову відкрийте програму, щоб застосувати нову мову.",
+  "Elegir icono…": "Вибрати піктограму…",
+  "Elige un archivo PNG o SVG válido de hasta 5 MB.": "Виберіть дійсний файл PNG або SVG розміром до 5 МБ."
 }
