@@ -327,9 +327,9 @@ fn settings(
 fn wire(u: &Rc<Ui>, bar: &gtk::HeaderBar, inline: Option<&Rc<Ui>>) {
     let paths = dictionaries();
     let mut prefs = Preferences::load();
-    if prefs.dictionary == "es_ES"
-        && !paths.contains_key("es_ES")
-        && let Some(code) = paths.keys().find(|s| s.starts_with("es_") || *s == "es")
+    if prefs.dictionary == "en_US"
+        && !paths.contains_key("en_US")
+        && let Some(code) = paths.keys().find(|s| s.starts_with("en_") || *s == "en")
     {
         prefs.dictionary = code.clone()
     }
