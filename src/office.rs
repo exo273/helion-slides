@@ -1381,6 +1381,7 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
         .map(|n| (attr(n, "name"), n.text().unwrap_or("")))
         .collect();
     let pages = doc.descendants().filter(|v| v.has_tag_name("page"));
+    let backgrounds = shared.as_ref().map(master::backgrounds).unwrap_or_default();
     let primary = if masters.contains_key("Helion0") {
         "Helion0"
     } else {
@@ -1401,6 +1402,11 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
             slide.page_name = name.into();
         }
         let master_name = attr(p, "master-page-name");
+        slide.bg = backgrounds
+            .get(master_name)
+            .copied()
+            .unwrap_or_default()
+            .into();
         let base = masters.get(master_name).unwrap_or(&d);
         let mut local = base.style_only();
         if let Some(value) = footers.get(attr(p, "use-footer-name")) {
@@ -1410,7 +1416,13 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
             && let Some(bg) = find(*style, "drawing-page-properties")
         {
             slide.hidden = attr(bg, "visibility") == "hidden";
-            slide.bg = attr(bg, "fill-color").into();
+            if attr(bg, "fill") == "none"
+                || attr(bg, "background-visible") == "false" && attr(bg, "fill").is_empty()
+            {
+                slide.bg = "#ffffff".into();
+            } else if !attr(bg, "fill-color").is_empty() {
+                slide.bg = attr(bg, "fill-color").into();
+            }
             motion::page_style(bg, &mut slide, i, report);
             if attr(bg, "display-footer") == "false" && !attr(p, "use-footer-name").is_empty() {
                 local.footer.clear();

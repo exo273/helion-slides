@@ -172,3 +172,30 @@ fn shared() {
     super::write(&d, &path, true).unwrap();
     check(&super::read(&path).unwrap());
 }
+
+// Page styles and master styles live in separate XML parts.
+pub(super) fn backgrounds<'a>(doc: &'a Document<'_>) -> HashMap<&'a str, &'a str> {
+    let colors: HashMap<_, _> = doc
+        .descendants()
+        .filter(|s| s.has_tag_name("style") && attr(*s, "family") == "drawing-page")
+        .filter_map(|s| {
+            let props = find(s, "drawing-page-properties")?;
+            let color = attr(props, "fill-color");
+            (attr(props, "fill") == "solid"
+                && color.len() == 7
+                && color.starts_with('#')
+                && color[1..].bytes().all(|b| b.is_ascii_hexdigit()))
+            .then_some((attr(s, "name"), color))
+        })
+        .collect();
+    doc.descendants()
+        .filter(|m| m.has_tag_name("master-page"))
+        .filter_map(|m| Some((attr(m, "name"), *colors.get(attr(m, "style-name"))?)))
+        .collect()
+}
+
+#[test]
+fn master_color_is_scoped_to_its_page() {
+    let doc=parse(r##"<root><style name="s" family="drawing-page"><drawing-page-properties fill="solid" fill-color="#128AFE"/></style><master-page name="A" style-name="s"/><master-page name="B" style-name="other"/></root>"##).unwrap();
+    assert_eq!(backgrounds(&doc), HashMap::from([("A", "#128AFE")]));
+}
