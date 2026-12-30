@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Helion Suite RC16
+
+Zero-width strokes render as hairlines at the current zoom. Added an opt-in GTK canvas capture test.
+
 ### Helion Suite RC15
 
 ODP import and export retain text frame auto-shrink, the first paragraph’s left inset for auto-fitted text, paragraph font fallback and zero-width hairlines. Mixed paragraph indents can still differ.
