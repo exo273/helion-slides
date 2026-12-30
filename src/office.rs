@@ -1111,11 +1111,12 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
         r#"<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3"><manifest:file-entry manifest:full-path="/" manifest:media-type="{mime}"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/>"#
     );
     let (shared, masters, names) = master::write(d, z, &mut manifest)?;
+    let [top, bottom, left, right] = d.odp_margins.map(|v| v.clamp(0., 10000.) * 2.54 / 96.);
     put(
         z,
         "styles.xml",
         format!(
-            r#"<office:document-styles {NS}><office:styles/><office:automatic-styles>{shared}<style:page-layout style:name="size"><style:page-layout-properties fo:margin-top="0cm" fo:margin-bottom="0cm" fo:margin-left="0cm" fo:margin-right="0cm" fo:page-width="{:.4}cm" fo:page-height="{:.4}cm" style:print-orientation="landscape"/></style:page-layout></office:automatic-styles><office:master-styles>{masters}</office:master-styles></office:document-styles>"#,
+            r#"<office:document-styles {NS}><office:styles/><office:automatic-styles>{shared}<style:page-layout style:name="size"><style:page-layout-properties fo:margin-top="{top:.4}cm" fo:margin-bottom="{bottom:.4}cm" fo:margin-left="{left:.4}cm" fo:margin-right="{right:.4}cm" fo:page-width="{:.4}cm" fo:page-height="{:.4}cm" style:print-orientation="landscape"/></style:page-layout></office:automatic-styles><office:master-styles>{masters}</office:master-styles></office:document-styles>"#,
             d.w * 2.54 / 96.,
             d.h * 2.54 / 96.
         ),
@@ -1128,7 +1129,7 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
         let d = scoped.as_ref().unwrap_or(d);
         let transition = motion::transition(s);
         styles += &format!(
-            r##"<style:style style:name="bg{i}" style:family="drawing-page"><style:drawing-page-properties {transition} presentation:visibility="{}" draw:fill="solid" draw:fill-color="#{}"/></style:style>"##,
+            r##"<style:style style:name="bg{i}" style:family="drawing-page"><style:drawing-page-properties draw:background-size="border" {transition} presentation:visibility="{}" draw:fill="solid" draw:fill-color="#{}"/></style:style>"##,
             if s.hidden { "hidden" } else { "visible" },
             hex(d, if s.bg.is_empty() { "paper" } else { &s.bg })
         );
@@ -1351,6 +1352,14 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
             })
             .or_else(|| find(doc.root(), "page-layout-properties"))
     {
+        d.odp_margins = ["margin-top", "margin-bottom", "margin-left", "margin-right"].map(|key| {
+            let v = unit(attr(p, key));
+            if v.is_finite() {
+                v.clamp(0., 10000.)
+            } else {
+                0.
+            }
+        });
         let (w, h) = (unit(attr(p, "page-width")), unit(attr(p, "page-height")));
         if w > 0. && h > 0. {
             d.w = w;

@@ -180,6 +180,9 @@ pub(super) fn backgrounds<'a>(doc: &'a Document<'_>) -> HashMap<&'a str, &'a str
         .filter(|s| s.has_tag_name("style") && attr(*s, "family") == "drawing-page")
         .filter_map(|s| {
             let props = find(s, "drawing-page-properties")?;
+            if attr(props, "fill") == "none" {
+                return Some((attr(s, "name"), "#ffffff"));
+            }
             let color = attr(props, "fill-color");
             (attr(props, "fill") == "solid"
                 && color.len() == 7

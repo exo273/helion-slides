@@ -54,6 +54,7 @@ impl Deck {
     }
     pub fn style_only(&self) -> Self {
         Self {
+            odp_margins: self.odp_margins,
             w: self.w,
             h: self.h,
             slides: vec![],
@@ -79,6 +80,7 @@ impl Deck {
     pub fn local_style(&self, i: usize) -> Option<Self> {
         let b = self.slides[i].local.as_ref()?;
         Some(Self {
+            odp_margins: self.odp_margins,
             slides: vec![],
             table_styles: self.table_styles.clone(),
             w: self.w,
