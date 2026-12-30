@@ -1,3 +1,4 @@
+mod lists;
 mod master;
 mod motion;
 mod od;
@@ -1045,9 +1046,9 @@ fn od_inline(v: &str) -> String {
         .replace('\u{2028}', "<text:line-break/>")
 }
 fn od_content(n: N) -> Res<String> {
-    od_paragraphs(n, &HashMap::new())
+    od_paragraphs(n, &HashMap::new(), &mut Vec::new())
 }
-fn od_paragraphs(n: N, lists: &HashMap<&str, N>) -> Res<String> {
+fn od_paragraphs(n: N, lists: &HashMap<&str, N>, paras: &mut Vec<Para>) -> Res<String> {
     let mut result = String::new();
     for (i, p) in n
         .descendants()
@@ -1057,20 +1058,7 @@ fn od_paragraphs(n: N, lists: &HashMap<&str, N>) -> Res<String> {
         if i > 0 {
             result.push('\n');
         }
-        // Slides stores bullets as editable characters. Only mark the first
-        // paragraph of each item, leaving continuation paragraphs untouched.
-        if let Some(item) = p.parent_element().filter(|n| n.has_tag_name("list-item"))
-            && p.prev_sibling_element().is_none()
-            && let Some(list) = item.parent_element().filter(|n| n.has_tag_name("list"))
-            && let Some(style) = lists.get(attr(list, "style-name"))
-            && let Some(rule) = style
-                .children()
-                .find(|n| n.has_tag_name("list-level-style-bullet") && attr(*n, "level") == "1")
-            && let Some(mark) = attr(rule, "bullet-char").chars().next()
-        {
-            result.push(mark);
-            result.push(' ');
-        }
+        paras.push(lists::paragraph(p, lists));
         for el in p.descendants() {
             if el.is_text() {
                 result.push_str(el.text().unwrap_or_default());
@@ -1252,12 +1240,7 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
             } else if o.kind == "text" {
                 slides += &format!(
                     "<draw:frame {pos}><draw:text-box>{}</draw:text-box></draw:frame>",
-                    odtext(&o.text)
-                        .replace(
-                            "<text:p>",
-                            &format!(r#"<text:p><text:span text:style-name="t{id}">"#)
-                        )
-                        .replace("</text:p>", "</text:span></text:p>")
+                    lists::write(o, &id, &mut styles)
                 )
             } else {
                 let tag = if o.kind == "ellipse" {
@@ -1531,7 +1514,10 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
             if !attr(n, "transform").is_empty() {
                 report.unsupported(i, "draw:transform")
             }
-            o.text = od_paragraphs(n, &lists)?;
+            o.text = od_paragraphs(n, &lists, &mut o.paras)?;
+            if o.paras.iter().all(|p| *p == Para::default()) {
+                o.paras.clear();
+            }
             if let Some(style) = styles.get(attr(n, "style-name")) {
                 if let Some(t) = find(*style, "text-properties") {
                     o.font = attr(t, "font-family").to_owned();
@@ -2132,10 +2118,12 @@ fn inherited_line_style() {
 fn impress_bullet_only_on_first_paragraph() {
     let doc=parse(r#"<doc><list-style name="L"><list-level-style-bullet level="1" bullet-char="•"/></list-style><list style-name="L"><list-item><p>One</p><p>More</p></list-item><list-item><p>Two</p></list-item></list></doc>"#).unwrap();
     let styles = HashMap::from([("L", find(doc.root(), "list-style").unwrap())]);
+    let mut paras = vec![];
     assert_eq!(
-        od_paragraphs(doc.root(), &styles).unwrap(),
-        "• One\nMore\n• Two"
+        od_paragraphs(doc.root(), &styles, &mut paras).unwrap(),
+        "One\nMore\nTwo"
     );
+    assert_eq!(paras.iter().map(|p| p.list).collect::<Vec<_>>(), [1, 0, 1]);
 }
 
 #[test]
