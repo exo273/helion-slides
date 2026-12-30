@@ -7,6 +7,7 @@ mod motion;
 mod od;
 mod report;
 mod shapes;
+mod vector;
 pub use report::Report;
 mod charts;
 mod text;
@@ -1228,6 +1229,27 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
                 )
             } else if is_image(o) {
                 let k = format!("Pictures/{id}.png");
+                let mut vector = String::new();
+                if source.is_none()
+                    && o.kind == "image"
+                    && o.crop == 1.
+                    && !o.oval
+                    && !o.framed
+                    && !o.shadow
+                    && o.opacity == 1.
+                    && (o.stroke == 0. || o.border.is_empty())
+                    && o.data.len() < 1_400_000
+                    && let Some(svg) = vector::basic_svg(&glib::base64_decode(o.data.as_str()))
+                {
+                    let path = format!("Pictures/{id}.svg");
+                    put(z, &path, svg)?;
+                    manifest += &format!(
+                        r#"<manifest:file-entry manifest:full-path="{path}" manifest:media-type="image/svg+xml"/>"#
+                    );
+                    vector = format!(
+                        r#"<draw:image xlink:href="{path}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>"#
+                    );
+                }
                 let encoded = match source {
                     Some(bytes) => bytes,
                     None => raster(d, o, i)?,
@@ -1237,7 +1259,7 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
                     r#"<manifest:file-entry manifest:full-path="{k}" manifest:media-type="image/png"/>"#
                 );
                 slides += &format!(
-                    r#"<draw:frame {pos} {marker}><draw:image xlink:href="{k}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>"#
+                    r#"<draw:frame {pos} {marker}>{vector}<draw:image xlink:href="{k}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>"#
                 )
             } else if crate::shapes::lookup(&o.kind).is_some()
                 && (!matches!(o.kind.as_str(), "rect" | "ellipse")
