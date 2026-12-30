@@ -53,6 +53,27 @@ fn fill(d: &Deck, s: &str) -> String {
 fn geom(k: &str) -> &str {
     crate::shapes::lookup(k).map_or("rect", |it| it.2)
 }
+// Avoid a second antialiasing pass when an unedited image fits the ODP frame.
+fn original_png(o: &Obj) -> Option<Vec<u8>> {
+    if o.kind != "image"
+        || o.crop != 1.
+        || o.opacity != 1.
+        || o.framed
+        || o.oval
+        || o.shadow
+        || o.stroke > 0. && !o.border.is_empty()
+    {
+        return None;
+    }
+    let bytes = glib::base64_decode(o.data.as_str());
+    if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return None;
+    }
+    let w = u32::from_be_bytes(bytes.get(16..20)?.try_into().ok()?) as f64;
+    let h = u32::from_be_bytes(bytes.get(20..24)?.try_into().ok()?) as f64;
+    let ratio = o.w * h / (o.h * w);
+    ((ratio - 1.).abs() < 0.001).then_some(bytes)
+}
 fn raster(d: &Deck, o: &Obj, _i: usize) -> Res<Vec<u8>> {
     let mut tmp = d.style_only();
     tmp.w = o.w.clamp(1., 4096.);
@@ -1190,7 +1211,11 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
                 )
             } else if is_image(o) {
                 let k = format!("Pictures/{id}.png");
-                put(z, &k, raster(d, o, i)?)?;
+                let encoded = match original_png(o) {
+                    Some(bytes) => bytes,
+                    None => raster(d, o, i)?,
+                };
+                put(z, &k, encoded)?;
                 manifest += &format!(
                     r#"<manifest:file-entry manifest:full-path="{k}" manifest:media-type="image/png"/>"#
                 );
