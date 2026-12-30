@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Helion Suite RC9
+
+Slides now writes native ODP timing for fade, slide and push transitions and five object effects. Supported presets retain click order, delays, durations and concurrent or sequential starts. Other directions, custom paths and interactive triggers may change or be omitted.
+
+Shared and local Helion masters carry footers, page numbers and logo images. Logos are rendered as PNG. Arbitrary third-party master layouts are not reconstructed. Editable charts support data arranged by row on import. Doughnuts use circular series and distinct point colors.
+
+The validation workflow checks seven ODF 1.3 packages and reopens three presentations saved by LibreOffice Impress. These checks cover structure and editable data. They do not measure animation playback fidelity.
+
 ### Helion Suite RC5
 
 ODP table cells use the standard vertical alignment attribute. Opening an ODP starts a protected editing session. Save proposes a separate file and export also checks for aliases of the original. Custom slide names are flagged in the import report.
