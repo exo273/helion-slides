@@ -1,6 +1,14 @@
 use super::*;
 use serde::{Deserialize, Serialize};
 pub const LIMIT: &str = "Máximo 80 filas y 32 columnas";
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct CellMetrics {
+    pub row: usize,
+    pub col: usize,
+    // Points, clockwise from the top.
+    pub padding: [Option<f64>; 4],
+    pub widths: [Option<f64>; 4],
+}
 pub type Rows = Vec<Vec<String>>;
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
@@ -16,6 +24,8 @@ pub struct Style {
     // Sparse overrides. Middle is the native default, true means bottom.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub alignment: Vec<(usize, usize, bool)>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub metrics: Vec<CellMetrics>,
     pub series: Vec<String>,
     pub legend: bool,
     pub axes: bool,
@@ -25,7 +35,16 @@ pub struct Style {
 }
 impl Style {
     pub fn valid(&self) -> bool {
-        self.widths
+        self.metrics.iter().all(|m| {
+            m.row < 80
+                && m.col < 32
+                && m.padding
+                    .iter()
+                    .chain(&m.widths)
+                    .flatten()
+                    .all(|x| (0.0..=1000.).contains(x))
+        }) && self
+            .widths
             .iter()
             .chain(&self.heights)
             .all(|v| (0.000001..=1e10).contains(v))
@@ -67,6 +86,7 @@ pub fn set(o: &mut Obj, rows: Rows) -> Res<()> {
         .collect::<Vec<_>>()
         .join("\n");
     o.sheet.heights.truncate(h);
+    o.sheet.metrics.retain(|m| m.row < h && m.col < w);
     o.sheet.alignment.retain(|&(r, k, _)| r < h && k < w);
     o.sheet.widths.truncate(w);
     o.sheet.series.truncate(w.saturating_sub(1));
@@ -544,6 +564,16 @@ fn remove_table_item(o: &mut Obj, row: Option<usize>, col: usize) {
         }
         &mut o.sheet.widths
     };
+    o.sheet.metrics.retain_mut(|m| {
+        let pos = if vertical { &mut m.row } else { &mut m.col };
+        if *pos == index {
+            return false;
+        }
+        if *pos > index {
+            *pos -= 1;
+        }
+        true
+    });
     o.sheet.alignment.retain_mut(|(r, k, _)| {
         let pos = if vertical { r } else { k };
         if *pos == index {

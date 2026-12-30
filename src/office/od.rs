@@ -40,8 +40,12 @@ pub(super) fn table(d: &Deck, o: &Obj, id: &str, styles: &mut String) -> String 
                 .iter()
                 .find(|v| (v.0, v.1) == (r, k))
                 .map_or("middle", |v| if v.2 { "bottom" } else { "top" });
+            let metrics = o.sheet.metrics.iter().find(|m| (m.row, m.col) == (r, k));
             let mut border = String::new();
             for (i, side) in ["top", "right", "bottom", "left"].iter().enumerate() {
+                if let Some(p) = metrics.and_then(|m| m.padding[i]) {
+                    border += &format!(r#" fo:padding-{side}="{p}pt""#);
+                }
                 let v = c
                     .edges
                     .as_ref()
@@ -49,7 +53,11 @@ pub(super) fn table(d: &Deck, o: &Obj, id: &str, styles: &mut String) -> String 
                 let line = if v.is_empty() {
                     "none".into()
                 } else {
-                    format!("0.75pt solid #{}", hex(d, v))
+                    format!(
+                        "{}pt solid #{}",
+                        metrics.and_then(|m| m.widths[i]).unwrap_or(0.75),
+                        hex(d, v)
+                    )
                 };
                 border += &format!(r#" fo:border-{side}="{line}""#)
             }
@@ -203,6 +211,7 @@ pub(super) fn read_table(
 ) -> Res<sheet::Rows> {
     let mut rows = vec![];
     let mut defaults = Vec::new();
+    let mut plain_header = true;
     let mut inks = [None; 5];
     let mut mixed = [false; 5];
     let mut sizes = Vec::new();
@@ -321,6 +330,13 @@ pub(super) fn read_table(
                     } else {
                         ink
                     };
+                    let ink = if ink.is_empty()
+                        && property("text-properties", "use-window-font-color") == "true"
+                    {
+                        "#000000"
+                    } else {
+                        ink
+                    };
                     if let Some(rgb) = ink
                         .strip_prefix('#')
                         .filter(|v| v.len() == 6 && v.bytes().all(|b| b.is_ascii_hexdigit()))
@@ -333,6 +349,15 @@ pub(super) fn read_table(
                         inks[role] = Some(value);
                     }
                     let bg = field("background-color");
+                    if r == 0 {
+                        plain_header &= bg.starts_with('#')
+                            && (property("text-properties", "font-weight") == "normal"
+                                || (!property("graphic-properties", "fill").is_empty()
+                                    && property("text-properties", "font-weight").is_empty()))
+                            && find(c, "span").is_none_or(|n| {
+                                prop(n, styles, "text-properties", "font-weight") != "bold"
+                            });
+                    }
                     if w > 1 || bg.starts_with('#') {
                         o.cells.push((
                             r,
@@ -353,6 +378,40 @@ pub(super) fn read_table(
                             let v = field(key);
                             if v.is_empty() { field("border") } else { v }
                         });
+                    let points = |v: &str| {
+                        let n = unit(v) * 0.75;
+                        (["pt", "cm", "mm", "in", "px"]
+                            .iter()
+                            .any(|suffix| v.ends_with(suffix))
+                            && (0.0..=1000.).contains(&n)
+                            && (n > 0. || v.starts_with('0')))
+                        .then_some(n)
+                    };
+                    let widths = edges.map(|v| {
+                        points(v.split_whitespace().next().unwrap_or("")).filter(|n| *n != 0.75)
+                    });
+                    let padding = [
+                        "padding-top",
+                        "padding-right",
+                        "padding-bottom",
+                        "padding-left",
+                    ]
+                    .map(|key| {
+                        ["table-cell-properties", "graphic-properties"]
+                            .into_iter()
+                            .find_map(|family| {
+                                points(property(family, key))
+                                    .or_else(|| points(property(family, "padding")))
+                            })
+                    });
+                    if padding.iter().chain(&widths).any(Option::is_some) {
+                        o.sheet.metrics.push(sheet::CellMetrics {
+                            row: r,
+                            col: k,
+                            widths,
+                            padding,
+                        });
+                    }
                     if !name.starts_with("HelionGrid")
                         && !name.starts_with("MeridianGrid")
                         && edges.iter().any(|v| !v.is_empty())
@@ -388,6 +447,13 @@ pub(super) fn read_table(
         if conflict {
             *ink = None;
         }
+    }
+    if !chart && plain_header && inks[0].is_some() && (rows.len() == 1 || inks[0] == inks[2]) {
+        o.sheet.look.header = false;
+        inks[2] = inks[0];
+    }
+    if !chart && o.sheet.look.stripes {
+        inks[1] = inks[2];
     }
     if inks.iter().any(Option::is_some) {
         o.sheet.look.inks = Some(inks);
@@ -568,17 +634,24 @@ fn charts() {
 
 #[test]
 fn impress_row_colors_and_alignment() {
-    let xml = r##"<doc><style name="Blue"><graphic-properties fill="solid" fill-color="#123456" textarea-vertical-align="bottom"/><paragraph-properties border="1pt solid #010203"/><text-properties color="#ffeeaa"/></style><table><table-row default-cell-style-name="Blue"><table-cell><p>Text</p></table-cell></table-row></table></doc>"##;
+    let xml = r##"<doc><style name="Blue"><graphic-properties fill="solid" fill-color="#123456" textarea-vertical-align="bottom" padding-top="4pt"/><paragraph-properties border="1pt solid #010203"/><text-properties color="#ffeeaa"/></style><table><table-row default-cell-style-name="Blue"><table-cell><p>Text</p></table-cell></table-row></table></doc>"##;
     let doc = parse(xml).unwrap();
     let styles = HashMap::from([("Blue", find(doc.root(), "style").unwrap())]);
     let mut o = Obj::new("table", 0., 0., 400., 200.);
     let rows = read_table(find(doc.root(), "table").unwrap(), &mut o, &styles, false).unwrap();
     sheet::set(&mut o, rows).unwrap();
+    assert!(!o.sheet.look.header);
     assert_eq!(o.sheet.alignment, [(0, 0, true)]);
     assert_eq!(o.sheet.edges[0].2[0], "#010203");
     let mut out = String::new();
     table(&Deck::default(), &o, "test", &mut out);
-    for expected in ["#123456", "#ffeeaa", "vertical-align=\"bottom\""] {
+    for expected in [
+        r#"padding-top="4pt""#,
+        "1pt solid #010203",
+        "#123456",
+        "#ffeeaa",
+        "vertical-align=\"bottom\"",
+    ] {
         assert!(out.contains(expected), "{out}");
     }
 }
