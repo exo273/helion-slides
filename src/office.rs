@@ -1192,10 +1192,19 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
                 String::new()
             };
             let target = motion::target(o, i, j);
+            let location = if o.angle != 0.
+                && matches!(o.kind.as_str(), "rect" | "ellipse" | "text" | "image")
+            {
+                vector::transform(o)
+            } else {
+                format!(
+                    r#"svg:x="{}pt" svg:y="{}pt""#,
+                    o.x * 0.75,
+                    (o.y + crate::shapes::path_offset(o)) * 0.75
+                )
+            };
             let pos = format!(
-                r#"xml:id="{target}" svg:x="{}pt" svg:y="{}pt" svg:width="{}pt" svg:height="{}pt" draw:style-name="{id}""#,
-                o.x * 0.75,
-                (o.y + crate::shapes::path_offset(o)) * 0.75,
+                r#"xml:id="{target}" {location} svg:width="{}pt" svg:height="{}pt" draw:style-name="{id}""#,
                 o.w * 0.75,
                 o.h * 0.75
             );
@@ -1663,6 +1672,7 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                 .map_or(0, |v| v.range().start + 1);
             if !matches!(n.tag_name().name(), "polygon" | "polyline" | "path")
                 && !attr(n, "transform").is_empty()
+                && (n.has_tag_name("line") || vector::read_transform(n, &mut o).is_none())
             {
                 report.unsupported(i, "draw:transform")
             }
@@ -1705,6 +1715,34 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                     report.unsupported(i, n.tag_name().name());
                     continue;
                 }
+            }
+            if matches!(
+                n.tag_name().name(),
+                "rect" | "ellipse" | "circle" | "custom-shape"
+            ) {
+                let mut key = attr(n, "style-name");
+                let mut fill = None;
+                let mut color = None;
+                for _ in 0..32 {
+                    let Some(&style) = line_styles.get(key) else {
+                        break;
+                    };
+                    if let Some(g) = find(style, "graphic-properties") {
+                        fill = fill.or_else(|| Some(attr(g, "fill")).filter(|v| !v.is_empty()));
+                        color =
+                            color.or_else(|| Some(attr(g, "fill-color")).filter(|v| !v.is_empty()));
+                    }
+                    key = attr(style, "parent-style-name");
+                    if key.is_empty() {
+                        break;
+                    }
+                }
+                if fill == Some("solid")
+                    && let Some(value) = color
+                {
+                    o.fill = value.into();
+                }
+                line_properties(&mut o, &line_styles, attr(n, "style-name"));
             }
             if n.has_tag_name("line") || o.outline.is_some() {
                 let pattern = line_properties(&mut o, &line_styles, attr(n, "style-name"));

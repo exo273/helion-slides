@@ -119,28 +119,7 @@ pub(super) fn polygon(n: N, o: &mut Obj, prop: Option<N>, dash: Option<N>) -> Op
         }
         (points, None)
     };
-    let transform = attr(n, "transform").trim();
-    if !transform.is_empty() {
-        let raw = transform
-            .strip_prefix("rotate")?
-            .trim_start()
-            .strip_prefix('(')?;
-        let (angle, rest) = raw.split_once(')')?;
-        let r = -angle.trim().parse::<f64>().ok()?;
-        let pos = rest
-            .trim()
-            .strip_prefix("translate")?
-            .trim_start()
-            .strip_prefix('(')?
-            .strip_suffix(')')?
-            .replace(',', " ");
-        let mut coords = pos.split_whitespace();
-        let (tx, ty) = (unit(coords.next()?), unit(coords.next()?));
-        let (s, c) = r.sin_cos();
-        o.x = tx + ((c - 1.) * o.w - s * o.h) / 2.;
-        o.y = ty + (s * o.w + (c - 1.) * o.h) / 2.;
-        o.angle = r.to_degrees();
-    }
+    read_transform(n, o)?;
     let get = |key| prop.map_or("", |p| attr(p, key));
     let pct = |key| {
         dash.and_then(|n| attr(n, key).strip_suffix('%')?.parse::<u16>().ok())
@@ -173,9 +152,6 @@ pub(super) fn polygon(n: N, o: &mut Obj, prop: Option<N>, dash: Option<N>) -> Op
 
 pub(super) fn element(o: &Obj, p: &PolyPath, id: &str, target: &str) -> String {
     let tag = if p.closed { "polygon" } else { "polyline" };
-    let (s, c) = o.angle.to_radians().sin_cos();
-    let tx = o.x - ((c - 1.) * o.w - s * o.h) / 2.;
-    let ty = o.y - (s * o.w + (c - 1.) * o.h) / 2.;
     let (tag, attr_name, pts) = if let Some(path) = &p.curve {
         (
             "path",
@@ -198,12 +174,10 @@ pub(super) fn element(o: &Obj, p: &PolyPath, id: &str, target: &str) -> String {
         (tag, "draw:points", pts)
     };
     format!(
-        r#"<draw:{tag} xml:id="{target}" draw:style-name="{id}" svg:width="{}pt" svg:height="{}pt" draw:transform="rotate ({}) translate ({}pt {}pt)" svg:viewBox="0 0 1000000 1000000" {attr_name}="{pts}"/>"#,
+        r#"<draw:{tag} xml:id="{target}" draw:style-name="{id}" svg:width="{}pt" svg:height="{}pt" {} svg:viewBox="0 0 1000000 1000000" {attr_name}="{pts}"/>"#,
         o.w * 0.75,
         o.h * 0.75,
-        -o.angle.to_radians(),
-        tx * 0.75,
-        ty * 0.75
+        transform(o)
     )
 }
 #[test]
@@ -243,4 +217,71 @@ fn compound_curve_roundtrip() {
     assert_eq!(curve.elements().len(), 5);
     assert!(matches!(curve.elements()[1],kurbo::PathEl::CurveTo(_,_,p) if p.x==1. && p.y==1.));
     assert!(matches!(curve.elements()[4], kurbo::PathEl::QuadTo(..)));
+}
+
+// ODF rotates around the local origin before translation. Slides rotates
+// around the object's center, so both axes need the half-size correction.
+pub(super) fn read_transform(n: N, o: &mut Obj) -> Option<()> {
+    let transform = attr(n, "transform").trim();
+    if !transform.is_empty() {
+        let raw = transform
+            .strip_prefix("rotate")?
+            .trim_start()
+            .strip_prefix('(')?;
+        let (angle, rest) = raw.split_once(')')?;
+        let r = -angle.trim().parse::<f64>().ok()?;
+        let pos = rest
+            .trim()
+            .strip_prefix("translate")?
+            .trim_start()
+            .strip_prefix('(')?
+            .strip_suffix(')')?
+            .replace(',', " ");
+        let mut coords = pos.split_whitespace();
+        let (tx, ty) = (unit(coords.next()?), unit(coords.next()?));
+        if !r.is_finite() || !tx.is_finite() || !ty.is_finite() || coords.next().is_some() {
+            return None;
+        }
+        let (s, c) = r.sin_cos();
+        o.x = tx + ((c - 1.) * o.w - s * o.h) / 2.;
+        o.y = ty + (s * o.w + (c - 1.) * o.h) / 2.;
+        o.angle = r.to_degrees();
+    }
+    Some(())
+}
+pub(super) fn transform(o: &Obj) -> String {
+    let (s, c) = o.angle.to_radians().sin_cos();
+    let tx = o.x - ((c - 1.) * o.w - s * o.h) / 2.;
+    let ty = o.y - (s * o.w + (c - 1.) * o.h) / 2.;
+    format!(
+        r#"draw:transform="rotate ({}) translate ({}pt {}pt)""#,
+        -o.angle.to_radians(),
+        tx * 0.75,
+        ty * 0.75
+    )
+}
+#[test]
+fn rotated_primitives() {
+    let mut deck = Deck::default();
+    deck.slides[0].objects.clear();
+    for (kind, angle) in [("rect", -20.), ("ellipse", 87.)] {
+        let mut o = Obj::new(kind, 52., 120., 155., 62.);
+        o.angle = angle;
+        o.fill = "#729fcf".into();
+        deck.slides[0].objects.push(o);
+    }
+    let file = super::exchange::dir().join("Rotation.odp");
+    super::write(&deck, &file, true).unwrap();
+    let copy = super::read(&file).unwrap();
+    assert_eq!(copy.slides[0].objects.len(), 2);
+    for (before, after) in deck.slides[0].objects.iter().zip(&copy.slides[0].objects) {
+        assert_eq!(after.kind, before.kind);
+        for diff in [
+            after.x - before.x,
+            after.y - before.y,
+            after.angle - before.angle,
+        ] {
+            assert!(diff.abs() < 0.0001, "{diff}");
+        }
+    }
 }
