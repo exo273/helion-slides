@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-rc.41
+
+Repeated PNG table backgrounds can use standard ODF background images. We keep the Impress extension for exact tile dimensions. Full-intensity gradients with identical endpoints export as solid colors. The extra sample retained its interior color with 56 changed edge pixels.
+
 ## 1.0.0-rc.40
 
 Table cells retain linear, axial, radial and ellipsoid gradients with explicit angle units. Two successive saves of the gradient sample matched within each tested Impress version (24.2.7 and 26.8). Advanced fills still use extensions.
