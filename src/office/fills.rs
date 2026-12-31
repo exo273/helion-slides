@@ -154,6 +154,44 @@ fn uniform(fill: &CellFill) -> bool {
         _ => false,
     }
 }
+// Only the paint becomes a bitmap, never the cell text or borders.
+pub(super) fn flatten_gradients(d: &Deck, o: &mut Obj, budget: &mut usize) -> Res<()> {
+    if !o.sheet.metrics.iter().any(|m| {
+        matches!(
+            m.fill,
+            Some(CellFill::Gradient { .. } | CellFill::Linear { .. })
+        )
+    }) {
+        return Ok(());
+    }
+    let boxes = sheet::boxes(o, &o.rows());
+    for m in &mut o.sheet.metrics {
+        let Some(fill @ (CellFill::Gradient { .. } | CellFill::Linear { .. })) = &m.fill else {
+            continue;
+        };
+        if uniform(fill) {
+            continue;
+        }
+        let Some(cell) = boxes.iter().find(|c| c.r == m.row && c.k == m.col) else {
+            continue;
+        };
+        let [_, _, w, h] = cell.xywh;
+        let (width, height) = (
+            w.ceil().clamp(1., 4096.) as i32,
+            h.ceil().clamp(1., 4096.) as i32,
+        );
+        *budget = budget
+            .checked_sub((width * height) as usize)
+            .ok_or("ODF · PNG")?;
+        let bytes = render::gradient_png(d, fill, width, height)?;
+        m.fill = Some(CellFill::Tile {
+            png: Arc::new(glib::base64_encode(&bytes).to_string()),
+            w,
+            h,
+        });
+    }
+    Ok(())
+}
 pub(super) fn definitions(
     o: &Obj,
     id: &str,
@@ -338,6 +376,20 @@ fn advanced_gradients_roundtrip() {
     }
     let expected = obj.sheet.metrics.clone();
     d.slides[0].objects = vec![obj];
+    let hybrid_path = super::exchange::dir().join("hybrid-gradients.odp");
+    std::fs::write(&hybrid_path, super::hybrid(&d).unwrap()).unwrap();
+    let copy = read(&hybrid_path).unwrap();
+    let table = &copy.slides[0].objects[0];
+    assert_eq!(table.rows(), d.slides[0].objects[0].rows());
+    assert_eq!(
+        table
+            .sheet
+            .metrics
+            .iter()
+            .filter(|m| matches!(m.fill, Some(CellFill::Tile { .. })))
+            .count(),
+        4
+    );
     for i in 0..2 {
         let path = super::exchange::dir().join(format!("gradients{i}.odp"));
         write(&d, &path, true).unwrap();

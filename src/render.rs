@@ -1,4 +1,5 @@
 use super::*;
+use crate::files::msg;
 use cairo::{Context as C, Format, ImageSurface};
 use gtk::{gdk_pixbuf::Pixbuf, pango};
 use std::f64::consts::{PI, TAU};
@@ -231,6 +232,109 @@ pub fn pix(data: &Arc<String>) -> Option<Pixbuf> {
         Some(p)
     })
 }
+fn paint_cell(c: &C, d: &Deck, bg: &str, fill: Option<&sheet::CellFill>, [x, y, w, h]: [f64; 4]) {
+    match fill {
+        Some(sheet::CellFill::Clear) => (),
+        Some(sheet::CellFill::Gradient {
+            kind,
+            start,
+            end,
+            angle,
+            border,
+            cx,
+            cy,
+            first,
+            last,
+        }) => {
+            let stop = |s: &str, intensity: f64| {
+                let (r, g, b) = rgb(s);
+                let a = intensity / 100.;
+                (r * a, g * a, b * a)
+            };
+            let (ar, ag, ab) = stop(start, *first);
+            let (br, bg, bb) = stop(end, *last);
+            let edge = border / 100.;
+            let rad = (f64::from(*angle) / 10.).to_radians();
+            use sheet::GradientKind::*;
+            c.save().unwrap();
+            if matches!(kind, Radial | Ellipsoid) {
+                c.translate(x + w * cx / 100., y + h * cy / 100.);
+                if matches!(kind, Ellipsoid) {
+                    c.rotate(-rad);
+                    c.scale(w.max(0.01) / 2f64.sqrt(), h.max(0.01) / 2f64.sqrt());
+                } else {
+                    let r = w.hypot(h).max(0.01) / 2.;
+                    c.scale(r, r);
+                }
+                let g = cairo::RadialGradient::new(0., 0., 0., 0., 0., 1.);
+                g.add_color_stop_rgb(0., br, bg, bb);
+                g.add_color_stop_rgb(1. - edge, ar, ag, ab);
+                let _ = c.set_source(&g);
+            } else {
+                let (a, b) = rad.sin_cos();
+                let len = (a.abs() * w + b.abs() * h) / 2.;
+                let (mx, my) = (x + w / 2., y + h / 2.);
+                let g = cairo::LinearGradient::new(
+                    mx - a * len,
+                    my - b * len,
+                    mx + a * len,
+                    my + b * len,
+                );
+                if matches!(kind, Axial) {
+                    g.add_color_stop_rgb(edge / 2., br, bg, bb);
+                    g.add_color_stop_rgb(0.5, ar, ag, ab);
+                    g.add_color_stop_rgb(1. - edge / 2., br, bg, bb);
+                } else {
+                    g.add_color_stop_rgb(edge, ar, ag, ab);
+                    g.add_color_stop_rgb(1., br, bg, bb);
+                }
+                let _ = c.set_source(&g);
+            }
+            let _ = c.paint();
+            c.restore().unwrap();
+        }
+        Some(sheet::CellFill::Linear { start, end, angle }) => {
+            let (dx, dy) = (f64::from(*angle) / 10.).to_radians().sin_cos();
+            let half = (dx.abs() * w + dy.abs() * h) / 2.;
+            let (cx, cy) = (x + w / 2., y + h / 2.);
+            let gradient = cairo::LinearGradient::new(
+                cx - dx * half,
+                cy - dy * half,
+                cx + dx * half,
+                cy + dy * half,
+            );
+            for (at, s) in [(0., start), (1., end)] {
+                let (r, g, b) = rgb(s);
+                gradient.add_color_stop_rgb(at, r, g, b);
+            }
+            let _ = c.set_source(&gradient);
+            let _ = c.paint();
+        }
+        Some(sheet::CellFill::Tile { png, w, h }) => {
+            if let Some(p) = pix(png) {
+                c.save().unwrap();
+                c.translate(x, y);
+                c.scale(w / f64::from(p.width()), h / f64::from(p.height()));
+                c.set_source_pixbuf(&p, 0., 0.);
+                c.source().set_extend(cairo::Extend::Repeat);
+                let _ = c.paint();
+                c.restore().unwrap();
+            }
+        }
+        None => {
+            color(c, d.color(bg));
+            c.paint().unwrap();
+        }
+    }
+}
+pub(crate) fn gradient_png(d: &Deck, fill: &sheet::CellFill, w: i32, h: i32) -> Res<Vec<u8>> {
+    let surface = ImageSurface::create(Format::ARgb32, w, h).map_err(msg)?;
+    let c = C::new(&surface).map_err(msg)?;
+    paint_cell(&c, d, "", Some(fill), [0., 0., w.into(), h.into()]);
+    c.status().map_err(msg)?;
+    drop(c);
+    pixels(surface).save_to_bufferv("png", &[]).map_err(msg)
+}
 fn table(c: &C, d: &Deck, o: &Obj) {
     let rows = o.rows();
     let cells = sheet::boxes(o, &rows);
@@ -247,99 +351,7 @@ fn table(c: &C, d: &Deck, o: &Obj) {
             .iter()
             .find(|m| m.row == cell.r && m.col == cell.k)
             .and_then(|m| m.fill.as_ref());
-        match fill {
-            Some(sheet::CellFill::Clear) => (),
-            Some(sheet::CellFill::Gradient {
-                kind,
-                start,
-                end,
-                angle,
-                border,
-                cx,
-                cy,
-                first,
-                last,
-            }) => {
-                let stop = |s: &str, intensity: f64| {
-                    let (r, g, b) = rgb(s);
-                    let a = intensity / 100.;
-                    (r * a, g * a, b * a)
-                };
-                let (ar, ag, ab) = stop(start, *first);
-                let (br, bg, bb) = stop(end, *last);
-                let edge = border / 100.;
-                let rad = (f64::from(*angle) / 10.).to_radians();
-                use sheet::GradientKind::*;
-                c.save().unwrap();
-                if matches!(kind, Radial | Ellipsoid) {
-                    c.translate(x + w * cx / 100., y + h * cy / 100.);
-                    if matches!(kind, Ellipsoid) {
-                        c.rotate(-rad);
-                        c.scale(w.max(0.01) / 2f64.sqrt(), h.max(0.01) / 2f64.sqrt());
-                    } else {
-                        let r = w.hypot(h).max(0.01) / 2.;
-                        c.scale(r, r);
-                    }
-                    let g = cairo::RadialGradient::new(0., 0., 0., 0., 0., 1.);
-                    g.add_color_stop_rgb(0., br, bg, bb);
-                    g.add_color_stop_rgb(1. - edge, ar, ag, ab);
-                    let _ = c.set_source(&g);
-                } else {
-                    let (a, b) = rad.sin_cos();
-                    let len = (a.abs() * w + b.abs() * h) / 2.;
-                    let (mx, my) = (x + w / 2., y + h / 2.);
-                    let g = cairo::LinearGradient::new(
-                        mx - a * len,
-                        my - b * len,
-                        mx + a * len,
-                        my + b * len,
-                    );
-                    if matches!(kind, Axial) {
-                        g.add_color_stop_rgb(edge / 2., br, bg, bb);
-                        g.add_color_stop_rgb(0.5, ar, ag, ab);
-                        g.add_color_stop_rgb(1. - edge / 2., br, bg, bb);
-                    } else {
-                        g.add_color_stop_rgb(edge, ar, ag, ab);
-                        g.add_color_stop_rgb(1., br, bg, bb);
-                    }
-                    let _ = c.set_source(&g);
-                }
-                let _ = c.paint();
-                c.restore().unwrap();
-            }
-            Some(sheet::CellFill::Linear { start, end, angle }) => {
-                let (dx, dy) = (f64::from(*angle) / 10.).to_radians().sin_cos();
-                let half = (dx.abs() * w + dy.abs() * h) / 2.;
-                let (cx, cy) = (x + w / 2., y + h / 2.);
-                let gradient = cairo::LinearGradient::new(
-                    cx - dx * half,
-                    cy - dy * half,
-                    cx + dx * half,
-                    cy + dy * half,
-                );
-                for (at, s) in [(0., start), (1., end)] {
-                    let (r, g, b) = rgb(s);
-                    gradient.add_color_stop_rgb(at, r, g, b);
-                }
-                let _ = c.set_source(&gradient);
-                let _ = c.paint();
-            }
-            Some(sheet::CellFill::Tile { png, w, h }) => {
-                if let Some(p) = pix(png) {
-                    c.save().unwrap();
-                    c.translate(x, y);
-                    c.scale(w / f64::from(p.width()), h / f64::from(p.height()));
-                    c.set_source_pixbuf(&p, 0., 0.);
-                    c.source().set_extend(cairo::Extend::Repeat);
-                    let _ = c.paint();
-                    c.restore().unwrap();
-                }
-            }
-            None => {
-                color(c, d.color(bg));
-                c.paint().unwrap();
-            }
-        }
+        paint_cell(c, d, bg, fill, cell.xywh);
         let mut t = Obj::text(
             "",
             0.,
@@ -918,8 +930,8 @@ fn draw_live(c: &C, d: &Deck, o: &Obj, index: usize, live: Option<(&media::Playe
                 } else {
                     sw.min(sh)
                 } * o.crop;
-                if o.odp_stretch && o.crop==1. && !o.oval && !o.framed {
-                    c.scale(sw,sh);
+                if o.odp_stretch && o.crop == 1. && !o.oval && !o.framed {
+                    c.scale(sw, sh);
                 } else {
                     c.translate(
                         (w - p.width() as f64 * z) * o.crop_origin[0].clamp(0., 1.),
@@ -1003,12 +1015,14 @@ fn paint_slide(
         color(c, bg);
     }
     c.paint().unwrap();
-    if !d.master_svg.is_empty() && let Some(image) = pix(&d.master_svg) {
+    if !d.master_svg.is_empty()
+        && let Some(image) = pix(&d.master_svg)
+    {
         c.save().unwrap();
-        let [x,y,w,h] = d.master_bounds();
-        c.translate(x,y);
+        let [x, y, w, h] = d.master_bounds();
+        c.translate(x, y);
         c.scale(w / image.width() as f64, h / image.height() as f64);
-        c.set_source_pixbuf(&image,0.,0.);
+        c.set_source_pixbuf(&image, 0., 0.);
         c.paint().unwrap();
         c.restore().unwrap();
     }
@@ -1050,11 +1064,14 @@ fn paint_slide(
     c.restore().unwrap()
 }
 pub fn bitmap(d: &Deck, i: usize) -> Pixbuf {
-    let mut s = ImageSurface::create(Format::ARgb32, d.w.ceil() as i32, d.h.ceil() as i32).unwrap();
+    let s = ImageSurface::create(Format::ARgb32, d.w.ceil() as i32, d.h.ceil() as i32).unwrap();
     {
         let c = C::new(&s).unwrap();
         scene(&c, d, i, None)
     }
+    pixels(s)
+}
+fn pixels(mut s: ImageSurface) -> Pixbuf {
     let (w, h) = (s.width(), s.height());
     let stride = s.stride();
     let mut pixels = s.data().unwrap().to_vec();

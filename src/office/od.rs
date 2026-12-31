@@ -1,5 +1,18 @@
 use super::*;
-pub(super) fn table(d: &Deck, o: &Obj, id: &str, styles: &mut String) -> String {
+// Impress may ignore style:background-image in table cells. Keep a solid
+// fallback underneath, without turning fully transparent tiles opaque.
+fn tile_color(png: &Arc<String>) -> Option<String> {
+    let p = render::pix(png)?.scale_simple(1, 1, gtk::gdk_pixbuf::InterpType::Tiles)?;
+    let bytes = p.read_pixel_bytes();
+    let [r, g, b, ..] = bytes.as_ref() else {
+        return None;
+    };
+    if p.has_alpha() && bytes[3] != 255 {
+        return None;
+    }
+    Some(format!("#{r:02x}{g:02x}{b:02x}"))
+}
+pub(super) fn table(d: &Deck, o: &Obj, id: &str, styles: &mut String, strict: bool) -> String {
     let rows = o.rows();
     let n = rows.iter().map(Vec::len).max().unwrap_or(1);
     let boxes = sheet::boxes(o, &rows);
@@ -51,6 +64,7 @@ pub(super) fn table(d: &Deck, o: &Obj, id: &str, styles: &mut String) -> String 
             let metrics = o.sheet.metrics.iter().find(|m| (m.row, m.col) == (r, k));
             let special = metrics.and_then(|m| m.fill.as_ref());
             let extension = special
+                .filter(|_| !strict)
                 .map(|f| fills::properties(f, &format!("Fill{id}x{r}_{k}")))
                 .unwrap_or_default();
             let cell_end = if matches!(special, Some(sheet::CellFill::Tile { .. })) {
@@ -64,6 +78,9 @@ pub(super) fn table(d: &Deck, o: &Obj, id: &str, styles: &mut String) -> String 
                 Some(
                     sheet::CellFill::Gradient { start, .. } | sheet::CellFill::Linear { start, .. },
                 ) => esc(start),
+                Some(sheet::CellFill::Tile { png, .. }) if strict => {
+                    tile_color(png).unwrap_or_else(|| "transparent".into())
+                }
                 Some(_) => "transparent".into(),
                 None => format!("#{}", hex(d, bg)),
             };
@@ -724,7 +741,7 @@ fn impress_row_colors_and_alignment() {
     assert_eq!(o.sheet.alignment, [(0, 0, true)]);
     assert_eq!(o.sheet.edges[0].2[0], "#010203");
     let mut out = String::new();
-    table(&Deck::default(), &o, "test", &mut out);
+    table(&Deck::default(), &o, "test", &mut out, false);
     for expected in [
         r#"padding-top="4pt""#,
         "1pt solid #010203",

@@ -1105,7 +1105,7 @@ fn odtext(v: &str) -> String {
         .map(|s| format!("<text:p>{}</text:p>", od_inline(s)))
         .collect()
 }
-fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
+fn odp(d: &Deck, z: &mut Archive, strict: bool) -> Res<()> {
     let mime = "application/vnd.oasis.opendocument.presentation";
     z.start_file(
         "mimetype",
@@ -1289,7 +1289,7 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
             } else if o.kind == "table" {
                 slides += &format!(
                     "<draw:frame {pos}>{}</draw:frame>",
-                    od::table(d, o, &id, &mut styles)
+                    od::table(d, o, &id, &mut styles, strict)
                 )
             } else if let Some(data) = sheet::chart(o) {
                 slides += &format!(
@@ -2016,10 +2016,26 @@ pub fn import(p: &Path, report: &mut Report) -> Res<Deck> {
 pub fn write(d: &Deck, p: &Path, od: bool) -> Res<()> {
     atomic(p, &encode(d, od)?).map_err(msg)
 }
+pub(crate) fn hybrid(d: &Deck) -> Res<Vec<u8>> {
+    let mut copy = d.clone();
+    let mut budget = 32 * 1024 * 1024;
+    for slide in &mut copy.slides {
+        for o in &mut slide.objects {
+            fills::flatten_gradients(d, o, &mut budget)?;
+            if o.odp_embedded.as_deref() == Some("formula") {
+                o.odp_embedded = None;
+                o.odp_preview = None;
+            }
+        }
+    }
+    let mut z = ZipWriter::new(Cursor::new(vec![]));
+    odp(&copy, &mut z, true)?;
+    Ok(z.finish().map_err(msg)?.into_inner())
+}
 pub fn encode(d: &Deck, od: bool) -> Res<Vec<u8>> {
     let mut z = ZipWriter::new(Cursor::new(vec![]));
     if od {
-        odp(d, &mut z)?
+        odp(d, &mut z, false)?
     } else {
         ppt(d, &mut z)?
     }
@@ -2439,6 +2455,13 @@ fn audit_odf_corpus() {
         let path = entry.unwrap().path();
         if path.extension().and_then(|v| v.to_str()) != Some("odp") {
             continue;
+        }
+        if let Some(dir) = std::env::var_os("HELION_HYBRID") {
+            std::fs::write(
+                std::path::Path::new(&dir).join(path.file_name().unwrap()),
+                hybrid(&read(&path).unwrap()).unwrap(),
+            )
+            .unwrap();
         }
         if let Some(dir) = std::env::var_os("HELION_VISUAL") {
             let bytes = crate::files::visual(&read(&path).unwrap()).unwrap();
