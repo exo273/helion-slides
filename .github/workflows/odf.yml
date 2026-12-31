@@ -57,6 +57,11 @@ jobs:
                           schema.assertValid(xml.fromstring(archive.read(name)))
           PY
           mkdir -p external
-          libreoffice -env:UserInstallation="file://$HELION_INTEROP/profile" --headless --convert-to odp --outdir external Charts.odp Motion.odp Master.odp
+          libreoffice --version
+          for name in Charts Motion Master; do
+            libreoffice -env:UserInstallation="file://$HELION_INTEROP/profile-$name" \
+              --headless --infilter=impress8 --convert-to odp --outdir external "$name.odp"
+            test -s "external/$name.odp" || { echo "::error::Impress failed to convert $name.odp"; exit 1; }
+          done
           cd "$GITHUB_WORKSPACE"
           cargo test --locked office::motion::impress -- --ignored --exact
