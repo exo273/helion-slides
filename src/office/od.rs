@@ -54,9 +54,10 @@ pub(super) fn table(d: &Deck, o: &Obj, id: &str, styles: &mut String, strict: bo
                 .filter(|_| !strict)
                 .map(|f| fills::properties(f, &format!("Fill{id}x{r}_{k}")))
                 .unwrap_or_default();
-            let cell_end = if matches!(special, Some(sheet::CellFill::Tile { .. })) {
+            let cell_end = if let Some(sheet::CellFill::Tile { stretch, .. }) = special {
+                let repeat = if *stretch { "stretch" } else { "repeat" };
                 format!(
-                    r#"><style:background-image xlink:type="simple" xlink:href="Pictures/Fill{id}x{r}_{k}.png" xlink:show="embed" xlink:actuate="onLoad" style:repeat="repeat"/></style:table-cell-properties>"#
+                    r#"><style:background-image xlink:type="simple" xlink:href="Pictures/Fill{id}x{r}_{k}.png" xlink:show="embed" xlink:actuate="onLoad" style:repeat="{repeat}"/></style:table-cell-properties>"#
                 )
             } else {
                 "/>".into()

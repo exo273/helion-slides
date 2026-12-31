@@ -1694,6 +1694,8 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
         {
             slide.local = Some(local.brand());
         }
+        let mut recovered = std::collections::HashSet::new();
+        let mut overlays = HashMap::new();
         let mut ids = HashMap::new();
         for n in p.descendants().filter(|n| {
             n.is_element()
@@ -1705,12 +1707,49 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
         }) {
             if n.has_tag_name("rect")
                 && let Some(key) = attr(n, "name").strip_prefix("Helion.cell.")
-                && attr(n, "style-name") == format!("Paint{key}")
-                && cell_images.contains(format!("Pictures/{key}.png").as_str())
+                && ((attr(n, "style-name") == format!("Paint{key}")
+                    && cell_images.contains(format!("Pictures/{key}.png").as_str()))
+                    || recovered.contains(&n.id()))
             {
                 continue;
             }
             if n.has_tag_name("g") {
+                // Impress renames styles and strips the standard background
+                // from the cell on save. Recover it from its grouped rectangle.
+                if let Some(id) = attr(n, "name").strip_prefix("Helion.table.")
+                    && let Some(frame) = n
+                        .children()
+                        .find(|f| f.has_tag_name("frame") && find(*f, "table").is_some())
+                {
+                    let prefix = format!("Helion.cell.Fill{id}x");
+                    for rect in n.children().filter(|v| v.has_tag_name("rect")) {
+                        let Some((r, c)) = attr(rect, "name")
+                            .strip_prefix(&prefix)
+                            .and_then(|k| k.split_once('_'))
+                        else {
+                            continue;
+                        };
+                        let (Ok(row), Ok(col)) = (r.parse::<usize>(), c.parse::<usize>()) else {
+                            continue;
+                        };
+                        let style = attr(rect, "style-name");
+                        if style.starts_with("PaintFill") {
+                            continue;
+                        }
+                        if let Some(props) = line_styles
+                            .get(style)
+                            .and_then(|v| find(*v, "graphic-properties"))
+                            && let Some(tile @ sheet::CellFill::Tile { .. }) =
+                                fills.resolve(z, |key| attr(props, key))
+                        {
+                            recovered.insert(rect.id());
+                            overlays
+                                .entry(frame.id())
+                                .or_insert_with(Vec::new)
+                                .push((row, col, tile));
+                        }
+                    }
+                }
                 if vector::placement(n).is_none() {
                     report.unsupported(i, "draw:transform")
                 }
@@ -1924,6 +1963,32 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                     .and_then(|rows| sheet::set(&mut o, rows))
                 {
                     Ok(()) => {
+                        if let Some(paints) = overlays.remove(&n.id()) {
+                            let rows = o.rows();
+                            for (row, col, tile) in paints {
+                                if rows.get(row).and_then(|r| r.get(col)).is_none() {
+                                    continue;
+                                }
+                                if let Some(m) = o
+                                    .sheet
+                                    .metrics
+                                    .iter_mut()
+                                    .find(|m| m.row == row && m.col == col)
+                                {
+                                    if matches!(m.fill, None | Some(sheet::CellFill::Clear)) {
+                                        m.fill = Some(tile);
+                                    }
+                                } else {
+                                    o.sheet.metrics.push(sheet::CellMetrics {
+                                        row,
+                                        col,
+                                        fill: Some(tile),
+                                        padding: [None; 4],
+                                        widths: [None; 4],
+                                    });
+                                }
+                            }
+                        }
                         insert(o);
                         continue;
                     }

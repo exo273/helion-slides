@@ -310,13 +310,23 @@ fn paint_cell(c: &C, d: &Deck, bg: &str, fill: Option<&sheet::CellFill>, [x, y, 
             let _ = c.set_source(&gradient);
             let _ = c.paint();
         }
-        Some(sheet::CellFill::Tile { png, w, h }) => {
+        Some(sheet::CellFill::Tile {
+            png,
+            w: tw,
+            h: th,
+            stretch,
+        }) => {
+            let (w, h) = if *stretch { (w, h) } else { (*tw, *th) };
             if let Some(p) = pix(png) {
                 c.save().unwrap();
                 c.translate(x, y);
                 c.scale(w / f64::from(p.width()), h / f64::from(p.height()));
                 c.set_source_pixbuf(&p, 0., 0.);
-                c.source().set_extend(cairo::Extend::Repeat);
+                c.source().set_extend(if *stretch {
+                    cairo::Extend::Pad
+                } else {
+                    cairo::Extend::Repeat
+                });
                 let _ = c.paint();
                 c.restore().unwrap();
             }

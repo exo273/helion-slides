@@ -52,13 +52,14 @@ impl<'a> Library<'a> {
     }
     // ODF cells may carry a background image without an Impress fill definition.
     pub fn background(&mut self, z: &mut Z, node: N) -> Option<CellFill> {
-        if !matches!(attr(node, "repeat"), "" | "repeat") {
+        if !matches!(attr(node, "repeat"), "" | "repeat" | "stretch") {
             return None;
         }
         let png = self.load_png(z, attr(node, "href"))?;
         let bytes = glib::base64_decode(png.as_str());
         let size = |i: usize| f64::from(u32::from_be_bytes(bytes[i..i + 4].try_into().unwrap()));
         let tile = CellFill::Tile {
+            stretch: attr(node, "repeat") == "stretch",
             png,
             w: size(16),
             h: size(20),
@@ -123,12 +124,21 @@ impl<'a> Library<'a> {
                 }
             }
             "bitmap"
-                if matches!(get("repeat"), "" | "repeat")
+                if matches!(get("repeat"), "" | "repeat" | "stretch")
                     && matches!(get("fill-image-ref-point"), "top-left" | "") =>
             {
                 let image = *self.images.get(get("fill-image-name"))?;
+                if get("repeat") == "stretch" {
+                    return self.background(z, image).map(|mut tile| {
+                        if let CellFill::Tile { stretch, .. } = &mut tile {
+                            *stretch = true;
+                        }
+                        tile
+                    });
+                }
                 let png = self.load_png(z, attr(image, "href"))?;
                 CellFill::Tile {
+                    stretch: false,
                     png,
                     w: unit(get("fill-image-width")),
                     h: unit(get("fill-image-height")),
@@ -185,6 +195,7 @@ pub(super) fn flatten_gradients(d: &Deck, o: &mut Obj, budget: &mut usize) -> Re
             .ok_or("ODF · PNG")?;
         let bytes = render::gradient_png(d, fill, width, height)?;
         m.fill = Some(CellFill::Tile {
+            stretch: true,
             png: Arc::new(glib::base64_encode(&bytes).to_string()),
             w,
             h,
@@ -198,7 +209,7 @@ pub(super) fn backdrops(o: &Obj, id: &str, styles: &mut String) -> String {
     let mut out = String::new();
     let boxes = sheet::boxes(o, &o.rows());
     for m in &o.sheet.metrics {
-        let Some(CellFill::Tile { w, h, .. }) = &m.fill else {
+        let Some(CellFill::Tile { w, h, stretch, .. }) = &m.fill else {
             continue;
         };
         let Some(cell) = boxes.iter().find(|c| c.r == m.row && c.k == m.col) else {
@@ -208,7 +219,7 @@ pub(super) fn backdrops(o: &Obj, id: &str, styles: &mut String) -> String {
         let key = format!("Fill{id}x{}_{}", m.row, m.col);
         // Stretch full-cell artwork with its rectangle. Keep true tiles at
         // their original pitch instead of stretching the entire pattern.
-        let sizing = if (w - width).abs() < 1. && (h - height).abs() < 1. {
+        let sizing = if *stretch {
             r#"style:repeat="stretch""#.to_string()
         } else {
             format!(
@@ -301,6 +312,9 @@ pub(super) fn properties(fill: &CellFill, name: &str) -> String {
         CellFill::Gradient { .. } | CellFill::Linear { .. } => {
             format!(r#"draw:fill="gradient" draw:fill-gradient-name="{name}""#)
         }
+        CellFill::Tile { stretch: true, .. } => {
+            format!(r#"draw:fill="bitmap" draw:fill-image-name="{name}" style:repeat="stretch""#)
+        }
         CellFill::Tile { w, h, .. } => format!(
             r#"draw:fill="bitmap" draw:fill-image-name="{name}" draw:fill-image-width="{}pt" draw:fill-image-height="{}pt" style:repeat="repeat" draw:fill-image-ref-point="top-left" draw:fill-image-ref-point-x="0%" draw:fill-image-ref-point-y="0%""#,
             w * 0.75,
@@ -328,6 +342,7 @@ fn painted_cells_survive_odp() {
             angle: 600,
         },
         CellFill::Tile {
+            stretch: false,
             png: Arc::new(data.into()),
             w: 40.,
             h: 50.,
@@ -435,7 +450,7 @@ fn advanced_gradients_roundtrip() {
             .sheet
             .metrics
             .iter()
-            .filter(|m| matches!(m.fill, Some(CellFill::Tile { .. })))
+            .filter(|m| matches!(m.fill, Some(CellFill::Tile { stretch: true, .. })))
             .count(),
         4
     );

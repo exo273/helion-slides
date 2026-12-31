@@ -1398,6 +1398,8 @@ pub enum CellFill {
         angle: u16,
     },
     Tile {
+        #[serde(default)]
+        stretch: bool,
         png: Arc<String>,
         w: f64,
         h: f64,
@@ -1438,7 +1440,7 @@ impl CellFill {
                             && s[1..].bytes().all(|b| b.is_ascii_hexdigit())
                     })
             }
-            Self::Tile { w, h, png } => {
+            Self::Tile { w, h, png, .. } => {
                 (0.01..=10000.).contains(w)
                     && (0.01..=10000.).contains(h)
                     && png.len() <= 3 * 1024 * 1024
