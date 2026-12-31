@@ -45,6 +45,29 @@ pub(super) fn read(xml: &str, o: &mut Obj) -> Option<()> {
     }
     o.kind = "text".into();
     o.size = (o.h * 0.65).clamp(6., 24.);
+    if kind == "text" {
+        if let Some(paragraph) = find(root, "p") {
+            let id = attr(paragraph, "style-name");
+            if let Some(props) = root
+                .descendants()
+                .find(|n| {
+                    n.has_tag_name("style")
+                        && attr(*n, "name") == id
+                        && attr(*n, "family") == "paragraph"
+                })
+                .and_then(|style| find(style, "text-properties"))
+            {
+                let size = unit(attr(props, "font-size"));
+                if (1.0..=1024.).contains(&size) {
+                    o.size = size;
+                }
+            }
+        }
+    } else {
+        o.italic = root
+            .descendants()
+            .any(|n| n.has_tag_name("mi") && attr(n, "mathvariant") == "italic");
+    }
     o.odp_embedded = Some(kind.into());
     o.text = text;
     Some(())
@@ -66,13 +89,19 @@ pub(super) fn write(
         return Ok(None);
     }
     let (kind, xml) = match o.odp_embedded.as_deref() {
-        Some("text") => (
-            "text",
-            format!(
-                r#"<office:document-content xmlns:office="{OFFICE}" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.3"><office:body><office:text>{}</office:text></office:body></office:document-content>"#,
-                odtext(&o.text)
-            ),
-        ),
+        Some("text") => {
+            let body = odtext(&o.text).replace(
+                "<text:p>",
+                r#"<text:p text:style-name="EmbeddedParagraph">"#,
+            );
+            (
+                "text",
+                format!(
+                    r#"<office:document-content xmlns:office="{OFFICE}" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3"><office:automatic-styles><style:style style:name="EmbeddedParagraph" style:family="paragraph"><style:text-properties fo:font-size="{}pt"/></style:style></office:automatic-styles><office:body><office:text>{body}</office:text></office:body></office:document-content>"#,
+                    o.size * 0.75
+                ),
+            )
+        }
         Some("formula") if linear(&o.text) => {
             let mut tokens = String::new();
             let mut prev = "";
@@ -94,6 +123,9 @@ pub(super) fn write(
                 tokens.push(c);
             }
             tokens += &format!("</{prev}>");
+            if o.italic {
+                tokens = tokens.replace("<mi>", r#"<mi mathvariant="italic">"#);
+            }
             (
                 "formula",
                 format!(
@@ -108,8 +140,25 @@ pub(super) fn write(
     *manifest += &format!(
         r#"<manifest:file-entry manifest:full-path="{path}/" manifest:media-type="application/vnd.oasis.opendocument.{kind}"/><manifest:file-entry manifest:full-path="{path}/content.xml" manifest:media-type="text/xml"/>"#
     );
+    let mut replacement = String::new();
+    if let Some(p) = &o.odp_preview
+        && p.current(o)
+        && p.encoded.len() <= 12_000_000
+    {
+        let raw = glib::base64_decode(&p.encoded);
+        if let Some(mime) = mime(&raw) {
+            let file = format!("ObjectReplacements/{path}");
+            put(z, &file, raw)?;
+            *manifest += &format!(
+                r#"<manifest:file-entry manifest:full-path="{file}" manifest:media-type="{mime}"/>"#
+            );
+            replacement = format!(
+                r#"<draw:image xlink:href="./{file}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>"#
+            );
+        }
+    }
     Ok(Some(format!(
-        r#"<draw:object xlink:href="./{path}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>"#
+        r#"<draw:object xlink:href="./{path}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>{replacement}"#
     )))
 }
 
@@ -122,6 +171,14 @@ fn editable_objects() {
     let mut t = o.clone();
     t.odp_embedded = Some("text".into());
     t.text = "A & B".into();
+    t.size = 24.;
+    o.odp_preview = Some(Preview {
+        text: o.text.clone(),
+        kind: "formula".into(),
+        size: o.size,
+        italic: o.italic,
+        encoded: Arc::new(glib::base64_encode(b"VCLMTFsample").into()),
+    });
     d.slides[0].objects = vec![o, t];
     let path = std::env::temp_dir().join(format!("{}.odp", glib::uuid_string_random()));
     for expected in ["a=3", "b=27"] {
@@ -130,7 +187,64 @@ fn editable_objects() {
         let objects = &mut d.slides[0].objects;
         assert_eq!(objects[0].text, expected);
         assert_eq!(objects[1].text, "A & B");
+        assert_eq!(objects[1].size, 24.);
+        assert_eq!(objects[0].odp_preview.is_some(), expected == "a=3");
         objects[0].text = "b=27".into();
     }
     fs::remove_file(path).unwrap();
+}
+
+// Cached Impress artwork belongs to the unedited object only. Preserve
+// inert image data separately from the reconstructed, editable subdocument.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Preview {
+    text: String,
+    kind: String,
+    size: f64,
+    italic: bool,
+    encoded: Arc<String>,
+}
+impl Preview {
+    fn current(&self, o: &Obj) -> bool {
+        self.text == o.text
+            && Some(&self.kind) == o.odp_embedded.as_ref()
+            && self.size == o.size
+            && self.italic == o.italic
+    }
+}
+fn mime(raw: &[u8]) -> Option<&'static str> {
+    if raw.starts_with(b"VCLMTF") {
+        Some("application/x-openoffice-gdimetafile")
+    } else if raw.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("image/png")
+    } else if raw.starts_with(&[255, 216, 255]) {
+        Some("image/jpeg")
+    } else {
+        None
+    }
+}
+pub(super) fn preview(z: &mut Z, n: N, o: &Obj) -> Option<Preview> {
+    let image = n.children().find(|x| x.has_tag_name("image"))?;
+    let href = attr(image, "href");
+    let path = href.strip_prefix("./").unwrap_or(href);
+    if !path.starts_with("ObjectReplacements/") || path.contains("..") {
+        return None;
+    }
+    let mut raw = vec![];
+    z.by_name(path)
+        .ok()?
+        .take(8_000_001)
+        .read_to_end(&mut raw)
+        .ok()?;
+    if raw.len() > 8_000_000 {
+        return None;
+    }
+    mime(&raw)?;
+    Some(Preview {
+        text: o.text.clone(),
+        kind: o.odp_embedded.clone()?,
+        size: o.size,
+        italic: o.italic,
+        encoded: Arc::new(glib::base64_encode(&raw).into()),
+    })
 }

@@ -1,5 +1,5 @@
 pub(crate) mod dash;
-mod embedded;
+pub(crate) mod embedded;
 pub(crate) mod fields;
 mod fills;
 mod inherit;
@@ -1819,6 +1819,7 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                     && let Ok(xml) = &part
                     && embedded::read(xml, &mut o).is_some()
                 {
+                    o.odp_preview = embedded::preview(z, n, &o);
                     insert(o);
                     continue;
                 }
