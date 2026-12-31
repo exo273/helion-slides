@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-rc.44
+
+Rebuilt without functional changes. 96 general tests and the separate interoperability check passed. Historical print comparisons carry forward from RC43.
+
 ## 1.0.0-rc.43
 
 Rebuilt for RC43 without functional changes. All 38 presentations kept their page count and 70 of 75 printed pages matched. With a common clock and path all 75 matched.
