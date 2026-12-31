@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased · Helion Suite RC37
+
+ODP import follows the first slide’s master layout. Mixed paper sizes and oversized print layouts survive ODP export while the editor keeps its bounded canvas. The historical comparison reached 70/75 pages. At a common clock instant 74/75 matched.
+
 ## Unreleased · Helion Suite RC36
 
 Preserve static full-page SVG artwork from Impress masters, including the original frame geometry and local gradients. External resources, scripting and CSS selectors are excluded.
