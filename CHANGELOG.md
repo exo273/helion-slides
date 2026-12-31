@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-rc.47
+
+Rebuilt without functional changes. All 96 general tests and the separate interoperability check passed. The OpenDocument corpus was exported and printed again.
+
 ## 1.0.0-rc.46
 
 Rebuilt without functional changes. 96 general tests and the separate interoperability check passed. Historical print comparisons carry forward from RC45.
