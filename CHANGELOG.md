@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased · Helion Suite RC35
+
+Preserve fixed author fields and stretched PNG image frames across ODP saves. Two more printed pages now match Impress, bringing the sample to 68 of 75.
+
 ## Unreleased · Helion Suite RC34
 
 Preserve per-level PNG bullet dimensions, spacing and inherited outline font sizes in Impress lists. Keep single-line hanging indents stable across repeated ODP saves.
