@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-rc.39
+
+Transparent table cells use the standard ODF background without a redundant graphic extension. Gradient and tiled fills still need the Impress extension.
+
 ## 1.0.0-rc.38
 
 Impress presentations retain SVG master backgrounds, mixed print sizes, picture bullets and editable linear formulas. Pulse animations use reversible scaling for compatibility with Impress 24.2.7. Both packaged formula objects passed MathML 3 checks after two saves. 70 of 75 pages matched, up from 55 in RC27. The remaining pages show the current time or file location.
