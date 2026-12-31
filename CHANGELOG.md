@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-rc.53
+
+Added a StarMath print layout for supported merged matrices. LibreOffice ODP attaches stretch and tile backgrounds to editable table cells.
+
 ## 1.0.0-rc.52
 
 Preserve merged MathML matrix cells. Resize individual rows and columns independently and realign grouped hybrid fills when Impress leaves a stale frame.
