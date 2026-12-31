@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-rc.50
+
+Hybrid ODP uses protected bitmap backdrops for editable tables and retains supported MathML equations as embedded formula objects. Added fractions, powers, subscripts and roots.
+
 ## 1.0.0-rc.49
 
 Hybrid ODP keeps table contents editable, renders gradient backgrounds as cell images with fallback colors and turns embedded equations into linear text. Keep your original for advanced formatting.
