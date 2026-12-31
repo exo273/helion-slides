@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased · Helion Suite RC28
+
+Save pulse effects as reversible ODF scaling so Impress 24.2.7 can open the presentation. Recover affected files by saving a new ODP copy in the updated Slides.
+
 ## 1.0.0-rc.27
 
 ### Helion Suite RC27
