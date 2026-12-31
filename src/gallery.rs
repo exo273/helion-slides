@@ -701,7 +701,7 @@ pub fn export_icon(c: &gtk::cairo::Context, w: f64, h: f64, i: usize) {
     } else {
         let (r, g, b) = match i {
             0 => (0.84, 0.27, 0.12),
-            1 => (0.98, 0.59, 0.1),
+            1 | 12 => (0.98, 0.59, 0.1),
             2 => (0.9, 0.19, 0.24),
             7 => (0.20, 0.55, 0.87),
             8 => (0.18, 0.65, 0.51),
@@ -710,7 +710,7 @@ pub fn export_icon(c: &gtk::cairo::Context, w: f64, h: f64, i: usize) {
         c.set_source_rgb(r, g, b);
         rect(-37., -21., 74., 42.);
         c.set_source_rgb(1., 1., 1.);
-        if i < 3 {
+        if i < 3 || i == 12 {
             rect(-30., -10., 30., 4.);
             rect(-30., -1., 24., 2.);
             rect(-30., 5., 20., 2.);

@@ -64,7 +64,7 @@ pub fn export_choices(
             gallery::export_icon(c, w, h, i)
         });
         rows[match i {
-            0 | 1 => 0,
+            0 | 1 | 12 => 0,
             2..=4 => 1,
             5 | 6 => 2,
             _ => 3,

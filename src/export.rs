@@ -43,6 +43,7 @@ impl Task {
             step(0)?;
             match self.format {
                 0 | 1 => office::write(&self.d, &tmp, self.format == 1),
+                12 => fs::write(&tmp, office::hybrid_profile(&self.d, false)?).map_err(msg),
                 11 => fs::write(&tmp, crate::office::hybrid(&self.d)?).map_err(msg),
                 10 => fs::write(&tmp, files::visual(&self.d)?).map_err(msg),
                 2..=6 => files::pdf(&self.d, &tmp, [0, 1, 2, 4, 6][self.format - 2]),
