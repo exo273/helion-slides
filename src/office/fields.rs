@@ -6,6 +6,8 @@ pub(crate) struct Field {
     label: String,
     tag: String,
     display: String,
+    #[serde(default)]
+    fixed: bool,
     auto: bool,
     parts: Vec<(String, bool, bool, String)>,
 }
@@ -35,9 +37,18 @@ pub(super) fn read(frame: N, formats: &HashMap<&str, N>, o: &mut Obj) {
         let Some(n) = p.first_element_child() else {
             continue;
         };
+        let n = if n.has_tag_name("span") && n.next_sibling_element().is_none() {
+            let Some(child) = n.first_element_child() else {
+                continue;
+            };
+            child
+        } else {
+            n
+        };
+        let fixed = matches!(attr(n, "fixed"), "true" | "1");
         if n.next_sibling_element().is_some()
             || n.first_element_child().is_some()
-            || matches!(attr(n, "fixed"), "true" | "1")
+            || (fixed && !n.has_tag_name("author-name"))
         {
             continue;
         }
@@ -46,6 +57,7 @@ pub(super) fn read(frame: N, formats: &HashMap<&str, N>, o: &mut Obj) {
             continue;
         }
         let mut field = Field {
+            fixed,
             label: n.text().unwrap_or_default().into(),
             tag: tag.into(),
             display: attr(n, "display").into(),
@@ -87,7 +99,8 @@ impl Field {
         let tag = self.tag.as_str();
         match tag {
             "author-name" => Some(format!(
-                r#"<text:author-name text:fixed="false">{text}</text:author-name>"#
+                r#"<text:author-name text:fixed="{}">{text}</text:author-name>"#,
+                self.fixed
             )),
             "file-name"
                 if matches!(
@@ -139,7 +152,13 @@ fn edited_field_is_literal() {
     let xml=Document::parse(r#"<box><p><file-name display="path">path</file-name></p><p><author-name fixed="true">a</author-name></p></box>"#).unwrap();
     let mut o = Obj::default();
     read(xml.root(), &HashMap::new(), &mut o);
-    assert_eq!(o.odp_fields.len(), 1);
+    assert_eq!(o.odp_fields.len(), 2);
+    assert!(
+        o.odp_fields[&1]
+            .write("a", "K", &mut String::new())
+            .unwrap()
+            .contains(r#"fixed="true""#)
+    );
     let f = &o.odp_fields[&0];
     assert!(
         f.write("path", "K", &mut String::new())
