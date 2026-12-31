@@ -106,7 +106,7 @@ pub(super) fn write(s: &Slide, i: usize, out: &mut String) {
             }
             5 => {
                 *out += &format!(
-                    r#"<anim:animateTransform smil:begin="0s" smil:dur="{dur}s" smil:targetElement="{target}" smil:attributeName="transform" svg:type="scale" smil:values="1,1;1.12,1.12;1,1"/>"#
+                    r#"<anim:animateTransform smil:begin="0s" smil:dur="{dur}s" smil:targetElement="{target}" smil:attributeName="transform" svg:type="scale" smil:values="1,1;1.12,1.12;1,1" smil:keyTimes="0;0.5;1"/>"#
                 )
             }
             _ => (),
@@ -199,7 +199,25 @@ pub(super) fn read(
 }
 
 #[cfg(test)]
+fn check_pulses(path: &std::path::Path) {
+    let mut archive = ZipArchive::new(fs::File::open(path).unwrap()).unwrap();
+    let content = xml(&mut archive, "content.xml").unwrap();
+    let doc = roxmltree::Document::parse(&content).unwrap();
+    let pulses: Vec<_> = doc
+        .descendants()
+        .filter(|n| n.has_tag_name("animateTransform") && attr(*n, "type") == "scale")
+        .collect();
+    assert_eq!(pulses.len(), 3);
+    for pulse in pulses {
+        // Impress 24.2 cannot load scale sequences without explicit key times.
+        assert_eq!(attr(pulse, "keyTimes"), "0;0.5;1");
+        assert_eq!(attr(pulse, "values"), "1,1;1.12,1.12;1,1");
+    }
+}
+
+#[cfg(test)]
 fn check(d: &Deck) {
+    assert_eq!(d.slides.len(), 3);
     for (i, s) in d.slides.iter().enumerate() {
         assert_eq!(s.transition, i + 1);
         assert!((s.duration - 0.85).abs() < 0.001);
@@ -241,6 +259,7 @@ fn effects() {
     }
     let file = super::exchange::dir().join("Motion.odp");
     super::write(&d, &file, true).unwrap();
+    check_pulses(&file);
     check(&super::read(&file).unwrap());
 }
 
@@ -274,6 +293,7 @@ pub(super) fn page_style(bg: N, s: &mut Slide, i: usize, report: &mut Report) {
 #[test]
 #[ignore = "requires Impress export"]
 fn impress() {
+    check_pulses(&super::exchange::dir().join("external/Motion.odp"));
     master::check(&super::read(&super::exchange::dir().join("external/Master.odp")).unwrap());
     od::chart_check(&super::read(&super::exchange::dir().join("external/Charts.odp")).unwrap());
     check(&super::read(&super::exchange::dir().join("external/Motion.odp")).unwrap());
