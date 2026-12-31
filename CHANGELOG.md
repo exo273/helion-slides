@@ -2,6 +2,8 @@
 
 ## 1.0.0-rc.53
 
+Choose **LibreOffice · ODP** to attach stretched gradients and tiled fills directly to editable table cells in Impress. Supported merged matrices retain MathML spans and gain a StarMath print layout. Impress automation may also need to update the outer frame when resizing a row. Portable hybrid ODP keeps grouped backgrounds.
+
 Added a StarMath print layout for supported merged matrices. LibreOffice ODP attaches stretch and tile backgrounds to editable table cells.
 
 ## 1.0.0-rc.52
