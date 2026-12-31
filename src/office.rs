@@ -1294,6 +1294,8 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
                     "<draw:frame {pos}>{}</draw:frame>",
                     od::chart(z, &mut manifest, &id, o, d, data)?
                 )
+            } else if let Some(link) = embedded::write_link(z, &mut manifest, &id, o)? {
+                slides += &format!("<draw:frame {pos}>{link}</draw:frame>");
             } else if let Some(source) = icon
                 && let Some(object) = embedded::write(z, &mut manifest, &id, &source)?
             {
@@ -1861,6 +1863,10 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
             }
             let object = find(n, "object").or_else(|| find(n, "object-ole"));
             if let Some(obj) = object {
+                if embedded::linked(z, n, obj, &mut o) {
+                    insert(o);
+                    continue;
+                }
                 let path = attr(obj, "href")
                     .trim_start_matches("./")
                     .trim_end_matches('/');

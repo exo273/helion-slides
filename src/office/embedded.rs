@@ -177,6 +177,7 @@ fn editable_objects() {
         kind: "formula".into(),
         size: o.size,
         italic: o.italic,
+        link: None,
         icon: false,
         encoded: Arc::new(glib::base64_encode(b"VCLMTFsample").into()),
     });
@@ -206,6 +207,8 @@ pub struct Preview {
     encoded: Arc<String>,
     #[serde(default)]
     icon: bool,
+    #[serde(default)]
+    link: Option<(String, bool)>,
 }
 impl Preview {
     fn current(&self, o: &Obj) -> bool {
@@ -250,6 +253,7 @@ pub(super) fn preview(z: &mut Z, n: N, o: &Obj) -> Option<Preview> {
         kind: o.odp_embedded.clone()?,
         size: o.size,
         italic: o.italic,
+        link: None,
         icon: false,
         encoded: Arc::new(glib::base64_encode(&raw).into()),
     })
@@ -279,4 +283,128 @@ pub(super) fn icon_source(o: &Obj) -> Option<Obj> {
     source.size = p.size;
     source.italic = p.italic;
     Some(source)
+}
+
+// Resolve only the package-local preview. The original URI remains metadata,
+// even when the presentation moves or the referenced document is offline.
+fn external(href: &str) -> bool {
+    if href.is_empty()
+        || href.len() > 4096
+        || href.starts_with('/')
+        || href.contains('\\')
+        || href.chars().any(char::is_control)
+    {
+        return false;
+    }
+    if let Some(url) = href.strip_prefix("https://") {
+        let host = url.split('/').next().unwrap_or("");
+        return !host.is_empty() && !host.contains('@') && !host.contains(' ');
+    }
+    !href.contains(':')
+        && !href.starts_with('#')
+        && (href.starts_with("../")
+            || href.rsplit_once('.').is_some_and(|(_, ext)| {
+                matches!(
+                    ext.to_ascii_lowercase().as_str(),
+                    "odt" | "ods" | "odp" | "docx" | "xlsx" | "pptx"
+                )
+            }))
+}
+pub(super) fn linked(z: &mut Z, n: N, obj: N, o: &mut Obj) -> bool {
+    let href = attr(obj, "href");
+    if !external(href)
+        || z.index_for_name(&format!("{}/content.xml", href.trim_start_matches("./")))
+            .is_some()
+    {
+        return false;
+    }
+    let mut source = o.clone();
+    source.odp_embedded = Some("linked".into());
+    let Some(mut p) = preview(z, n, &source) else {
+        return false;
+    };
+    p.link = Some((href.to_owned(), obj.has_tag_name("object-ole")));
+    o.kind = "image".into();
+    o.data = p.encoded.clone();
+    o.odp_preview = Some(p);
+    true
+}
+pub(super) fn write_link(
+    z: &mut Archive,
+    manifest: &mut String,
+    id: &str,
+    o: &Obj,
+) -> Res<Option<String>> {
+    let Some(p) = &o.odp_preview else {
+        return Ok(None);
+    };
+    let Some((href, ole)) = &p.link else {
+        return Ok(None);
+    };
+    if !external(href)
+        || o.kind != "image"
+        || o.data != p.encoded
+        || o.crop != 1.
+        || o.oval
+        || o.framed
+        || o.data.len() > 12_000_000
+    {
+        return Ok(None);
+    }
+    let raw = glib::base64_decode(&o.data);
+    let Some(ty) = mime(&raw) else {
+        return Ok(None);
+    };
+    let path = format!("ObjectReplacements/Linked{id}");
+    put(z, &path, raw)?;
+    *manifest += &format!(
+        r#"<manifest:file-entry manifest:full-path="{path}" manifest:media-type="{ty}"/>"#
+    );
+    let tag = if *ole { "object-ole" } else { "object" };
+    Ok(Some(format!(
+        r#"<draw:{tag} xlink:href="{}" xlink:type="simple" xlink:show="embed"/><draw:image xlink:href="./{path}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>"#,
+        esc(href)
+    )))
+}
+#[test]
+fn offline_link() {
+    for href in [
+        "file:///etc/hosts",
+        "javascript:alert(1)",
+        "//host/share",
+        "https://user@host/a.odt",
+        "./Object 1",
+    ] {
+        assert!(!external(href));
+    }
+    for href in ["../source.ods", "https://example.invalid/a.odt?v=1&x=2"] {
+        let mut d = Deck::default();
+        let mut o = Obj::new("image", 1., 2., 100., 100.);
+        o.data = Arc::new(glib::base64_encode(b"VCLMTFsample").into());
+        o.odp_preview = Some(Preview {
+            text: String::new(),
+            kind: "linked".into(),
+            size: o.size,
+            italic: false,
+            icon: false,
+            encoded: o.data.clone(),
+            link: Some((href.into(), false)),
+        });
+        d.slides[0].objects = vec![o];
+        let path = std::env::temp_dir().join(format!("{}.odp", glib::uuid_string_random()));
+        super::write(&d, &path, true).unwrap();
+        let copy = super::read(&path).unwrap();
+        assert_eq!(
+            copy.slides[0].objects[0]
+                .odp_preview
+                .as_ref()
+                .unwrap()
+                .link
+                .as_ref()
+                .unwrap()
+                .0,
+            href
+        );
+        fs::remove_file(path).unwrap();
+    }
 }
