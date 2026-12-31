@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-rc.51
+
+Hybrid ODP groups table backdrops with their table. Added matrix, combined index and operator limit support in embedded MathML.
+
 ## 1.0.0-rc.50
 
 Hybrid ODP uses protected bitmap backdrops for editable tables and retains supported MathML equations as embedded formula objects. Added fractions, powers, subscripts and roots.
