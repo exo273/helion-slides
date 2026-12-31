@@ -1287,6 +1287,9 @@ fn odp(d: &Deck, z: &mut Archive, strict: bool) -> Res<()> {
                     odtext(&o.text)
                 );
             } else if o.kind == "table" {
+                if strict {
+                    slides += &fills::backdrops(o, &id, &mut styles);
+                }
                 slides += &format!(
                     "<draw:frame {pos}>{}</draw:frame>",
                     od::table(d, o, &id, &mut styles, strict)
@@ -1612,6 +1615,12 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
     if let Some(base) = masters.get(primary) {
         d = base.style_only();
     }
+    // Skip only our fallback shapes with a matching native cell background.
+    let cell_images: std::collections::HashSet<_> = doc
+        .descendants()
+        .filter(|v| v.has_tag_name("background-image"))
+        .map(|v| attr(v, "href"))
+        .collect();
     for p in pages {
         let i = d.slides.len();
         let name = attr(p, "name");
@@ -1686,6 +1695,13 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                     .take_while(|v| *v != p)
                     .all(|v| v.has_tag_name("g"))
         }) {
+            if n.has_tag_name("rect")
+                && let Some(key) = attr(n, "name").strip_prefix("Helion.cell.")
+                && attr(n, "style-name") == format!("Paint{key}")
+                && cell_images.contains(format!("Pictures/{key}.png").as_str())
+            {
+                continue;
+            }
             if n.has_tag_name("g") {
                 if vector::placement(n).is_none() {
                     report.unsupported(i, "draw:transform")

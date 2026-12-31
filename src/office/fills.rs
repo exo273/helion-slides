@@ -192,6 +192,35 @@ pub(super) fn flatten_gradients(d: &Deck, o: &mut Obj, budget: &mut usize) -> Re
     }
     Ok(())
 }
+// Impress ignores style:background-image in a table. Share the existing PNG
+// with a protected drawing below the table to keep text and borders editable.
+pub(super) fn backdrops(o: &Obj, id: &str, styles: &mut String) -> String {
+    let mut out = String::new();
+    let boxes = sheet::boxes(o, &o.rows());
+    for m in &o.sheet.metrics {
+        let Some(CellFill::Tile { w, h, .. }) = &m.fill else {
+            continue;
+        };
+        let Some(cell) = boxes.iter().find(|c| c.r == m.row && c.k == m.col) else {
+            continue;
+        };
+        let [x, y, width, height] = cell.xywh;
+        let key = format!("Fill{id}x{}_{}", m.row, m.col);
+        *styles += &format!(
+            r#"<style:style style:name="Paint{key}" style:family="graphic"><style:graphic-properties draw:fill="bitmap" draw:fill-image-name="{key}" draw:fill-image-width="{}pt" draw:fill-image-height="{}pt" style:repeat="repeat" draw:fill-image-ref-point="top-left" draw:stroke="none" style:protect="position size"/></style:style>"#,
+            w * 0.75,
+            h * 0.75
+        );
+        out += &format!(
+            r#"<draw:rect draw:name="Helion.cell.{key}" draw:style-name="Paint{key}" svg:x="{}pt" svg:y="{}pt" svg:width="{}pt" svg:height="{}pt"/>"#,
+            (o.x + x) * 0.75,
+            (o.y + y) * 0.75,
+            width * 0.75,
+            height * 0.75
+        );
+    }
+    out
+}
 pub(super) fn definitions(
     o: &Obj,
     id: &str,
@@ -379,6 +408,7 @@ fn advanced_gradients_roundtrip() {
     let hybrid_path = super::exchange::dir().join("hybrid-gradients.odp");
     std::fs::write(&hybrid_path, super::hybrid(&d).unwrap()).unwrap();
     let copy = read(&hybrid_path).unwrap();
+    assert_eq!(copy.slides[0].objects.len(), 1);
     let table = &copy.slides[0].objects[0];
     assert_eq!(table.rows(), d.slides[0].objects[0].rows());
     assert_eq!(
