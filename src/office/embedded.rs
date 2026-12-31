@@ -174,7 +174,7 @@ struct MatrixGrid {
     row: usize,
 }
 impl MatrixGrid {
-    fn place(&mut self, h: usize, w: usize) -> Option<()> {
+    fn place(&mut self, h: usize, w: usize) -> Option<usize> {
         let start = self
             .until
             .iter()
@@ -192,7 +192,7 @@ impl MatrixGrid {
             return None;
         }
         slots.fill(self.row + h);
-        Some(())
+        Some(start)
     }
     fn next_row(&mut self) -> Option<()> {
         self.row += 1;
@@ -297,6 +297,89 @@ fn presentation(mut input: &str, italic: bool, depth: usize) -> Option<String> {
     }
     Some(format!("<mrow>{out}</mrow>"))
 }
+// Math ignores mtd spans when printing. Give it a second layout with
+// positions at cell centres and half-track offsets for even spans.
+// Only translate our own generated MathML, never external annotations.
+fn print_matrix(tokens: &str) -> Option<String> {
+    if !tokens.contains("span=\"") {
+        return None;
+    }
+    fn convert(node: N, budget: &mut usize) -> Option<String> {
+        let mut children = node.children().filter(Node::is_element);
+        match node.tag_name().name() {
+            "mrow" => children
+                .map(|n| convert(n, budget))
+                .collect::<Option<Vec<_>>>()
+                .map(|parts| parts.join(" ")),
+            "mi" | "mn" | "mo" => {
+                let s = node.text()?;
+                if s.chars().all(|c| c.is_ascii_digit())
+                    || (s.len() == 1 && s.chars().next()?.is_ascii_alphabetic())
+                {
+                    Some(s.into())
+                } else if s
+                    .chars()
+                    .all(|c| c.is_alphanumeric() || "+-=×÷".contains(c))
+                {
+                    Some(format!("\"{s}\""))
+                } else {
+                    None
+                }
+            }
+            "mtable" => {
+                let mut grid = MatrixGrid::default();
+                let mut entries = vec![];
+                for row in children {
+                    for cell in row.children().filter(Node::is_element) {
+                        let h = span(cell.attribute("rowspan").unwrap_or("1"))?;
+                        let w = span(cell.attribute("columnspan").unwrap_or("1"))?;
+                        let col = grid.place(h, w)?;
+                        let expr = convert(cell.first_element_child()?, budget)?;
+                        entries.push((2 * grid.row + h - 1, 2 * col + w - 1, expr));
+                    }
+                    grid.next_row()?;
+                }
+                if !grid.complete() {
+                    return None;
+                }
+                let height = grid.row * 2 - 1;
+                let width = grid.until.len() * 2 - 1;
+                *budget = budget.checked_sub(width * height)?;
+                let mut rows = vec![vec!["{}"; width]; height];
+                for (y, x, s) in &entries {
+                    rows[*y][*x] = s
+                }
+                let body = rows
+                    .iter()
+                    .map(|r| r.join(" # "))
+                    .collect::<Vec<_>>()
+                    .join(" ## ");
+                Some(format!("matrix {{ {body} }}"))
+            }
+            tag => {
+                let a = convert(children.next()?, budget)?;
+                if tag == "msqrt" {
+                    return Some(format!("sqrt {{{a}}}"));
+                }
+                let b = convert(children.next()?, budget)?;
+                Some(match tag {
+                    "mfrac" => format!("{{{{{a}}} over {{{b}}}}}"),
+                    "msub" => format!("{{{a}}}_{{{b}}}"),
+                    "msup" => format!("{{{a}}}^{{{b}}}"),
+                    "mroot" => format!("nroot {{{b}}} {{{a}}}"),
+                    "msubsup" => {
+                        format!("{{{a}}}_{{{b}}}^{{{}}}", convert(children.next()?, budget)?)
+                    }
+                    _ => return None,
+                })
+            }
+        }
+    }
+    let doc = Document::parse(tokens).ok()?;
+    let mut budget = 4096;
+    convert(doc.root_element(), &mut budget)
+}
+
 fn tokens(s: &str, italic: bool, group: bool) -> String {
     let mut tokens = String::new();
     let mut count = 0;
@@ -359,14 +442,20 @@ pub(super) fn write(
             };
             // Only regenerate unambiguous ASCII StarMath. Do not copy
             // arbitrary annotations or stale formula source from the input.
-            let annotation = if o
+            let annotation = if let Some(layout) = print_matrix(&tokens) {
+                format!(
+                    r#"<annotation encoding="StarMath 5.0">{}</annotation>"#,
+                    esc(&layout)
+                )
+            } else if o
                 .text
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || "+-=".contains(c))
                 && o.text.split(['+', '-', '=']).all(|part| {
                     !part.is_empty()
                         && (part.chars().all(|c| c.is_ascii_digit()) || part.len() == 1)
-                }) {
+                })
+            {
                 format!(
                     r#"<annotation encoding="StarMath 5.0">{}</annotation>"#,
                     esc(&o.text)
@@ -768,4 +857,19 @@ fn hybrid_merged_matrix() {
     ] {
         assert!(presentation(bad, false, 0).is_none());
     }
+}
+
+#[test]
+fn merged_matrix_print_centres() {
+    let xml = presentation(
+        r"\matrix{\span{2}{1}{x},\span{1}{2}{\frac{a}{b}};c,d}",
+        false,
+        0,
+    )
+    .unwrap();
+    assert_eq!(
+        print_matrix(&xml).unwrap(),
+        "matrix { {} # {} # {} # {{a} over {b}} # {} ## x # {} # {} # {} # {} ## {} # {} # c # {} # d }"
+    );
+    assert!(print_matrix(&presentation(r"\matrix{1,2;3,4}", false, 0).unwrap()).is_none());
 }
