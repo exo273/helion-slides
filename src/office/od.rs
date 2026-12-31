@@ -54,7 +54,9 @@ pub(super) fn table(d: &Deck, o: &Obj, id: &str, styles: &mut String) -> String 
                 .map(|f| fills::properties(f, &format!("Fill{id}x{r}_{k}")))
                 .unwrap_or_default();
             let background = match special {
-                Some(sheet::CellFill::Linear { start, .. }) => esc(start),
+                Some(
+                    sheet::CellFill::Gradient { start, .. } | sheet::CellFill::Linear { start, .. },
+                ) => esc(start),
                 Some(_) => "transparent".into(),
                 None => format!("#{}", hex(d, bg)),
             };

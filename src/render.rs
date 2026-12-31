@@ -249,15 +249,73 @@ fn table(c: &C, d: &Deck, o: &Obj) {
             .and_then(|m| m.fill.as_ref());
         match fill {
             Some(sheet::CellFill::Clear) => (),
+            Some(sheet::CellFill::Gradient {
+                kind,
+                start,
+                end,
+                angle,
+                border,
+                cx,
+                cy,
+                first,
+                last,
+            }) => {
+                let stop = |s: &str, intensity: f64| {
+                    let (r, g, b) = rgb(s);
+                    let a = intensity / 100.;
+                    (r * a, g * a, b * a)
+                };
+                let (ar, ag, ab) = stop(start, *first);
+                let (br, bg, bb) = stop(end, *last);
+                let edge = border / 100.;
+                let rad = (f64::from(*angle) / 10.).to_radians();
+                use sheet::GradientKind::*;
+                c.save().unwrap();
+                if matches!(kind, Radial | Ellipsoid) {
+                    c.translate(x + w * cx / 100., y + h * cy / 100.);
+                    if matches!(kind, Ellipsoid) {
+                        c.rotate(-rad);
+                        c.scale(w.max(0.01) / 2f64.sqrt(), h.max(0.01) / 2f64.sqrt());
+                    } else {
+                        let r = w.hypot(h).max(0.01) / 2.;
+                        c.scale(r, r);
+                    }
+                    let g = cairo::RadialGradient::new(0., 0., 0., 0., 0., 1.);
+                    g.add_color_stop_rgb(0., br, bg, bb);
+                    g.add_color_stop_rgb(1. - edge, ar, ag, ab);
+                    let _ = c.set_source(&g);
+                } else {
+                    let (a, b) = rad.sin_cos();
+                    let len = (a.abs() * w + b.abs() * h) / 2.;
+                    let (mx, my) = (x + w / 2., y + h / 2.);
+                    let g = cairo::LinearGradient::new(
+                        mx - a * len,
+                        my - b * len,
+                        mx + a * len,
+                        my + b * len,
+                    );
+                    if matches!(kind, Axial) {
+                        g.add_color_stop_rgb(edge / 2., br, bg, bb);
+                        g.add_color_stop_rgb(0.5, ar, ag, ab);
+                        g.add_color_stop_rgb(1. - edge / 2., br, bg, bb);
+                    } else {
+                        g.add_color_stop_rgb(edge, ar, ag, ab);
+                        g.add_color_stop_rgb(1., br, bg, bb);
+                    }
+                    let _ = c.set_source(&g);
+                }
+                let _ = c.paint();
+                c.restore().unwrap();
+            }
             Some(sheet::CellFill::Linear { start, end, angle }) => {
                 let (dx, dy) = (f64::from(*angle) / 10.).to_radians().sin_cos();
                 let half = (dx.abs() * w + dy.abs() * h) / 2.;
                 let (cx, cy) = (x + w / 2., y + h / 2.);
                 let gradient = cairo::LinearGradient::new(
-                    cx + dx * half,
-                    cy + dy * half,
                     cx - dx * half,
                     cy - dy * half,
+                    cx + dx * half,
+                    cy + dy * half,
                 );
                 for (at, s) in [(0., start), (1., end)] {
                     let (r, g, b) = rgb(s);

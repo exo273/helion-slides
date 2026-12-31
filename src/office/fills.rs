@@ -1,5 +1,5 @@
 use super::*;
-use sheet::CellFill;
+use sheet::{CellFill, GradientKind};
 
 // The same named texture can be referenced by many repeated cells.
 pub(super) struct Library<'a> {
@@ -31,29 +31,56 @@ impl<'a> Library<'a> {
             "none" => CellFill::Clear,
             "gradient" => {
                 let g = *self.gradients.get(get("fill-gradient-name"))?;
-                if attr(g, "style") != "linear"
-                    || !matches!(attr(g, "border"), "" | "0%")
-                    || ["start-intensity", "end-intensity"]
-                        .iter()
-                        .any(|k| !matches!(attr(g, k), "" | "100%"))
-                {
-                    return None;
-                }
+                let kind = match attr(g, "style") {
+                    "linear" => GradientKind::Linear,
+                    "axial" => GradientKind::Axial,
+                    "radial" => GradientKind::Radial,
+                    "ellipsoid" => GradientKind::Ellipsoid,
+                    _ => return None,
+                };
+                let percent = |key: &str, default: f64| match attr(g, key) {
+                    "" => Some(default),
+                    raw => raw
+                        .strip_suffix('%')?
+                        .parse::<f64>()
+                        .ok()
+                        .filter(|v| (0.0..=100.).contains(v)),
+                };
+                let border = percent("border", 0.)?;
+                let cx = percent("cx", 50.)?;
+                let cy = percent("cy", 50.)?;
+                let first = percent("start-intensity", 100.)?;
+                let last = percent("end-intensity", 100.)?;
                 let a = attr(g, "angle");
-                let angle = if let Some(v) = a.strip_suffix("deg") {
-                    v.parse::<f64>().ok()? * 10.
-                } else if a.is_empty() {
+                // Impress 24.2 and 26.8 both read unitless draw:angle as degrees.
+                // Keep tenths internally and always emit an explicit unit.
+                let angle = if a.is_empty() {
                     0.
+                } else if let Some(v) = a.strip_suffix("rad") {
+                    v.parse::<f64>().ok()?.to_degrees() * 10.
                 } else {
-                    a.parse().ok()?
+                    a.strip_suffix("deg").unwrap_or(a).parse::<f64>().ok()? * 10.
                 };
                 if !angle.is_finite() {
                     return None;
                 }
-                CellFill::Linear {
-                    start: attr(g, "start-color").into(),
-                    end: attr(g, "end-color").into(),
-                    angle: angle.round().rem_euclid(3600.) as u16,
+                let start = attr(g, "start-color").into();
+                let end = attr(g, "end-color").into();
+                let angle = angle.round().rem_euclid(3600.) as u16;
+                if kind == GradientKind::Linear && border == 0. && first == 100. && last == 100. {
+                    CellFill::Linear { start, end, angle }
+                } else {
+                    CellFill::Gradient {
+                        kind,
+                        start,
+                        end,
+                        angle,
+                        border,
+                        cx,
+                        cy,
+                        first,
+                        last,
+                    }
                 }
             }
             "bitmap"
@@ -104,11 +131,36 @@ pub(super) fn definitions(
     for m in &o.sheet.metrics {
         let name = format!("Fill{id}x{}_{}", m.row, m.col);
         match &m.fill {
+            Some(CellFill::Gradient {
+                kind,
+                start,
+                end,
+                angle,
+                border,
+                cx,
+                cy,
+                first,
+                last,
+            }) => {
+                let style = match kind {
+                    GradientKind::Linear => "linear",
+                    GradientKind::Axial => "axial",
+                    GradientKind::Radial => "radial",
+                    GradientKind::Ellipsoid => "ellipsoid",
+                };
+                *styles += &format!(
+                    r#"<draw:gradient draw:name="{name}" draw:style="{style}" draw:start-color="{}" draw:end-color="{}" draw:start-intensity="{first}%" draw:end-intensity="{last}%" draw:angle="{}deg" draw:border="{border}%" draw:cx="{cx}%" draw:cy="{cy}%"/>"#,
+                    esc(start),
+                    esc(end),
+                    f64::from(*angle) / 10.
+                );
+            }
             Some(CellFill::Linear { start, end, angle }) => {
                 *styles += &format!(
-                    r#"<draw:gradient draw:name="{name}" draw:style="linear" draw:start-color="{}" draw:end-color="{}" draw:start-intensity="100%" draw:end-intensity="100%" draw:angle="{angle}" draw:border="0%"/>"#,
+                    r#"<draw:gradient draw:name="{name}" draw:style="linear" draw:start-color="{}" draw:end-color="{}" draw:start-intensity="100%" draw:end-intensity="100%" draw:angle="{}deg" draw:border="0%"/>"#,
                     esc(start),
-                    esc(end)
+                    esc(end),
+                    f64::from(*angle) / 10.
                 );
             }
             Some(CellFill::Tile { png, .. }) => {
@@ -131,7 +183,7 @@ pub(super) fn properties(fill: &CellFill, name: &str) -> String {
     let attrs = match fill {
         // table-cell-properties already carries fo:background-color="transparent".
         CellFill::Clear => return String::new(),
-        CellFill::Linear { .. } => {
+        CellFill::Gradient { .. } | CellFill::Linear { .. } => {
             format!(r#"draw:fill="gradient" draw:fill-gradient-name="{name}""#)
         }
         CellFill::Tile { w, h, .. } => format!(
@@ -192,4 +244,66 @@ fn painted_cells_survive_odp() {
         fills
     );
     assert!((table.odp_grid_width.unwrap() - 250.03).abs() < 1e-6);
+}
+
+#[test]
+fn advanced_gradients_roundtrip() {
+    let mut d = Deck::default();
+    let mut obj = Obj::new("table", 12., 12., 600., 150.);
+    sheet::set(
+        &mut obj,
+        vec![vec![
+            "Linear".into(),
+            "Axial".into(),
+            "Radial".into(),
+            "Ellipse".into(),
+        ]],
+    )
+    .unwrap();
+    for (col, kind) in [
+        GradientKind::Linear,
+        GradientKind::Axial,
+        GradientKind::Radial,
+        GradientKind::Ellipsoid,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        obj.sheet.metrics.push(sheet::CellMetrics {
+            row: 0,
+            col,
+            fill: Some(CellFill::Gradient {
+                kind,
+                start: "#174477".into(),
+                end: "#37eaca".into(),
+                angle: 450,
+                border: 12.5,
+                cx: 35.,
+                cy: 65.,
+                first: 80.,
+                last: 95.,
+            }),
+            padding: [None; 4],
+            widths: [None; 4],
+        });
+    }
+    let expected = obj.sheet.metrics.clone();
+    d.slides[0].objects = vec![obj];
+    for i in 0..2 {
+        let path = super::exchange::dir().join(format!("gradients{i}.odp"));
+        write(&d, &path, true).unwrap();
+        if let Some(dir) = std::env::var_os("HELION_INTEROP") {
+            std::fs::copy(
+                &path,
+                std::path::PathBuf::from(dir).join(path.file_name().unwrap()),
+            )
+            .unwrap();
+        }
+        d = read(&path).unwrap();
+        let actual = &d.slides[0].objects[0].sheet.metrics;
+        assert_eq!(actual.len(), 4);
+        for (a, b) in actual.iter().zip(&expected) {
+            assert_eq!(a.fill, b.fill);
+        }
+    }
 }

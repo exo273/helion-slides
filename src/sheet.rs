@@ -1372,7 +1372,25 @@ mod tests {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub enum GradientKind {
+    Linear,
+    Axial,
+    Radial,
+    Ellipsoid,
+}
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub enum CellFill {
+    Gradient {
+        kind: GradientKind,
+        start: String,
+        end: String,
+        angle: u16,
+        border: f64,
+        cx: f64,
+        cy: f64,
+        first: f64,
+        last: f64,
+    },
     Clear,
     Linear {
         start: String,
@@ -1396,7 +1414,23 @@ impl CellFill {
     pub fn valid(&self) -> bool {
         match self {
             Self::Clear => true,
-            Self::Linear { start, end, angle } => {
+            Self::Gradient {
+                border,
+                cx,
+                cy,
+                first,
+                last,
+                ..
+            } if ![border, cx, cy, first, last]
+                .into_iter()
+                .all(|v| (0.0..=100.).contains(v)) =>
+            {
+                false
+            }
+            Self::Gradient {
+                start, end, angle, ..
+            }
+            | Self::Linear { start, end, angle } => {
                 *angle < 3600
                     && [start, end].iter().all(|s| {
                         s.len() == 7
