@@ -1924,8 +1924,17 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                     .get(attr(n, "style-name"))
                     .and_then(|s| find(*s, "graphic-properties"))
                     .is_some_and(|g| attr(g, "ole-draw-aspect") == "4");
-                if let Ok(xml) = &part
-                    && embedded::read(xml, &mut o).is_some()
+                let inline_math = obj
+                    .children()
+                    .find(|v| v.has_tag_name(("http://www.w3.org/1998/Math/MathML", "math")));
+                if inline_math
+                    .and_then(|root| embedded::read_node(root, &mut o))
+                    .is_some()
+                    || part
+                        .as_ref()
+                        .ok()
+                        .and_then(|xml| embedded::read(xml, &mut o))
+                        .is_some()
                 {
                     o.odp_preview = embedded::preview(z, n, &o);
                     if !icon || embedded::as_icon(&mut o) {

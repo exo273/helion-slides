@@ -7,7 +7,9 @@ const OFFICE: &str = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
 // foreign XML, object paths or active links from the embedded package.
 pub(super) fn read(xml: &str, o: &mut Obj) -> Option<()> {
     let doc = Document::parse(xml).ok()?;
-    let root = doc.root_element();
+    read_node(doc.root_element(), o)
+}
+pub(super) fn read_node(root: N, o: &mut Obj) -> Option<()> {
     let (text, kind) = if root.has_tag_name((MATH, "math")) {
         let mut value = String::new();
         for n in root.descendants().filter(Node::is_element) {
@@ -104,6 +106,7 @@ pub(super) fn write(
         }
         Some("formula") if linear(&o.text) => {
             let mut tokens = String::new();
+            let mut count = 0;
             let mut prev = "";
             for c in o.text.chars() {
                 let tag = if c.is_alphabetic() {
@@ -117,6 +120,7 @@ pub(super) fn write(
                     if !prev.is_empty() {
                         tokens += &format!("</{prev}>");
                     }
+                    count += 1;
                     tokens += &format!("<{tag}>");
                     prev = tag;
                 }
@@ -126,10 +130,31 @@ pub(super) fn write(
             if o.italic {
                 tokens = tokens.replace("<mi>", r#"<mi mathvariant="italic">"#);
             }
+            tokens = tokens.replace("<mo>", r#"<mo stretchy="false">"#);
+            if count > 1 {
+                tokens = format!("<mrow>{tokens}</mrow>");
+            }
+            // Only regenerate unambiguous ASCII StarMath. Do not copy
+            // arbitrary annotations or stale formula source from the input.
+            let annotation = if o
+                .text
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "+-=".contains(c))
+                && o.text.split(['+', '-', '=']).all(|part| {
+                    !part.is_empty()
+                        && (part.chars().all(|c| c.is_ascii_digit()) || part.len() == 1)
+                }) {
+                format!(
+                    r#"<annotation encoding="StarMath 5.0">{}</annotation>"#,
+                    esc(&o.text)
+                )
+            } else {
+                String::new()
+            };
             (
                 "formula",
                 format!(
-                    r#"<math xmlns="{MATH}" display="block"><semantics><mrow>{tokens}</mrow></semantics></math>"#
+                    r#"<math xmlns="{MATH}" display="block"><semantics>{tokens}{annotation}</semantics></math>"#
                 ),
             )
         }
@@ -185,6 +210,10 @@ fn editable_objects() {
     let path = std::env::temp_dir().join(format!("{}.odp", glib::uuid_string_random()));
     for expected in ["a=3", "b=27"] {
         super::write(&d, &path, true).unwrap();
+        let mut zip = ZipArchive::new(Cursor::new(fs::read(&path).unwrap())).unwrap();
+        let formula = xml(&mut zip, "Embeddeds0_0/content.xml").unwrap();
+        assert!(formula.contains(&format!(">{expected}</annotation>")));
+        assert!(formula.contains(r#"<mo stretchy="false">=</mo>"#));
         d = super::read(&path).unwrap();
         let objects = &mut d.slides[0].objects;
         assert_eq!(objects[0].text, expected);
@@ -407,4 +436,13 @@ fn offline_link() {
         );
         fs::remove_file(path).unwrap();
     }
+}
+
+#[test]
+fn inline_math_uses_presentation_not_annotation() {
+    let doc=Document::parse(r#"<object><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi mathvariant="italic">test</mi><annotation encoding="StarMath 5.0">obsolete</annotation></semantics></math></object>"#).unwrap();
+    let mut o = Obj::new("text", 0., 0., 30., 30.);
+    read_node(doc.root_element().first_element_child().unwrap(), &mut o).unwrap();
+    assert_eq!(o.text, "test");
+    assert!(o.italic);
 }
