@@ -68,12 +68,16 @@ pub(super) fn read_node(root: N, o: &mut Obj) -> Option<()> {
 fn linear(s: &str) -> bool {
     !s.is_empty()
         && s.chars()
-            .all(|c| c.is_alphanumeric() || "+-=×÷".contains(c))
+            .all(|c| c.is_alphanumeric() || "+-=×÷−±∓∑∏∫∞∂∇≤≥≠≈·∈→()[]".contains(c))
 }
 
 // A small editable notation. Rebuild from a closed vocabulary instead of
 // copying foreign markup, annotations, styles or references from the source.
-const STRUCTURES: [(&str, &str, usize); 5] = [
+const STRUCTURES: [(&str, &str, usize); 9] = [
+    ("msubsup", r"\subsup", 3),
+    ("munderover", r"\limits", 3),
+    ("munder", r"\under", 2),
+    ("mover", r"\over", 2),
     ("mfrac", r"\frac", 2),
     ("msqrt", r"\sqrt", 1),
     ("msup", r"\sup", 2),
@@ -90,7 +94,33 @@ fn notation(n: N, depth: usize) -> Option<String> {
         "mi" | "mo" | "mn" if n.children().all(|v| v.is_text()) && linear(n.text()?) => {
             Some(n.text()?.into())
         }
-        "math" | "mrow" | "msqrt" => {
+        "mtable" => {
+            let mut rows = Vec::new();
+            let mut width = None;
+            for row in children {
+                if !row.has_tag_name((MATH, "mtr")) || rows.len() >= 64 {
+                    return None;
+                }
+                let mut cells = Vec::new();
+                for cell in row.children().filter(Node::is_element) {
+                    if !cell.has_tag_name((MATH, "mtd"))
+                        || cells.len() >= 64
+                        || cell.attributes().any(|a| {
+                            matches!(a.name(), "columnspan" | "rowspan") && a.value() != "1"
+                        })
+                    {
+                        return None;
+                    }
+                    cells.push(notation(cell, depth + 1)?);
+                }
+                if cells.is_empty() || *width.get_or_insert(cells.len()) != cells.len() {
+                    return None;
+                }
+                rows.push(cells.join(","));
+            }
+            (!rows.is_empty()).then(|| format!(r"\matrix{{{}}}", rows.join(";")))
+        }
+        "math" | "mrow" | "msqrt" | "mtd" => {
             let mut out = String::new();
             for child in children {
                 out += &notation(child, depth + 1)?;
@@ -117,6 +147,58 @@ fn notation(n: N, depth: usize) -> Option<String> {
         }
     }
 }
+fn argument(input: &str) -> Option<(&str, &str)> {
+    let body = input.strip_prefix('{')?;
+    let mut level = 0;
+    for (i, c) in body.char_indices() {
+        match c {
+            '{' => level += 1,
+            '}' if level == 0 => return Some((&body[..i], &body[i + 1..])),
+            '}' => level -= 1,
+            _ => (),
+        }
+    }
+    None
+}
+
+// Only separators at the current level delimit cells. Nested structures
+// (including other matrices) are parsed by the same bounded grammar.
+fn matrix(body: &str, italic: bool, depth: usize) -> Option<String> {
+    let mut result = String::from("<mtable><mtr>");
+    let (mut level, mut start, mut columns, mut rows) = (0, 0, 0, 1);
+    let mut width = None;
+    for (i, c) in body
+        .char_indices()
+        .chain(std::iter::once((body.len(), ';')))
+    {
+        match c {
+            '{' => level += 1,
+            '}' => level -= 1,
+            ',' | ';' if level == 0 => {
+                columns += 1;
+                if columns > 64 || rows > 64 {
+                    return None;
+                }
+                let expr = presentation(&body[start..i], italic, depth + 1)?;
+                result += &format!("<mtd>{expr}</mtd>");
+                start = i + 1;
+                if c == ';' {
+                    if *width.get_or_insert(columns) != columns {
+                        return None;
+                    }
+                    columns = 0;
+                    rows += 1;
+                    if i < body.len() {
+                        result += "</mtr><mtr>";
+                    }
+                }
+            }
+            _ => (),
+        }
+    }
+    result += "</mtr></mtable>";
+    (level == 0).then_some(result)
+}
 fn presentation(mut input: &str, italic: bool, depth: usize) -> Option<String> {
     if input.len() > 16384 || depth > 32 || input.is_empty() {
         return None;
@@ -127,25 +209,21 @@ fn presentation(mut input: &str, italic: bool, depth: usize) -> Option<String> {
     let mut out = String::new();
     while !input.is_empty() {
         if input.starts_with('\\') {
+            if let Some(rest) = input.strip_prefix(r"\matrix") {
+                let (body, tail) = argument(rest)?;
+                out += &matrix(body, italic, depth)?;
+                input = tail;
+                continue;
+            }
             let (tag, op, count) = STRUCTURES
                 .iter()
                 .find(|(_, op, _)| input.starts_with(*op))?;
             input = &input[op.len()..];
             out += &format!("<{tag}>");
             for _ in 0..*count {
-                input = input.strip_prefix('{')?;
-                let mut level = 0;
-                let end = input.char_indices().find_map(|(i, ch)| {
-                    match ch {
-                        '{' => level += 1,
-                        '}' if level == 0 => return Some(i),
-                        '}' => level -= 1,
-                        _ => (),
-                    }
-                    None
-                })?;
-                out += &presentation(&input[..end], italic, depth + 1)?;
-                input = &input[end + 1..];
+                let (arg, rest) = argument(input)?;
+                out += &presentation(arg, italic, depth + 1)?;
+                input = rest;
             }
             out += &format!("</{tag}>");
         } else {
@@ -558,4 +636,46 @@ fn hybrid_equation_roundtrip() {
     fs::remove_file(path).unwrap();
     assert!(presentation(r"\frac{1}{", false, 0).is_none());
     assert!(presentation(r"\sqrt{<bad/>}", false, 0).is_none());
+}
+
+#[test]
+fn hybrid_matrix_and_limits() {
+    let mut deck = Deck::default();
+    deck.slides[0].objects.clear();
+    for (i, expr) in [
+        r"A=\matrix{1,\frac{1}{2};\sqrt{3},\subsup{x}{i}{2}}",
+        r"\limits{∑}{i=1}{n}\sub{a}{i}=\frac{n}{2}",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let mut o = Obj::new("text", 110., 90. + 270. * i as f64, 540., 190.);
+        o.odp_embedded = Some("formula".into());
+        o.text = expr.to_string();
+        deck.slides[0].objects.push(o);
+    }
+    let path = std::env::temp_dir().join(format!("{}.odp", glib::uuid_string_random()));
+    for _ in 0..2 {
+        let bytes = super::hybrid(&deck).unwrap();
+        if let Some(dir) = std::env::var_os("HELION_INTEROP") {
+            fs::write(std::path::Path::new(&dir).join("matrix.odp"), &bytes).unwrap();
+        }
+        fs::write(&path, bytes).unwrap();
+        let next = super::read(&path).unwrap();
+        assert_eq!(next.slides[0].objects.len(), 2);
+        for (old, new) in deck.slides[0].objects.iter().zip(&next.slides[0].objects) {
+            assert_eq!(old.text, new.text);
+            assert_eq!(new.odp_embedded.as_deref(), Some("formula"));
+        }
+        deck = next;
+    }
+    fs::remove_file(path).unwrap();
+    for bad in [
+        r"\matrix{1,2;3}",
+        r"\matrix{1,,2}",
+        r"\matrix{}",
+        r"\limits{∑}{i}",
+    ] {
+        assert!(presentation(bad, false, 0).is_none());
+    }
 }
