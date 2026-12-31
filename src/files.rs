@@ -489,14 +489,15 @@ pub fn export(u: &Rc<Ui>) {
             "PNG",
             "JPG",
             "SVG",
+            "ODF estricto · Solo imagen",
         ],
         |u, n| {
             let ext = [
-                "pptx", "odp", "pdf", "pdf", "pdf", "pdf", "pdf", "png", "jpg", "svg",
+                "pptx", "odp", "pdf", "pdf", "pdf", "pdf", "pdf", "png", "jpg", "svg", "odp",
             ][n];
             let u = u.clone();
             glib::spawn_future_local(async move {
-                let all = n >= 7
+                let all = (7..10).contains(&n)
                     && matches!(
                         gtk::AlertDialog::builder()
                             .message(tr("Diapositivas"))
@@ -507,7 +508,7 @@ pub fn export(u: &Rc<Ui>) {
                         Ok(1)
                     );
                 let count = u.deck.borrow().slides.iter().filter(|s| s.hidden).count();
-                let exclude = if count > 0 && (all || (2..=6).contains(&n)) {
+                let exclude = if count > 0 && (all || n == 10 || (2..=6).contains(&n)) {
                     match gtk::AlertDialog::builder()
                         .message(format!("{} ({count})", tr("Diapositivas ocultas")))
                         .buttons([tr("Cancelar"), tr("Excluir"), tr("Incluir")])
@@ -531,12 +532,26 @@ pub fn export(u: &Rc<Ui>) {
                         return;
                     }
                 };
-                let Some(path) = destination(&u, tr("Presentación"), ext, false).await else {
+                let Some(path) = destination(
+                    &u,
+                    if n == 10 {
+                        "Helion.visual"
+                    } else {
+                        tr("Presentación")
+                    },
+                    ext,
+                    false,
+                )
+                .await
+                else {
                     return;
                 };
 
                 if protected(&u, &path) {
                     return;
+                }
+                if n == 10 && path.exists() {
+                    return u.error(tr("Elige un nombre nuevo"));
                 }
                 export::start(&u, d, path, n, ext, all);
             });
@@ -638,4 +653,17 @@ fn format_exchange() {
             }
         }
     }
+}
+
+pub(crate) fn visual(d: &Deck) -> Res<Vec<u8>> {
+    use helion_core::visual_odf::*;
+    let mut copy = CopyBook::new(Format::Presentation)?;
+    for i in 0..d.slides.len() {
+        export::step(i)?;
+        copy.page(d.w * 0.75, d.h * 0.75, |c| {
+            c.scale(0.75, 0.75);
+            render::scene(c, d, i, None);
+        })?;
+    }
+    copy.finish()
 }

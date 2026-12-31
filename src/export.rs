@@ -28,7 +28,7 @@ struct Task {
 }
 impl Task {
     fn run(&self, progress: Arc<Progress>) -> Res<()> {
-        let batch = self.all && self.format >= 7;
+        let batch = self.all && (7..10).contains(&self.format);
         let dest = if batch {
             self.path.with_extension("")
         } else {
@@ -43,6 +43,7 @@ impl Task {
             step(0)?;
             match self.format {
                 0 | 1 => office::write(&self.d, &tmp, self.format == 1),
+                10 => fs::write(&tmp, files::visual(&self.d)?).map_err(msg),
                 2..=6 => files::pdf(&self.d, &tmp, [0, 1, 2, 4, 6][self.format - 2]),
                 _ if batch => (0..self.d.slides.len()).try_for_each(|i| {
                     step(i)?;
@@ -61,7 +62,13 @@ impl Task {
             if batch && dest.exists() {
                 return Err(tr("Ese nombre ya está en uso.").into());
             }
-            fs::rename(&tmp, &dest).map_err(msg)
+            if self.format == 10 {
+                fs::hard_link(&tmp, &dest).map_err(msg)?;
+                let _ = fs::remove_file(&tmp);
+                Ok(())
+            } else {
+                fs::rename(&tmp, &dest).map_err(msg)
+            }
         })
         .unwrap_or_else(|_| Err(tr("Archivo no válido").into()));
         JOB.with(|slot| slot.take());
@@ -76,7 +83,7 @@ impl Task {
     }
 }
 pub fn start(u: &Rc<Ui>, d: Deck, path: PathBuf, format: usize, ext: &'static str, all: bool) {
-    let total = if format >= 7 && !all {
+    let total = if (7..10).contains(&format) && !all {
         1
     } else {
         d.slides.len()

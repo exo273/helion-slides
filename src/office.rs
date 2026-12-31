@@ -2440,6 +2440,14 @@ fn audit_odf_corpus() {
         if path.extension().and_then(|v| v.to_str()) != Some("odp") {
             continue;
         }
+        if let Some(dir) = std::env::var_os("HELION_VISUAL") {
+            let bytes = crate::files::visual(&read(&path).unwrap()).unwrap();
+            std::fs::write(
+                std::path::Path::new(&dir).join(path.file_name().unwrap()),
+                bytes,
+            )
+            .unwrap();
+        }
         let result = (|| -> std::result::Result<Vec<u8>, String> { encode(&read(&path)?, true) })();
         let data = result.unwrap_or_else(|e| panic!("{} {e}", path.display()));
         use std::io::Write as _;
