@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased · Helion Suite RC29
+
+Render and save alternating dots and dashes on ODP lines, including absolute lengths and spacing relative to the stroke width.
+
 ## Unreleased · Helion Suite RC28
 
 Save pulse effects as reversible ODF scaling so Impress 24.2.7 can open the presentation. Recover affected files by saving a new ODP copy in the updated Slides.
