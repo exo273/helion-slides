@@ -1836,7 +1836,7 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                 o.italic = attr(t, "font-style") == "italic";
             }
             if let Some(frame) = find(n, "text-box") {
-                lists::read_position(n, frame, &styles, &mut o);
+                lists::read_position(n, frame, &styles, &named, &mut o);
                 lists::read_fonts(frame, &styles, &mut o);
             }
             let mut insert = |mut o: Obj| {

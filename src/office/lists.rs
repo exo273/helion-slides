@@ -279,7 +279,13 @@ const PADDING: [&str; 4] = [
     "padding-right",
     "padding-bottom",
 ];
-pub(super) fn read_position(n: N, frame: N, styles: &HashMap<&str, N>, o: &mut Obj) {
+pub(super) fn read_position(
+    n: N,
+    frame: N,
+    styles: &HashMap<&str, N>,
+    named: &inherit::Named,
+    o: &mut Obj,
+) {
     o.font_independent_spacing = styles
         .get(attr(n, "text-style-name"))
         .and_then(|s| find(*s, "paragraph-properties"))
@@ -321,18 +327,83 @@ pub(super) fn read_position(n: N, frame: N, styles: &HashMap<&str, N>, o: &mut O
             }));
         }
     }
+    // Impress names master outline levels independently, even when the
+    // frame refers to a derived automatic presentation style.
+    let mut base = attr(n, "style-name");
+    for _ in 0..16 {
+        if base.ends_with("outline1") {
+            break;
+        }
+        let Some(st) = named.get(&("presentation", base)) else {
+            break;
+        };
+        base = attr(*st, "parent-style-name");
+    }
+    let prefix = base
+        .strip_suffix("outline1")
+        .filter(|_| attr(n, "class") == "outline");
+    let mut start = 0;
+    let mut lines = o.text.split('\n');
     for (i, p) in frame
         .descendants()
         .filter(|p| p.has_tag_name("p") || p.has_tag_name("h"))
         .enumerate()
     {
         let mut margin = [0.; 2];
+        let depth = p
+            .ancestors()
+            .filter(|a| a.has_tag_name("list"))
+            .take(9)
+            .count();
+        let end = start + lines.next().unwrap_or_default().chars().count();
+        if depth > 1
+            && let Some(prefix) = prefix
+            && let Some(st) =
+                named.get(&("presentation", format!("{prefix}outline{depth}").as_str()))
+        {
+            if let Some(prop) = st
+                .children()
+                .find(|v| v.has_tag_name("paragraph-properties"))
+            {
+                margin = [
+                    metric(attr(prop, "margin-top")),
+                    metric(attr(prop, "margin-bottom")),
+                ];
+            }
+            if end > start
+                && let Some(t) = st.children().find(|v| v.has_tag_name("text-properties"))
+                && !p
+                    .descendants()
+                    .filter_map(|v| styles.get(attr(v, "style-name")))
+                    .any(|s| find(*s, "text-properties").is_some())
+            {
+                let size = unit(attr(t, "font-size"));
+                if (4.0..=1000.).contains(&size) && (size - o.size).abs() > 0.001 {
+                    o.runs.push(Run {
+                        start,
+                        end,
+                        style: Style {
+                            size: Some(size),
+                            ..Default::default()
+                        },
+                    });
+                }
+            }
+        }
+        start = end + 1;
         if let Some(prop) = styles
             .get(attr(p, "style-name"))
             .and_then(|s| find(*s, "paragraph-properties"))
         {
             if i == 0 {
-                if o.odp_shrink {
+                if depth == 0
+                    && attr(prop, "text-indent").starts_with('-')
+                    && !o.text.contains('\n')
+                {
+                    o.text_indent_left = (metric(attr(prop, "margin-left"))
+                        - metric(&attr(prop, "text-indent")[1..]))
+                    .max(0.);
+                } else if o.odp_shrink || (depth == 0 && !o.text.contains('\n')) {
                     o.text_indent_left = metric(attr(prop, "margin-left"));
                 }
                 if matches!(attr(prop, "text-align"), "center" | "right" | "end") {
@@ -403,7 +474,13 @@ fn frame_position_and_empty_paragraph_spacing() {
         .collect();
     let mut o = Obj::default();
     let f = find(doc.root(), "frame").unwrap();
-    read_position(f, find(f, "text-box").unwrap(), &styles, &mut o);
+    read_position(
+        f,
+        find(f, "text-box").unwrap(),
+        &styles,
+        &HashMap::new(),
+        &mut o,
+    );
     assert!(o.font_independent_spacing);
     assert!(o.odp_shrink && o.fit);
     assert_eq!(o.text_indent_left, 16.);
@@ -528,5 +605,53 @@ pub(super) fn decorations(frame: N, lists: &HashMap<&str, N>, z: &mut Z, o: &mut
                 }
             }
         }
+    }
+}
+
+#[test]
+fn nested_outline_uses_master_metrics() {
+    let doc=parse(r#"<doc><style name="pr" parent-style-name="Blue-outline1"/><style name="Blue-outline2"><paragraph-properties margin-top="6pt"/><text-properties font-size="18pt"/></style><frame class="outline" style-name="pr"><text-box><list><list-item><p>Á</p><list><list-item><p>Uno</p></list-item></list></list-item></list></text-box></frame></doc>"#).unwrap();
+    let named = doc
+        .descendants()
+        .filter(|v| v.has_tag_name("style"))
+        .map(|s| (("presentation", attr(s, "name")), s))
+        .collect();
+    let f = find(doc.root(), "frame").unwrap();
+    let mut o = Obj::default();
+    o.text = "Á\nUno".into();
+    o.size = 40.;
+    read_position(
+        f,
+        find(f, "text-box").unwrap(),
+        &HashMap::new(),
+        &named,
+        &mut o,
+    );
+    assert_eq!(o.paragraph_margins[1], [8., 0.]);
+    assert_eq!(
+        (o.runs[0].start, o.runs[0].end, o.runs[0].style.size),
+        (2, 5, Some(24.))
+    );
+}
+
+#[test]
+fn single_line_hanging_indent_survives_flattening() {
+    for (margin, indent) in [(20, -13), (7, 0)] {
+        let xml = format!(
+            r#"<root><style name="p"><paragraph-properties margin-left="{margin}pt" text-indent="{indent}pt"/></style><frame><text-box><p style-name="p">One</p></text-box></frame></root>"#
+        );
+        let doc = parse(&xml).unwrap();
+        let f = find(doc.root(), "frame").unwrap();
+        let styles = HashMap::from([("p", find(doc.root(), "style").unwrap())]);
+        let mut o = Obj::default();
+        o.text = "One".into();
+        read_position(
+            f,
+            find(f, "text-box").unwrap(),
+            &styles,
+            &HashMap::new(),
+            &mut o,
+        );
+        assert!((o.text_indent_left * 0.75 - 7.).abs() < 0.001);
     }
 }
