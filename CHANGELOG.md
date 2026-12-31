@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-rc.46
+
+Rebuilt without functional changes. 96 general tests and the separate interoperability check passed. Historical print comparisons carry forward from RC45.
+
 ## 1.0.0-rc.45
 
 Rebuilt without functional changes. 96 general tests and the separate interoperability check passed. Historical print comparisons carry forward from RC44.
