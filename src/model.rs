@@ -75,6 +75,8 @@ pub struct Obj {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub odp_bullets: Option<[Option<char>; 9]>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub odp_radius: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub odp_embedded: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub odp_preview: Option<crate::office::embedded::Preview>,
@@ -154,6 +156,7 @@ impl Default for Obj {
             odp_numbers: None,
             odp_marker: None,
             odp_bullets: None,
+            odp_radius: None,
             odp_embedded: None,
             odp_preview: None,
             text_insets: None,

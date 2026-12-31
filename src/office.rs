@@ -1182,7 +1182,18 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
             esc(&name),
             names[i]
         );
+        let mut active_group = 0;
         for (j, o) in objects(s, i).iter().enumerate() {
+            // Keep neighboring group members together without changing stacking order.
+            if active_group != o.group {
+                if active_group != 0 {
+                    slides += "</draw:g>";
+                }
+                if o.group != 0 {
+                    slides += "<draw:g>";
+                }
+                active_group = o.group;
+            }
             let id = format!("s{i}_{j}");
             let marker = if o.kind == "media" {
                 r#"draw:name="Helion.media""#.into()
@@ -1313,6 +1324,21 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
                 slides += &format!(
                     r#"<draw:frame {pos} {marker}>{vector}<draw:image xlink:href="{k}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>"#
                 )
+            } else if o.kind == "rect" && (o.odp_radius.is_some() || o.angle != 0.) {
+                let round = o.surface.rounding.unwrap_or(0).min(100);
+                let radius = o
+                    .odp_radius
+                    .filter(|r| radius_percent(*r) == round)
+                    .unwrap_or(u16::from(round) * 108);
+                let geo = if radius > 0 {
+                    format!(r#"draw:type="round-rectangle" draw:modifiers="{radius}""#)
+                } else {
+                    r#"draw:type="rectangle" draw:enhanced-path="M 0 0 L 21600 0 21600 21600 0 21600 0 0 Z N""#.into()
+                };
+                slides += &format!(
+                    r#"<draw:custom-shape {pos}>{}<draw:enhanced-geometry svg:viewBox="0 0 21600 21600" {geo}/></draw:custom-shape>"#,
+                    odtext(&o.text)
+                );
             } else if crate::shapes::lookup(&o.kind).is_some()
                 && (!matches!(o.kind.as_str(), "rect" | "ellipse")
                     || o.kind == "rect" && o.surface.round() > 0.)
@@ -1361,6 +1387,9 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
                         .replace("</text:p>", "</text:span></text:p>")
                 )
             }
+        }
+        if active_group != 0 {
+            slides += "</draw:g>";
         }
         motion::write(s, i, &mut slides);
         slides += &format!(
@@ -1436,6 +1465,9 @@ fn line_properties<'a>(o: &mut Obj, styles: &HashMap<&str, N<'a>>, mut key: &'a 
     dash_name
 }
 
+fn radius_percent(value: u16) -> u8 {
+    ((value.min(10800) + 54) / 108) as u8
+}
 fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
     let mut d = Deck::default();
     d.slides.clear();
@@ -1597,7 +1629,7 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                     .all(|v| v.has_tag_name("g"))
         }) {
             if n.has_tag_name("g") {
-                if !attr(n, "transform").is_empty() {
+                if vector::placement(n).is_none() {
                     report.unsupported(i, "draw:transform")
                 }
                 continue;
@@ -1642,6 +1674,19 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                 unit(attr(n, "width")).max(1.),
                 unit(attr(n, "height")).max(1.),
             );
+            if n.has_tag_name("custom-shape")
+                && let Some(geo) = find(n, "enhanced-geometry")
+                && attr(geo, "type") == "round-rectangle"
+            {
+                let radius = attr(geo, "modifiers")
+                    .split_whitespace()
+                    .next()
+                    .and_then(|v| v.parse::<u16>().ok())
+                    .unwrap_or(3600)
+                    .min(10800);
+                o.odp_radius = Some(radius);
+                o.surface.rounding = Some(radius_percent(radius));
+            }
             if n.has_tag_name("path")
                 && (attr(n, "name").starts_with("Helion.shape.")
                     || attr(n, "name").starts_with("Meridian.shape."))
@@ -1784,7 +1829,8 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                 lists::read_position(n, frame, &styles, &mut o);
                 lists::read_fonts(frame, &styles, &mut o);
             }
-            let mut insert = |o: Obj| {
+            let mut insert = |mut o: Obj| {
+                vector::apply_groups(n, &mut o);
                 for a in n.attributes().filter(|a| a.name() == "id") {
                     ids.insert(a.value(), slide.objects.len());
                 }

@@ -221,33 +221,68 @@ fn compound_curve_roundtrip() {
 
 // ODF rotates around the local origin before translation. Slides rotates
 // around the object's center, so both axes need the half-size correction.
-pub(super) fn read_transform(n: N, o: &mut Obj) -> Option<()> {
-    let transform = attr(n, "transform").trim();
-    if !transform.is_empty() {
-        let raw = transform
-            .strip_prefix("rotate")?
-            .trim_start()
-            .strip_prefix('(')?;
-        let (angle, rest) = raw.split_once(')')?;
-        let r = -angle.trim().parse::<f64>().ok()?;
-        let pos = rest
-            .trim()
-            .strip_prefix("translate")?
-            .trim_start()
-            .strip_prefix('(')?
-            .strip_suffix(')')?
-            .replace(',', " ");
-        let mut coords = pos.split_whitespace();
-        let (tx, ty) = (unit(coords.next()?), unit(coords.next()?));
-        if !r.is_finite() || !tx.is_finite() || !ty.is_finite() || coords.next().is_some() {
-            return None;
-        }
-        let (s, c) = r.sin_cos();
-        o.x = tx + ((c - 1.) * o.w - s * o.h) / 2.;
-        o.y = ty + (s * o.w + (c - 1.) * o.h) / 2.;
-        o.angle = r.to_degrees();
+pub(super) fn placement(n: N) -> Option<(f64, f64, f64)> {
+    let raw = attr(n, "transform").trim();
+    let (r, rest) = if let Some(angle) = raw.strip_prefix("rotate") {
+        let (angle, rest) = angle.trim_start().strip_prefix('(')?.split_once(')')?;
+        (-angle.trim().parse::<f64>().ok()?, rest.trim())
+    } else {
+        (0., raw)
+    };
+    if !r.to_degrees().is_finite() {
+        return None;
     }
+    if rest.is_empty() {
+        return Some((r, 0., 0.));
+    }
+    let pos = rest
+        .strip_prefix("translate")?
+        .trim_start()
+        .strip_prefix('(')?
+        .strip_suffix(')')?
+        .replace(',', " ");
+    let mut coords = pos.split_whitespace();
+    let coordinate = |v: &str| {
+        let x = unit(v);
+        if x.is_finite()
+            && (x != 0.
+                || v.trim_end_matches(|c: char| c.is_ascii_alphabetic())
+                    .parse::<f64>()
+                    == Ok(0.))
+        {
+            Some(x)
+        } else {
+            None
+        }
+    };
+    let tx = coordinate(coords.next()?)?;
+    let ty = coordinate(coords.next().unwrap_or("0"))?;
+    coords.next().is_none().then_some((r, tx, ty))
+}
+pub(super) fn read_transform(n: N, o: &mut Obj) -> Option<()> {
+    if attr(n, "transform").is_empty() {
+        return Some(());
+    }
+    let (r, tx, ty) = placement(n)?;
+    let (s, c) = r.sin_cos();
+    o.x = tx + ((c - 1.) * o.w - s * o.h) / 2.;
+    o.y = ty + (s * o.w + (c - 1.) * o.h) / 2.;
+    o.angle = r.to_degrees();
     Some(())
+}
+pub(super) fn apply_groups(n: N, o: &mut Obj) {
+    for group in n.ancestors().skip(1).take_while(|v| v.has_tag_name("g")) {
+        if attr(group, "transform").is_empty() {
+            continue;
+        }
+        if let Some((r, tx, ty)) = placement(group) {
+            let (s, c) = r.sin_cos();
+            let (x, y) = o.center();
+            o.x = tx + c * x - s * y - o.w / 2.;
+            o.y = ty + s * x + c * y - o.h / 2.;
+            o.angle += r.to_degrees();
+        }
+    }
 }
 pub(super) fn transform(o: &Obj) -> String {
     let (s, c) = o.angle.to_radians().sin_cos();
@@ -267,6 +302,11 @@ fn rotated_primitives() {
     for (kind, angle) in [("rect", -20.), ("ellipse", 87.)] {
         let mut o = Obj::new(kind, 52., 120., 155., 62.);
         o.angle = angle;
+        o.group = 1;
+        if kind == "rect" {
+            o.odp_radius = Some(3600);
+            o.surface.rounding = Some(33);
+        }
         o.fill = "#729fcf".into();
         deck.slides[0].objects.push(o);
     }
@@ -276,6 +316,9 @@ fn rotated_primitives() {
     assert_eq!(copy.slides[0].objects.len(), 2);
     for (before, after) in deck.slides[0].objects.iter().zip(&copy.slides[0].objects) {
         assert_eq!(after.kind, before.kind);
+        assert_ne!(after.group, 0);
+        assert_eq!(after.group, copy.slides[0].objects[0].group);
+        assert_eq!(after.odp_radius, before.odp_radius);
         for diff in [
             after.x - before.x,
             after.y - before.y,
@@ -284,4 +327,17 @@ fn rotated_primitives() {
             assert!(diff.abs() < 0.0001, "{diff}");
         }
     }
+}
+
+#[test]
+fn nested_group_rotation() {
+    let xml = format!(
+        r#"<root {NS}><draw:g draw:transform="translate(10pt 12pt)"><draw:g draw:transform="rotate(1.5707963267948966)"><draw:rect/></draw:g></draw:g></root>"#
+    );
+    let d = parse(&xml).unwrap();
+    let mut o = Obj::new("rect", 0., 0., 20., 10.);
+    apply_groups(find(d.root(), "rect").unwrap(), &mut o);
+    let (x, y) = o.center();
+    assert!((x - 10. / 0.75 - 5.).abs() < 1e-6 && (y - 6.).abs() < 1e-6);
+    assert_eq!(o.angle, -90.);
 }
