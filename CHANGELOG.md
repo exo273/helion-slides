@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased · Helion Suite RC38
+
+Read inline linear MathML and retain packaged formulas with non-stretching operators and regenerated StarMath annotations for simple expressions. Both sample objects passed MathML 3 checks after two saves.
+
 ## Unreleased · Helion Suite RC37
 
 ODP import follows the first slide’s master layout. Mixed paper sizes and oversized print layouts survive ODP export while the editor keeps its bounded canvas. The historical comparison reached 70/75 pages. At a common clock instant 74/75 matched.
