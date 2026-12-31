@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-rc.42
+
+Rebuilt without functional changes. All 38 ODP files kept their page count. Printed comparisons matched on 70/75 historical pages and 75/75 when controlling the path and clock.
+
 ## 1.0.0-rc.41
 
 Repeated PNG table backgrounds can use standard ODF background images. We keep the Impress extension for exact tile dimensions. Full-intensity gradients with identical endpoints export as solid colors. The extra sample retained its interior color with 56 changed edge pixels.
