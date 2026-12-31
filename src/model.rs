@@ -109,6 +109,8 @@ pub struct Obj {
     pub strike: bool,
     pub script: i32,
     pub fit: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub odp_dash: Option<crate::office::dash::Dash>,
     pub dashed: bool,
     pub shadow: bool,
     pub locked: bool,
@@ -180,6 +182,7 @@ impl Default for Obj {
             strike: false,
             script: 0,
             fit: true,
+            odp_dash: None,
             dashed: false,
             shadow: false,
             locked: false,

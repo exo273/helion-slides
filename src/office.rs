@@ -1,3 +1,4 @@
+pub(crate) mod dash;
 mod embedded;
 pub(crate) mod fields;
 mod fills;
@@ -1118,7 +1119,16 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
     for (i, s) in d.slides.iter().enumerate() {
         for (j, o) in objects(s, i).iter().enumerate() {
             fills::definitions(o, &format!("s{i}_{j}"), z, &mut manifest, &mut dashes)?;
-            if o.dashed
+            if o.dashed && o.kind == "line" && o.outline.is_none() {
+                let id = format!("s{i}_{j}");
+                if let Some(pattern) = &o.odp_dash {
+                    dashes += &pattern.definition(&id);
+                } else {
+                    dashes += &format!(
+                        r#"<draw:stroke-dash draw:name="Dash{id}" draw:style="rect" draw:dots1="1" draw:dots1-length="6.75pt" draw:distance="4.5pt"/>"#
+                    );
+                }
+            } else if o.dashed
                 && let Some(p) = &o.outline
             {
                 dashes += &format!(
@@ -1201,13 +1211,13 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
             if let Some(p) = &o.outline {
                 let cap = ["butt", "round", "square"][p.cap.min(2) as usize];
                 let join = ["miter", "round", "bevel"][p.join.min(2) as usize];
-                if o.dashed {
-                    stroke = stroke.replace(
-                        r#"draw:stroke="solid""#,
-                        &format!(r#"draw:stroke="dash" draw:stroke-dash="Dash{id}""#),
-                    );
-                }
                 stroke += &format!(r#" svg:stroke-linecap="{cap}" draw:stroke-linejoin="{join}""#);
+            }
+            if o.dashed && (o.outline.is_some() || o.kind == "line") {
+                stroke = stroke.replace(
+                    r#"draw:stroke="solid""#,
+                    &format!(r#"draw:stroke="dash" draw:stroke-dash="Dash{id}""#),
+                );
             }
             let source = original_png(o);
             let mut insets = lists::graphic(o);
@@ -1376,7 +1386,7 @@ fn unit(s: &str) -> f64 {
     }
     0.
 }
-fn line_properties<'a>(o: &mut Obj, styles: &HashMap<&str, N<'a>>, mut key: &'a str) {
+fn line_properties<'a>(o: &mut Obj, styles: &HashMap<&str, N<'a>>, mut key: &'a str) -> &'a str {
     let mut chain = Vec::new();
     for _ in 0..32 {
         let Some(&style) = styles.get(key) else { break };
@@ -1389,7 +1399,11 @@ fn line_properties<'a>(o: &mut Obj, styles: &HashMap<&str, N<'a>>, mut key: &'a 
         }
     }
     let mut visible = true;
+    let mut dash_name = "";
     for prop in chain.into_iter().rev() {
+        if !attr(prop, "stroke-dash").is_empty() {
+            dash_name = attr(prop, "stroke-dash");
+        }
         let color = attr(prop, "stroke-color");
         if !color.is_empty() {
             o.border = color.into();
@@ -1410,6 +1424,7 @@ fn line_properties<'a>(o: &mut Obj, styles: &HashMap<&str, N<'a>>, mut key: &'a 
     if !visible {
         o.border.clear();
     }
+    dash_name
 }
 
 fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
@@ -1480,6 +1495,7 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
     let dash_styles: HashMap<_, _> = shared
         .iter()
         .flat_map(|d| d.descendants())
+        .chain(doc.descendants())
         .filter(|n| n.has_tag_name("stroke-dash"))
         .map(|n| (attr(n, "name"), n))
         .collect();
@@ -1691,7 +1707,10 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                 }
             }
             if n.has_tag_name("line") || o.outline.is_some() {
-                line_properties(&mut o, &line_styles, attr(n, "style-name"));
+                let pattern = line_properties(&mut o, &line_styles, attr(n, "style-name"));
+                if n.has_tag_name("line") && o.dashed {
+                    o.odp_dash = dash_styles.get(pattern).copied().map(dash::Dash::read);
+                }
             }
             if k == "text" {
                 inherit::apply(n, &named, &mut o);

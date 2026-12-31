@@ -835,6 +835,10 @@ fn draw_live(c: &C, d: &Deck, o: &Obj, index: usize, live: Option<(&media::Playe
                     if o.dashed {
                         c.set_dash(&p.dash.map(|n| n as f64 * o.stroke.max(0.1) / 100.), 0.);
                     }
+                } else if o.dashed
+                    && let Some(dash) = &o.odp_dash
+                {
+                    dash.apply(c, o.stroke);
                 } else if o.dashed {
                     c.set_dash(&[9., 6.], 0.)
                 }
