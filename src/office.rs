@@ -78,7 +78,7 @@ fn original_png(o: &Obj) -> Option<Vec<u8>> {
     let w = u32::from_be_bytes(bytes.get(16..20)?.try_into().ok()?) as f64;
     let h = u32::from_be_bytes(bytes.get(20..24)?.try_into().ok()?) as f64;
     let ratio = o.w * h / (o.h * w);
-    ((ratio - 1.).abs() < 0.001).then_some(bytes)
+    (o.odp_stretch || (ratio - 1.).abs() < 0.001).then_some(bytes)
 }
 fn raster(d: &Deck, o: &Obj, _i: usize) -> Res<Vec<u8>> {
     let mut tmp = d.style_only();
@@ -1916,6 +1916,7 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                 if object.is_some() {
                     report.image(i, attr(img, "href"))
                 }
+                o.odp_stretch = object.is_none() && o.kind == "image" && b.starts_with(b"\x89PNG\r\n\x1a\n");
                 o.data = Arc::new(glib::base64_encode(&b).into())
             } else if let Some(img) = find(n, "image") {
                 report.unsupported(i, attr(img, "href"));
@@ -2439,6 +2440,9 @@ fn fitted_png_keeps_source_and_editable_opacity() {
     obj.crop = 1.5;
     assert!(original_png(&obj).is_none());
     obj.crop = 1.;
+    obj.w = 140.;
+    assert!(original_png(&obj).is_none());
+    obj.odp_stretch = true;
     obj.opacity = 0.49;
     let mut d = Deck::default();
     d.slides[0].objects = vec![obj.clone()];

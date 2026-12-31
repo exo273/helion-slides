@@ -860,11 +860,15 @@ fn draw_live(c: &C, d: &Deck, o: &Obj, index: usize, live: Option<(&media::Playe
                 } else {
                     sw.min(sh)
                 } * o.crop;
-                c.translate(
-                    (w - p.width() as f64 * z) * o.crop_origin[0].clamp(0., 1.),
-                    (h - p.height() as f64 * z) * o.crop_origin[1].clamp(0., 1.),
-                );
-                c.scale(z, z);
+                if o.odp_stretch && o.crop==1. && !o.oval && !o.framed {
+                    c.scale(sw,sh);
+                } else {
+                    c.translate(
+                        (w - p.width() as f64 * z) * o.crop_origin[0].clamp(0., 1.),
+                        (h - p.height() as f64 * z) * o.crop_origin[1].clamp(0., 1.),
+                    );
+                    c.scale(z, z);
+                }
                 c.set_source_pixbuf(&p, 0., 0.);
                 c.paint().unwrap()
             }

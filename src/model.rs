@@ -121,6 +121,8 @@ pub struct Obj {
     pub shadow: bool,
     pub locked: bool,
     pub group: usize,
+    #[serde(default)]
+    pub odp_stretch: bool,
     pub crop: f64,
     pub oval: bool,
     pub data: Arc<String>,
@@ -196,6 +198,7 @@ impl Default for Obj {
             shadow: false,
             locked: false,
             group: 0,
+            odp_stretch: false,
             crop: 1.,
             oval: false,
             data: Arc::default(),
