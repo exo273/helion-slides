@@ -105,8 +105,11 @@ pub(super) fn write(s: &Slide, i: usize, out: &mut String) {
                 )
             }
             5 => {
+                // Impress 24.2 needs key times for value lists, but ODF 1.3
+                // excludes keyTimes on animateTransform. Reverse a single ramp.
+                let half = dur / 2.;
                 *out += &format!(
-                    r#"<anim:animateTransform smil:begin="0s" smil:dur="{dur}s" smil:targetElement="{target}" smil:attributeName="transform" svg:type="scale" smil:values="1,1;1.12,1.12;1,1" smil:keyTimes="0;0.5;1"/>"#
+                    r#"<anim:animateTransform smil:begin="0s" smil:dur="{half}s" smil:targetElement="{target}" smil:attributeName="transform" svg:type="scale" smil:from="1,1" smil:to="1.12,1.12" smil:autoReverse="true"/>"#
                 )
             }
             _ => (),
@@ -175,7 +178,13 @@ pub(super) fn read(
             report.unsupported(idx, preset);
             continue;
         };
+        let factor = if kind == 5 && matches!(attr(effect, "autoReverse"), "true" | "1") {
+            2.
+        } else {
+            1.
+        };
         let duration = seconds(attr(effect, "dur"))
+            .map(|d| d * factor)
             .unwrap_or(0.45)
             .clamp(0.01, 60.);
         let start = seconds(attr(n, "begin")).unwrap_or(0.);
@@ -209,9 +218,10 @@ fn check_pulses(path: &std::path::Path) {
         .collect();
     assert_eq!(pulses.len(), 3);
     for pulse in pulses {
-        // Impress 24.2 cannot load scale sequences without explicit key times.
-        assert_eq!(attr(pulse, "keyTimes"), "0;0.5;1");
-        assert_eq!(attr(pulse, "values"), "1,1;1.12,1.12;1,1");
+        assert_eq!(attr(pulse, "autoReverse"), "true");
+        assert_eq!(attr(pulse, "from"), "1,1");
+        assert_eq!(attr(pulse, "to"), "1.12,1.12");
+        assert_eq!(seconds(attr(pulse, "dur")), Some(0.25));
     }
 }
 
