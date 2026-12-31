@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-rc.40
+
+Table cells retain linear, axial, radial and ellipsoid gradients with explicit angle units. Two successive saves of the gradient sample matched within each tested Impress version (24.2.7 and 26.8). Advanced fills still use extensions.
+
 ## 1.0.0-rc.39
 
 Transparent table cells use the standard ODF background without a redundant graphic extension. Gradient and tiled fills still need the Impress extension.
