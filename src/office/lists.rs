@@ -104,9 +104,13 @@ pub(super) fn write(o: &Obj, id: &str, styles: &mut String, d: &Deck) -> String 
                         && let Some((_, w, h, levels)) = &o.odp_marker
                         && levels[level - 1]
                     {
+                        let [left, label, w, h] = o
+                            .odp_marker_layout
+                            .as_ref()
+                            .and_then(|v| v[level - 1])
+                            .unwrap_or([((level - 1) * 27) as f64, 27., *w, *h]);
                         *styles += &format!(
-                            r#"<text:list-level-style-image text:level="{level}" xlink:href="Pictures/{id}_marker.png" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"><style:list-level-properties text:space-before="{}pt" text:min-label-width="27pt" fo:width="{w}pt" fo:height="{h}pt"/></text:list-level-style-image>"#,
-                            (level - 1) * 27
+                            r#"<text:list-level-style-image text:level="{level}" xlink:href="Pictures/{id}_marker.png" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"><style:list-level-properties text:space-before="{left}pt" text:min-label-width="{label}pt" style:vertical-pos="middle" style:vertical-rel="line" fo:width="{w}pt" fo:height="{h}pt"/></text:list-level-style-image>"#,
                         );
                         continue;
                     }
@@ -509,9 +513,19 @@ pub(super) fn decorations(frame: N, lists: &HashMap<&str, N>, z: &mut Z, o: &mut
                 o.odp_marker = Some((png, w, h, [false; 9]));
             }
             if key == path
-                && let Some((_, _, _, levels)) = &mut o.odp_marker
+                && let Some((_, w, h, levels)) = &mut o.odp_marker
             {
-                levels[level - 1] = true;
+                let width = measure("width", *w);
+                let height = measure("height", *h);
+                if (0.01..=720.).contains(&width) && (0.01..=720.).contains(&height) {
+                    levels[level - 1] = true;
+                    o.odp_marker_layout.get_or_insert_with(Default::default)[level - 1] = Some([
+                        measure("space-before", ((level - 1) * 27) as f64),
+                        measure("min-label-width", 27.),
+                        width,
+                        height,
+                    ]);
+                }
             }
         }
     }

@@ -71,6 +71,8 @@ pub struct Obj {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub odp_numbers: Option<Box<[Option<OdpNumber>; 9]>>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub odp_marker_layout: Option<Box<[Option<[f64; 4]>; 9]>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub odp_marker: Option<(Vec<u8>, f64, f64, [bool; 9])>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub odp_bullets: Option<[Option<char>; 9]>,
@@ -154,6 +156,7 @@ impl Default for Obj {
             odp_fields: Default::default(),
             odp_bullet_styles: None,
             odp_numbers: None,
+            odp_marker_layout: None,
             odp_marker: None,
             odp_bullets: None,
             odp_radius: None,
