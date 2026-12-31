@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased · Helion Suite RC30
+
+Keep rotated shapes, adjacent group members, inherited colors and rounded corners on ODP export. Retain local previews for supported embedded Writer text and linear formulas, including Writer objects shown as icons. Text edits invalidate the cached preview.
+
 ## Unreleased · Helion Suite RC29
 
 Render and save alternating dots and dashes on ODP lines, including absolute lengths and spacing relative to the stroke width.
