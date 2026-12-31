@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-rc.43
+
+Rebuilt for RC43 without functional changes. All 38 presentations kept their page count and 70 of 75 printed pages matched. With a common clock and path all 75 matched.
+
 ## 1.0.0-rc.42
 
 Rebuilt without functional changes. All 38 ODP files kept their page count. Printed comparisons matched on 70/75 historical pages and 75/75 when controlling the path and clock.
