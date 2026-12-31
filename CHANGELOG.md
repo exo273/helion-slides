@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased · Helion Suite RC31
+
+- Keep relative and HTTPS links on supported external ODP objects with local previews. Slides does not fetch the source. Replacing or cropping the preview discards the original link.
+
 ## Unreleased · Helion Suite RC30
 
 Keep rotated shapes, adjacent group members, inherited colors and rounded corners on ODP export. Retain local previews for supported embedded Writer text and linear formulas, including Writer objects shown as icons. Text edits invalidate the cached preview.
