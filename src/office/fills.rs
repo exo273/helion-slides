@@ -429,6 +429,12 @@ fn advanced_gradients_roundtrip() {
     }
     let expected = obj.sheet.metrics.clone();
     d.slides[0].objects = vec![obj];
+    let live = super::hybrid_profile(&d, false).unwrap();
+    let mut live_zip = ZipArchive::new(Cursor::new(live)).unwrap();
+    let live_xml = xml(&mut live_zip, "content.xml").unwrap();
+    assert!(!live_xml.contains("Helion.cell."));
+    assert_eq!(live_xml.matches("<loext:graphic-properties").count(), 4);
+    assert_eq!(live_xml.matches("<style:background-image").count(), 4);
     let hybrid_path = super::exchange::dir().join("hybrid-gradients.odp");
     std::fs::write(&hybrid_path, super::hybrid(&d).unwrap()).unwrap();
     let copy = read(&hybrid_path).unwrap();

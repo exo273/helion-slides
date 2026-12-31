@@ -2106,6 +2106,11 @@ pub fn write(d: &Deck, p: &Path, od: bool) -> Res<()> {
     atomic(p, &encode(d, od)?).map_err(msg)
 }
 pub(crate) fn hybrid(d: &Deck) -> Res<Vec<u8>> {
+    hybrid_profile(d, true)
+}
+// Keep the portable PNG on each cell. Impress can bind the same image
+// directly through its graphic properties instead of grouped rectangles.
+pub(crate) fn hybrid_profile(d: &Deck, portable: bool) -> Res<Vec<u8>> {
     let mut copy = d.clone();
     let mut budget = 32 * 1024 * 1024;
     for slide in &mut copy.slides {
@@ -2114,7 +2119,7 @@ pub(crate) fn hybrid(d: &Deck) -> Res<Vec<u8>> {
         }
     }
     let mut z = ZipWriter::new(Cursor::new(vec![]));
-    odp(&copy, &mut z, true)?;
+    odp(&copy, &mut z, portable)?;
     Ok(z.finish().map_err(msg)?.into_inner())
 }
 pub fn encode(d: &Deck, od: bool) -> Res<Vec<u8>> {
@@ -2540,6 +2545,13 @@ fn audit_odf_corpus() {
         let path = entry.unwrap().path();
         if path.extension().and_then(|v| v.to_str()) != Some("odp") {
             continue;
+        }
+        if let Some(dir) = std::env::var_os("HELION_LIBREOFFICE") {
+            std::fs::write(
+                std::path::Path::new(&dir).join(path.file_name().unwrap()),
+                hybrid_profile(&read(&path).unwrap(), false).unwrap(),
+            )
+            .unwrap();
         }
         if let Some(dir) = std::env::var_os("HELION_HYBRID") {
             std::fs::write(
