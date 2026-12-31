@@ -96,29 +96,31 @@ fn notation(n: N, depth: usize) -> Option<String> {
         }
         "mtable" => {
             let mut rows = Vec::new();
-            let mut width = None;
+            let mut grid = MatrixGrid::default();
             for row in children {
                 if !row.has_tag_name((MATH, "mtr")) || rows.len() >= 64 {
                     return None;
                 }
                 let mut cells = Vec::new();
                 for cell in row.children().filter(Node::is_element) {
-                    if !cell.has_tag_name((MATH, "mtd"))
-                        || cells.len() >= 64
-                        || cell.attributes().any(|a| {
-                            matches!(a.name(), "columnspan" | "rowspan") && a.value() != "1"
-                        })
-                    {
+                    if !cell.has_tag_name((MATH, "mtd")) || cells.len() >= 64 {
                         return None;
                     }
-                    cells.push(notation(cell, depth + 1)?);
+                    let h = span(cell.attribute("rowspan").unwrap_or("1"))?;
+                    let w = span(cell.attribute("columnspan").unwrap_or("1"))?;
+                    grid.place(h, w)?;
+                    let expr = notation(cell, depth + 1)?;
+                    cells.push(if (h, w) == (1, 1) {
+                        expr
+                    } else {
+                        format!(r"\span{{{h}}}{{{w}}}{{{expr}}}")
+                    });
                 }
-                if cells.is_empty() || *width.get_or_insert(cells.len()) != cells.len() {
-                    return None;
-                }
+                grid.next_row()?;
                 rows.push(cells.join(","));
             }
-            (!rows.is_empty()).then(|| format!(r"\matrix{{{}}}", rows.join(";")))
+            grid.complete()
+                .then(|| format!(r"\matrix{{{}}}", rows.join(";")))
         }
         "math" | "mrow" | "msqrt" | "mtd" => {
             let mut out = String::new();
@@ -161,12 +163,53 @@ fn argument(input: &str) -> Option<(&str, &str)> {
     None
 }
 
+fn span(raw: &str) -> Option<usize> {
+    raw.parse().ok().filter(|v| (1..=64).contains(v))
+}
+
+// Each slot stores the first row free after the current vertical span.
+#[derive(Default)]
+struct MatrixGrid {
+    until: Vec<usize>,
+    row: usize,
+}
+impl MatrixGrid {
+    fn place(&mut self, h: usize, w: usize) -> Option<()> {
+        let start = self
+            .until
+            .iter()
+            .position(|&v| v <= self.row)
+            .unwrap_or(self.until.len());
+        let end = start + w;
+        if end > 64 || self.row + h > 64 || (self.row > 0 && end > self.until.len()) {
+            return None;
+        }
+        if self.row == 0 {
+            self.until.resize(end, 0)
+        }
+        let slots = &mut self.until[start..end];
+        if slots.iter().any(|&v| v > self.row) {
+            return None;
+        }
+        slots.fill(self.row + h);
+        Some(())
+    }
+    fn next_row(&mut self) -> Option<()> {
+        self.row += 1;
+        (self.row <= 64 && !self.until.is_empty() && self.until.iter().all(|&v| v >= self.row))
+            .then_some(())
+    }
+    fn complete(&self) -> bool {
+        self.row > 0 && self.until.iter().all(|&v| v == self.row)
+    }
+}
+
 // Only separators at the current level delimit cells. Nested structures
 // (including other matrices) are parsed by the same bounded grammar.
 fn matrix(body: &str, italic: bool, depth: usize) -> Option<String> {
     let mut result = String::from("<mtable><mtr>");
-    let (mut level, mut start, mut columns, mut rows) = (0, 0, 0, 1);
-    let mut width = None;
+    let (mut level, mut start) = (0, 0);
+    let mut grid = MatrixGrid::default();
     for (i, c) in body
         .char_indices()
         .chain(std::iter::once((body.len(), ';')))
@@ -175,19 +218,36 @@ fn matrix(body: &str, italic: bool, depth: usize) -> Option<String> {
             '{' => level += 1,
             '}' => level -= 1,
             ',' | ';' if level == 0 => {
-                columns += 1;
-                if columns > 64 || rows > 64 {
-                    return None;
+                let raw = &body[start..i];
+                // An empty row is legal only if covered by previous cells.
+                if !raw.is_empty() || c == ',' || body[..i].ends_with(',') {
+                    let mut attrs = String::new();
+                    let expr = if let Some(rest) = raw.strip_prefix(r"\span") {
+                        let (h, rest) = argument(rest)?;
+                        let (w, rest) = argument(rest)?;
+                        let (expr, tail) = argument(rest)?;
+                        if !tail.is_empty() {
+                            return None;
+                        }
+                        let (h, w) = (span(h)?, span(w)?);
+                        grid.place(h, w)?;
+                        if h > 1 {
+                            attrs += &format!(" rowspan=\"{h}\"")
+                        }
+                        if w > 1 {
+                            attrs += &format!(" columnspan=\"{w}\"")
+                        }
+                        expr
+                    } else {
+                        grid.place(1, 1)?;
+                        raw
+                    };
+                    let expr = presentation(expr, italic, depth + 1)?;
+                    result += &format!("<mtd{attrs}>{expr}</mtd>");
                 }
-                let expr = presentation(&body[start..i], italic, depth + 1)?;
-                result += &format!("<mtd>{expr}</mtd>");
                 start = i + 1;
                 if c == ';' {
-                    if *width.get_or_insert(columns) != columns {
-                        return None;
-                    }
-                    columns = 0;
-                    rows += 1;
+                    grid.next_row()?;
                     if i < body.len() {
                         result += "</mtr><mtr>";
                     }
@@ -197,7 +257,7 @@ fn matrix(body: &str, italic: bool, depth: usize) -> Option<String> {
         }
     }
     result += "</mtr></mtable>";
-    (level == 0).then_some(result)
+    (level == 0 && grid.complete()).then_some(result)
 }
 fn presentation(mut input: &str, italic: bool, depth: usize) -> Option<String> {
     if input.len() > 16384 || depth > 32 || input.is_empty() {
@@ -675,6 +735,36 @@ fn hybrid_matrix_and_limits() {
         r"\matrix{1,,2}",
         r"\matrix{}",
         r"\limits{∑}{i}",
+    ] {
+        assert!(presentation(bad, false, 0).is_none());
+    }
+}
+
+#[test]
+fn hybrid_merged_matrix() {
+    let expr = r"\matrix{\span{2}{1}{x},\span{1}{2}{\frac{a}{b}};c,d}";
+    let mut deck = Deck::default();
+    let mut obj = Obj::new("text", 120., 120., 560., 240.);
+    obj.odp_embedded = Some("formula".into());
+    obj.text = expr.into();
+    deck.slides[0].objects = vec![obj];
+    let path = std::env::temp_dir().join(format!("{}.odp", glib::uuid_string_random()));
+    for _ in 0..2 {
+        let bytes = super::hybrid(&deck).unwrap();
+        if let Some(dir) = std::env::var_os("HELION_INTEROP") {
+            fs::write(std::path::Path::new(&dir).join("merged.odp"), &bytes).unwrap();
+        }
+        fs::write(&path, bytes).unwrap();
+        deck = super::read(&path).unwrap();
+        assert_eq!(deck.slides[0].objects[0].text, expr);
+    }
+    fs::remove_file(path).unwrap();
+    assert!(presentation(r"\matrix{\span{2}{2}{\matrix{1;2}};}", false, 0).is_some());
+    for bad in [
+        r"\matrix{\span{0}{1}{a}}",
+        r"\matrix{\span{2}{1}{a}}",
+        r"\matrix{\span{1}{65}{a}}",
+        r"\matrix{1,\span{2}{1}{2},3;\span{1}{2}{4},5}",
     ] {
         assert!(presentation(bad, false, 0).is_none());
     }
