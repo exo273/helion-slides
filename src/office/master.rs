@@ -8,28 +8,42 @@ pub(super) fn write(
     let mut styles = String::new();
     let mut masters = String::new();
     let mut names = vec![];
-    let mut locals: Vec<(usize, &design::Brand)> = vec![];
+    let mut locals: Vec<usize> = vec![];
     for (i, s) in d.slides.iter().enumerate() {
-        let n = match &s.local {
-            None => 0,
-            Some(b) => {
-                locals.iter().position(|(_, v)| *v == b).unwrap_or_else(|| {
-                    locals.push((i, b));
+        let n = if s.local.is_none() && s.odp_paper.is_none() {
+            0
+        } else {
+            locals
+                .iter()
+                .position(|&j| d.slides[j].local == s.local && d.slides[j].odp_paper == s.odp_paper)
+                .unwrap_or_else(|| {
+                    locals.push(i);
                     locals.len() - 1
-                }) + 1
-            }
+                })
+                + 1
         };
         names.push(format!("Helion{n}"));
     }
     for n in 0..=locals.len() {
-        let local = if n == 0 {
-            None
-        } else {
-            d.local_style(locals[n - 1].0)
-        };
+        let index = n.checked_sub(1).map(|k| locals[k]);
+        let local = index.and_then(|i| d.local_style(i));
         let deck = local.as_ref().unwrap_or(d);
-        masters +=
-            &format!(r#"<style:master-page style:name="Helion{n}" style:page-layout-name="size">"#);
+        let mut layout = "size".to_owned();
+        if let Some([w, h]) = index
+            .and_then(|i| d.slides[i].odp_paper)
+            .filter(|size| size.iter().all(|v| (10.0..=18900.).contains(v)))
+        {
+            layout = format!("Paper{n}");
+            styles += &format!(
+                r#"<style:page-layout style:name="{layout}"><style:page-layout-properties fo:page-width="{:.4}cm" fo:page-height="{:.4}cm" style:print-orientation="{}"/></style:page-layout>"#,
+                w * 2.54 / 96.,
+                h * 2.54 / 96.,
+                if w > h { "landscape" } else { "portrait" }
+            );
+        }
+        masters += &format!(
+            r#"<style:master-page style:name="Helion{n}" style:page-layout-name="{layout}">"#
+        );
         if !deck.master_svg.is_empty()
             && let Some(svg) = master_svg::clean(&glib::base64_decode(deck.master_svg.as_str()))
         {

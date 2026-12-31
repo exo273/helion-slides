@@ -1145,9 +1145,10 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
         z,
         "styles.xml",
         format!(
-            r#"<office:document-styles {NS}><office:styles>{dashes}</office:styles><office:automatic-styles>{shared}<style:page-layout style:name="size"><style:page-layout-properties fo:margin-top="{top:.4}cm" fo:margin-bottom="{bottom:.4}cm" fo:margin-left="{left:.4}cm" fo:margin-right="{right:.4}cm" fo:page-width="{:.4}cm" fo:page-height="{:.4}cm" style:print-orientation="landscape"/></style:page-layout></office:automatic-styles><office:master-styles>{masters}</office:master-styles></office:document-styles>"#,
+            r#"<office:document-styles {NS}><office:styles>{dashes}</office:styles><office:automatic-styles>{shared}<style:page-layout style:name="size"><style:page-layout-properties fo:margin-top="{top:.4}cm" fo:margin-bottom="{bottom:.4}cm" fo:margin-left="{left:.4}cm" fo:margin-right="{right:.4}cm" fo:page-width="{:.4}cm" fo:page-height="{:.4}cm" style:print-orientation="{}"/></style:page-layout></office:automatic-styles><office:master-styles>{masters}</office:master-styles></office:document-styles>"#,
             d.w * 2.54 / 96.,
-            d.h * 2.54 / 96.
+            d.h * 2.54 / 96.,
+            if d.w >= d.h { "landscape" } else { "portrait" }
         ),
     )?;
     let mut page_names = std::collections::HashSet::new();
@@ -1479,19 +1480,55 @@ fn line_properties<'a>(o: &mut Obj, styles: &HashMap<&str, N<'a>>, mut key: &'a 
 fn radius_percent(value: u16) -> u8 {
     ((value.min(10800) + 54) / 108) as u8
 }
+// A deck has one canvas. Prefer the first page's master over unused layouts.
+fn page_layout<'a>(styles: N<'a>, master: &str) -> Option<N<'a>> {
+    let layout = styles
+        .descendants()
+        .find(|n| n.has_tag_name("master-page") && !master.is_empty() && attr(*n, "name") == master)
+        .map(|n| attr(n, "page-layout-name"))
+        .unwrap_or("");
+    styles
+        .descendants()
+        .find(|n| n.has_tag_name("page-layout") && !layout.is_empty() && attr(*n, "name") == layout)
+        .and_then(|n| find(n, "page-layout-properties"))
+        .or_else(|| {
+            styles.descendants().find(|n| {
+                n.has_tag_name("page-layout-properties")
+                    && attr(*n, "print-orientation") == "landscape"
+            })
+        })
+        .or_else(|| find(styles, "page-layout-properties"))
+}
+
+#[test]
+fn first_page_master_overrides_unused_landscape() {
+    let xml = parse(r#"<styles><page-layout name="old"><page-layout-properties print-orientation="landscape"/></page-layout><page-layout name="square"><page-layout-properties page-width="500cm"/></page-layout><master-page name="M" page-layout-name="square"/></styles>"#).unwrap();
+    assert_eq!(
+        attr(page_layout(xml.root(), "M").unwrap(), "page-width"),
+        "500cm"
+    );
+    assert_eq!(
+        attr(
+            page_layout(xml.root(), "missing").unwrap(),
+            "print-orientation"
+        ),
+        "landscape"
+    );
+}
+
 fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
     let mut d = Deck::default();
     d.slides.clear();
     let defs = xml(z, "styles.xml").unwrap_or_default();
     let shared = parse(&defs).ok();
-    if let Some(doc) = &shared
-        && let Some(p) = doc
-            .descendants()
-            .find(|n| {
-                n.has_tag_name("page-layout-properties")
-                    && attr(*n, "print-orientation") == "landscape"
-            })
-            .or_else(|| find(doc.root(), "page-layout-properties"))
+    let s = xml(z, "content.xml")?;
+    let doc = parse(&s)?;
+    let first_master = find(doc.root(), "page")
+        .map(|p| attr(p, "master-page-name"))
+        .unwrap_or("");
+    if let Some(p) = shared
+        .as_ref()
+        .and_then(|styles| page_layout(styles.root(), first_master))
     {
         d.odp_margins = ["margin-top", "margin-bottom", "margin-left", "margin-right"].map(|key| {
             let v = unit(attr(p, key));
@@ -1502,7 +1539,7 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
             }
         });
         let (w, h) = (unit(attr(p, "page-width")), unit(attr(p, "page-height")));
-        if w > 0. && h > 0. {
+        if (10.0..=8192.).contains(&w) && (10.0..=8192.).contains(&h) {
             d.w = w;
             d.h = h
         }
@@ -1512,8 +1549,6 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
         .map(|doc| master::read(doc, z, &d))
         .transpose()?
         .unwrap_or_default();
-    let s = xml(z, "content.xml")?;
-    let doc = parse(&s)?;
     let mut fills = fills::Library::new(shared.as_ref(), &doc);
     let styles: HashMap<_, _> = shared
         .iter()
@@ -1585,6 +1620,16 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
             slide.page_name = name.into();
         }
         let master_name = attr(p, "master-page-name");
+        // Preserve mixed and oversized print layouts independently of the bounded GTK canvas.
+        if let Some(layout) = shared
+            .as_ref()
+            .and_then(|styles| page_layout(styles.root(), master_name))
+        {
+            let size = ["page-width", "page-height"].map(|key| unit(attr(layout, key)));
+            if size != [d.w, d.h] && size.iter().all(|v| (10.0..=18900.).contains(v)) {
+                slide.odp_paper = Some(size);
+            }
+        }
         slide.bg = backgrounds
             .get(master_name)
             .copied()
@@ -1919,7 +1964,8 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                 if object.is_some() {
                     report.image(i, attr(img, "href"))
                 }
-                o.odp_stretch = object.is_none() && o.kind == "image" && b.starts_with(b"\x89PNG\r\n\x1a\n");
+                o.odp_stretch =
+                    object.is_none() && o.kind == "image" && b.starts_with(b"\x89PNG\r\n\x1a\n");
                 o.data = Arc::new(glib::base64_encode(&b).into())
             } else if let Some(img) = find(n, "image") {
                 report.unsupported(i, attr(img, "href"));
@@ -2183,6 +2229,22 @@ mod exchange {
         fs::create_dir_all(&path).unwrap();
         path
     }
+    #[test]
+    fn oversized_master_keeps_separate_paper_on_resave() {
+        let path = dir().join("Mixed.odp");
+        let mut d = Deck::default();
+        d.slides.push(Slide::default());
+        d.slides[0].odp_paper = Some([18000., 18000.]);
+        for _ in 0..2 {
+            write(&d, &path, true).unwrap();
+            d = read(&path).unwrap();
+            let [w, h] = d.slides[0].odp_paper.unwrap();
+            assert!((w - 18000.).abs() < 0.01 && w == h);
+            assert!(d.w <= 8192. && d.h <= 8192.);
+            assert_ne!(d.slides[0].odp_paper, d.slides[1].odp_paper);
+        }
+    }
+
     #[test]
     fn editable_odp() {
         let path = dir().join("Datos.odp");
