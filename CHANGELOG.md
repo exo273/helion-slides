@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-rc.52
+
+Preserve merged MathML matrix cells. Resize individual rows and columns independently and realign grouped hybrid fills when Impress leaves a stale frame.
+
 ## 1.0.0-rc.51
 
 Hybrid ODP groups table backdrops with their table. Added matrix, combined index and operator limit support in embedded MathML.
