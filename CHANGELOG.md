@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased · Helion Suite RC34
+
+Preserve per-level PNG bullet dimensions, spacing and inherited outline font sizes in Impress lists. Keep single-line hanging indents stable across repeated ODP saves.
+
 ## Unreleased · Helion Suite RC31
 
 - Keep relative and HTTPS links on supported external ODP objects with local previews. Slides does not fetch the source. Replacing or cropping the preview discards the original link.
