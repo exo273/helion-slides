@@ -5,6 +5,7 @@ mod fills;
 mod inherit;
 mod lists;
 mod master;
+pub(crate) mod master_svg;
 mod motion;
 mod od;
 mod report;
@@ -1619,12 +1620,14 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                 local.numbers = true;
             }
             if attr(bg, "background-objects-visible") == "false" {
+                local.master_svg = Arc::default();
                 local.logo = Arc::default();
             }
         }
         if master_name != primary
             || local.numbers != d.numbers
             || local.footer != d.footer
+            || local.master_svg != d.master_svg
             || local.logo != d.logo
         {
             slide.local = Some(local.brand());

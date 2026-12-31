@@ -399,6 +399,8 @@ pub struct Deck {
     pub palette: [String; 4],
     pub font: String,
     pub footer: String,
+    #[serde(default,deserialize_with="crate::office::master_svg::deserialize")]
+    pub master_svg: Arc<String>,
     pub logo: Arc<String>,
     pub numbers: bool,
 }
@@ -414,6 +416,7 @@ impl Default for Deck {
             palette: THEMES[0].1.map(String::from),
             font: "Sans".into(),
             footer: String::new(),
+            master_svg: Arc::default(),
             logo: Arc::default(),
             numbers: false,
         }

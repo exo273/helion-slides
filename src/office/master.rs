@@ -30,6 +30,23 @@ pub(super) fn write(
         let deck = local.as_ref().unwrap_or(d);
         masters +=
             &format!(r#"<style:master-page style:name="Helion{n}" style:page-layout-name="size">"#);
+        if !deck.master_svg.is_empty()
+            && let Some(svg) = master_svg::clean(&glib::base64_decode(deck.master_svg.as_str()))
+        {
+            let [x, y, w, h] = deck.master_bounds();
+            let path = format!("Pictures/Master{n}.svg");
+            put(z, &path, svg)?;
+            *manifest += &format!(
+                r#"<manifest:file-entry manifest:full-path="{path}" manifest:media-type="image/svg+xml"/>"#
+            );
+            masters += &format!(
+                r#"<draw:frame draw:layer="backgroundobjects" svg:x="{}pt" svg:y="{}pt" svg:width="{}pt" svg:height="{}pt"><draw:image xlink:href="{path}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>"#,
+                x * 0.75,
+                y * 0.75,
+                w * 0.75,
+                h * 0.75
+            );
+        }
         for o in deck.decorations(0, false) {
             let key = &o.slot;
             let id = format!("Master{n}{key}");
@@ -79,6 +96,18 @@ pub(super) fn read(doc: &Document, z: &mut Z, d: &Deck) -> Res<HashMap<String, D
     for m in doc.descendants().filter(|n| n.has_tag_name("master-page")) {
         let mut deck = d.style_only();
         for frame in m.children().filter(|n| n.has_tag_name("frame")) {
+            if deck.master_svg.is_empty()
+                && attr(frame, "layer") == "backgroundobjects"
+                && let Some(svg) = master_svg::load(z, frame, d)
+            {
+                let [x, y, w, h] = ["x", "y", "width", "height"].map(|k| unit(attr(frame, k)));
+                deck.frames.insert(
+                    "master_svg".into(),
+                    [x / d.w, y / d.h, w / d.w, h / d.h, 0.01],
+                );
+                deck.master_svg = svg;
+                continue;
+            }
             let key = match attr(frame, "name") {
                 "Helion.footer" => {
                     deck.footer = od_content(frame)?;

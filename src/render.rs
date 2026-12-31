@@ -945,6 +945,15 @@ fn paint_slide(
         color(c, bg);
     }
     c.paint().unwrap();
+    if !d.master_svg.is_empty() && let Some(image) = pix(&d.master_svg) {
+        c.save().unwrap();
+        let [x,y,w,h] = d.master_bounds();
+        c.translate(x,y);
+        c.scale(w / image.width() as f64, h / image.height() as f64);
+        c.set_source_pixbuf(&image,0.,0.);
+        c.paint().unwrap();
+        c.restore().unwrap();
+    }
     let at = |j: usize| {
         let o = &s.objects[j];
         stage.map_or_else(|| std::borrow::Cow::Borrowed(o), |v| v[j].apply(o, d.w))

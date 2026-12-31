@@ -18,6 +18,8 @@ pub fn valid(f: &Frames) -> bool {
 pub struct Brand {
     pub frames: Frames,
     font: String,
+    #[serde(default, deserialize_with = "crate::office::master_svg::deserialize")]
+    master_svg: Arc<String>,
     logo: Arc<String>,
     numbers: bool,
     footer: String,
@@ -62,6 +64,7 @@ impl Deck {
             frames: self.frames.clone(),
             font: self.font.clone(),
             palette: self.palette.clone(),
+            master_svg: self.master_svg.clone(),
             logo: self.logo.clone(),
             numbers: self.numbers,
             footer: self.footer.clone(),
@@ -71,6 +74,7 @@ impl Deck {
         Brand {
             frames: self.frames.clone(),
             font: self.font.clone(),
+            master_svg: self.master_svg.clone(),
             logo: self.logo.clone(),
             numbers: self.numbers,
             footer: self.footer.clone(),
@@ -87,11 +91,20 @@ impl Deck {
             h: self.h,
             frames: b.frames.clone(),
             font: b.font.clone(),
+            master_svg: b.master_svg.clone(),
             logo: b.logo.clone(),
             numbers: b.numbers,
             footer: b.footer.clone(),
             palette: b.palette.clone(),
         })
+    }
+    pub fn master_bounds(&self) -> [f64; 4] {
+        let [x, y, w, h, _] = self
+            .frames
+            .get("master_svg")
+            .copied()
+            .unwrap_or([0., 0., 1., 1., 0.01]);
+        [x * self.w, y * self.h, w * self.w, h * self.h]
     }
     pub fn place(&self, key: &str, o: &mut Obj) {
         if let Some([x, y, w, h, s]) = self.frames.get(key) {
@@ -171,6 +184,7 @@ impl Deck {
             }
         }
         self.frames = next.frames.clone();
+        self.master_svg = next.master_svg.clone();
         self.logo = next.logo.clone();
         self.font = next.font.clone();
         self.footer = next.footer.clone();
