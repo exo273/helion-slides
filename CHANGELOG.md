@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-rc.49
+
+Hybrid ODP keeps table contents editable, renders gradient backgrounds as cell images with fallback colors and turns embedded equations into linear text. Keep your original for advanced formatting.
+
 ## 1.0.0-rc.48
 
 Strict ODF · Image only exports a separate static copy using the native renderer. Keep the editable source for text, formulas and accessibility. Available from the Export dialog.
