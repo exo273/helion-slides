@@ -1,38 +1,42 @@
 # Changelog
 
-## Unreleased · Helion Suite RC38
+## 1.0.0-rc.38
+
+Impress presentations retain SVG master backgrounds, mixed print sizes, picture bullets and editable linear formulas. Pulse animations use reversible scaling for compatibility with Impress 24.2.7. Both packaged formula objects passed MathML 3 checks after two saves. 70 of 75 pages matched, up from 55 in RC27. The remaining pages show the current time or file location.
+
+### RC38 · Development milestone
 
 Read inline linear MathML and retain packaged formulas with non-stretching operators and regenerated StarMath annotations for simple expressions. Both sample objects passed MathML 3 checks after two saves.
 
-## Unreleased · Helion Suite RC37
+### RC37 · Development milestone
 
 ODP import follows the first slide’s master layout. Mixed paper sizes and oversized print layouts survive ODP export while the editor keeps its bounded canvas. The historical comparison reached 70/75 pages. At a common clock instant 74/75 matched.
 
-## Unreleased · Helion Suite RC36
+### RC36 · Development milestone
 
 Preserve static full-page SVG artwork from Impress masters, including the original frame geometry and local gradients. External resources, scripting and CSS selectors are excluded.
 
-## Unreleased · Helion Suite RC35
+### RC35 · Development milestone
 
 Preserve fixed author fields and stretched PNG image frames across ODP saves. Two more printed pages now match Impress, bringing the sample to 68 of 75.
 
-## Unreleased · Helion Suite RC34
+### RC34 · Development milestone
 
 Preserve per-level PNG bullet dimensions, spacing and inherited outline font sizes in Impress lists. Keep single-line hanging indents stable across repeated ODP saves.
 
-## Unreleased · Helion Suite RC31
+### RC31 · Development milestone
 
 - Keep relative and HTTPS links on supported external ODP objects with local previews. Slides does not fetch the source. Replacing or cropping the preview discards the original link.
 
-## Unreleased · Helion Suite RC30
+### RC30 · Development milestone
 
 Keep rotated shapes, adjacent group members, inherited colors and rounded corners on ODP export. Retain local previews for supported embedded Writer text and linear formulas, including Writer objects shown as icons. Text edits invalidate the cached preview.
 
-## Unreleased · Helion Suite RC29
+### RC29 · Development milestone
 
 Render and save alternating dots and dashes on ODP lines, including absolute lengths and spacing relative to the stroke width.
 
-## Unreleased · Helion Suite RC28
+### RC28 · Development milestone
 
 Save pulse effects as reversible ODF scaling so Impress 24.2.7 can open the presentation. Recover affected files by saving a new ODP copy in the updated Slides.
 
