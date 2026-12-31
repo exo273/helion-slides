@@ -53,6 +53,13 @@ pub(super) fn table(d: &Deck, o: &Obj, id: &str, styles: &mut String) -> String 
             let extension = special
                 .map(|f| fills::properties(f, &format!("Fill{id}x{r}_{k}")))
                 .unwrap_or_default();
+            let cell_end = if matches!(special, Some(sheet::CellFill::Tile { .. })) {
+                format!(
+                    r#"><style:background-image xlink:type="simple" xlink:href="Pictures/Fill{id}x{r}_{k}.png" xlink:show="embed" xlink:actuate="onLoad" style:repeat="repeat"/></style:table-cell-properties>"#
+                )
+            } else {
+                "/>".into()
+            };
             let background = match special {
                 Some(
                     sheet::CellFill::Gradient { start, .. } | sheet::CellFill::Linear { start, .. },
@@ -81,7 +88,7 @@ pub(super) fn table(d: &Deck, o: &Obj, id: &str, styles: &mut String) -> String 
                 border += &format!(r#" fo:border-{side}="{line}""#)
             }
             *styles += &format!(
-                r##"<style:style style:name="{key}" style:family="table-cell"><style:table-cell-properties fo:background-color="{background}" {border} style:vertical-align="{align}"/>{extension}<style:text-properties fo:font-weight="{weight}" fo:color="#{}" fo:font-size="{}pt"/></style:style>"##,
+                r##"<style:style style:name="{key}" style:family="table-cell"><style:table-cell-properties fo:background-color="{background}" {border} style:vertical-align="{align}"{cell_end}{extension}<style:text-properties fo:font-weight="{weight}" fo:color="#{}" fo:font-size="{}pt"/></style:style>"##,
                 hex(d, ink),
                 o.size * 0.75
             );
@@ -427,6 +434,30 @@ pub(super) fn read_table(
                         .as_mut()
                         .and_then(|(lib, z)| {
                             lib.resolve(z, |key| property("graphic-properties", key))
+                                .or_else(|| {
+                                    if !property("graphic-properties", "fill").is_empty() {
+                                        return None;
+                                    }
+                                    let mut id = name;
+                                    for _ in 0..32 {
+                                        let style = styles.get(id)?;
+                                        if let Some(bg) = style
+                                            .children()
+                                            .find(|n| n.has_tag_name("table-cell-properties"))
+                                            .and_then(|p| {
+                                                p.children()
+                                                    .find(|n| n.has_tag_name("background-image"))
+                                            })
+                                        {
+                                            return lib.background(z, bg);
+                                        }
+                                        id = attr(*style, "parent-style-name");
+                                        if id.is_empty() {
+                                            break;
+                                        }
+                                    }
+                                    None
+                                })
                         })
                         .or_else(|| {
                             (property("table-cell-properties", "background-color") == "transparent")

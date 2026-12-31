@@ -26,6 +26,45 @@ impl<'a> Library<'a> {
             budget: 16 * 1024 * 1024,
         }
     }
+    fn load_png(&mut self, z: &mut Z, href: &str) -> Option<Arc<String>> {
+        let key = href.strip_prefix("./").unwrap_or(href);
+        if !key.starts_with("Pictures/") || !key.ends_with(".png") || key.contains("..") {
+            return None;
+        }
+        let png = if let Some(p) = self.cache.get(key) {
+            p.clone()
+        } else {
+            let size = z.by_name(key).ok()?.size();
+            if size > 2 * 1024 * 1024 {
+                return None;
+            }
+
+            let data = bytes(z, key).ok()?;
+            if !sheet::valid_tile(&data) {
+                return None;
+            }
+            let p = Arc::new(glib::base64_encode(&data).to_string());
+            self.cache.insert(key.into(), p.clone());
+            p
+        };
+        self.budget = self.budget.checked_sub(png.len())?;
+        Some(png)
+    }
+    // ODF cells may carry a background image without an Impress fill definition.
+    pub fn background(&mut self, z: &mut Z, node: N) -> Option<CellFill> {
+        if !matches!(attr(node, "repeat"), "" | "repeat") {
+            return None;
+        }
+        let png = self.load_png(z, attr(node, "href"))?;
+        let bytes = glib::base64_decode(png.as_str());
+        let size = |i: usize| f64::from(u32::from_be_bytes(bytes[i..i + 4].try_into().unwrap()));
+        let tile = CellFill::Tile {
+            png,
+            w: size(16),
+            h: size(20),
+        };
+        tile.valid().then_some(tile)
+    }
     pub fn resolve<'b>(&mut self, z: &mut Z, get: impl Fn(&str) -> &'b str) -> Option<CellFill> {
         let fill = match get("fill") {
             "none" => CellFill::Clear,
@@ -88,27 +127,7 @@ impl<'a> Library<'a> {
                     && matches!(get("fill-image-ref-point"), "top-left" | "") =>
             {
                 let image = *self.images.get(get("fill-image-name"))?;
-                let key = attr(image, "href").trim_start_matches("./");
-                if !key.starts_with("Pictures/") || !key.ends_with(".png") || key.contains("..") {
-                    return None;
-                }
-                let png = if let Some(p) = self.cache.get(key) {
-                    p.clone()
-                } else {
-                    let size = z.by_name(key).ok()?.size();
-                    if size > 2 * 1024 * 1024 {
-                        return None;
-                    }
-
-                    let data = bytes(z, key).ok()?;
-                    if !sheet::valid_tile(&data) {
-                        return None;
-                    }
-                    let p = Arc::new(glib::base64_encode(&data).to_string());
-                    self.cache.insert(key.into(), p.clone());
-                    p
-                };
-                self.budget = self.budget.checked_sub(png.len())?;
+                let png = self.load_png(z, attr(image, "href"))?;
                 CellFill::Tile {
                     png,
                     w: unit(get("fill-image-width")),
@@ -121,6 +140,20 @@ impl<'a> Library<'a> {
     }
 }
 
+// A constant gradient at full intensity is already represented by fo:background-color.
+fn uniform(fill: &CellFill) -> bool {
+    match fill {
+        CellFill::Linear { start, end, .. } => start.eq_ignore_ascii_case(end),
+        CellFill::Gradient {
+            start,
+            end,
+            first,
+            last,
+            ..
+        } => start.eq_ignore_ascii_case(end) && *first == 100. && *last == 100.,
+        _ => false,
+    }
+}
 pub(super) fn definitions(
     o: &Obj,
     id: &str,
@@ -129,6 +162,9 @@ pub(super) fn definitions(
     styles: &mut String,
 ) -> Res<()> {
     for m in &o.sheet.metrics {
+        if m.fill.as_ref().is_some_and(uniform) {
+            continue;
+        }
         let name = format!("Fill{id}x{}_{}", m.row, m.col);
         match &m.fill {
             Some(CellFill::Gradient {
@@ -180,6 +216,9 @@ pub(super) fn definitions(
 }
 
 pub(super) fn properties(fill: &CellFill, name: &str) -> String {
+    if uniform(fill) {
+        return String::new();
+    }
     let attrs = match fill {
         // table-cell-properties already carries fo:background-color="transparent".
         CellFill::Clear => return String::new(),
@@ -233,6 +272,16 @@ fn painted_cells_survive_odp() {
     assert!(properties(&CellFill::Clear, "clear").is_empty());
     let path = super::exchange::dir().join("fills.odp");
     write(&d, &path, true).unwrap();
+    let mut archive = Z::new(fs::File::open(&path).unwrap()).unwrap();
+    let xml = String::from_utf8(bytes(&mut archive, "content.xml").unwrap()).unwrap();
+    let doc = Document::parse(&xml).unwrap();
+    let bg = doc
+        .descendants()
+        .find(|n| n.has_tag_name("background-image"))
+        .unwrap();
+    let mut library = Library::new(None, &doc);
+    let tile = library.background(&mut archive, bg).unwrap();
+    assert!(matches!(tile, CellFill::Tile { w: 1., h: 1., .. }));
     let copy = read(&path).unwrap();
     let table = &copy.slides[0].objects[0].sheet;
     assert_eq!(
@@ -306,4 +355,18 @@ fn advanced_gradients_roundtrip() {
             assert_eq!(a.fill, b.fill);
         }
     }
+}
+
+#[test]
+fn uniform_gradient_uses_standard_background() {
+    let mut fill = CellFill::Linear {
+        start: "#ffAA00".into(),
+        end: "#ffaa00".into(),
+        angle: 450,
+    };
+    assert!(properties(&fill, "same").is_empty());
+    if let CellFill::Linear { end, .. } = &mut fill {
+        *end = "#ffffff".into();
+    }
+    assert!(properties(&fill, "different").contains("loext:graphic-properties"));
 }
