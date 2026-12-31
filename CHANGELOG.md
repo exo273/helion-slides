@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased · Helion Suite RC36
+
+Preserve static full-page SVG artwork from Impress masters, including the original frame geometry and local gradients. External resources, scripting and CSS selectors are excluded.
+
 ## Unreleased · Helion Suite RC35
 
 Preserve fixed author fields and stretched PNG image frames across ODP saves. Two more printed pages now match Impress, bringing the sample to 68 of 75.
