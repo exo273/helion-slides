@@ -1287,13 +1287,21 @@ fn odp(d: &Deck, z: &mut Archive, strict: bool) -> Res<()> {
                     odtext(&o.text)
                 );
             } else if o.kind == "table" {
-                if strict {
-                    slides += &fills::backdrops(o, &id, &mut styles);
+                let paint = if strict {
+                    fills::backdrops(o, &id, &mut styles)
+                } else {
+                    String::new()
+                };
+                if !paint.is_empty() {
+                    slides += &format!(r#"<draw:g draw:name="Helion.table.{id}">{paint}"#);
                 }
                 slides += &format!(
                     "<draw:frame {pos}>{}</draw:frame>",
                     od::table(d, o, &id, &mut styles, strict)
-                )
+                );
+                if !paint.is_empty() {
+                    slides += "</draw:g>"
+                }
             } else if let Some(data) = sheet::chart(o) {
                 slides += &format!(
                     "<draw:frame {pos}>{}</draw:frame>",
@@ -1786,7 +1794,7 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
             }
             o.group = n
                 .ancestors()
-                .filter(|v| v.has_tag_name("g"))
+                .filter(|v| v.has_tag_name("g") && !attr(*v, "name").starts_with("Helion.table."))
                 .last()
                 .map_or(0, |v| v.range().start + 1);
             if !matches!(n.tag_name().name(), "polygon" | "polyline" | "path")

@@ -193,7 +193,7 @@ pub(super) fn flatten_gradients(d: &Deck, o: &mut Obj, budget: &mut usize) -> Re
     Ok(())
 }
 // Impress ignores style:background-image in a table. Share the existing PNG
-// with a protected drawing below the table to keep text and borders editable.
+// with a grouped drawing below the table to keep text and borders editable.
 pub(super) fn backdrops(o: &Obj, id: &str, styles: &mut String) -> String {
     let mut out = String::new();
     let boxes = sheet::boxes(o, &o.rows());
@@ -206,10 +206,19 @@ pub(super) fn backdrops(o: &Obj, id: &str, styles: &mut String) -> String {
         };
         let [x, y, width, height] = cell.xywh;
         let key = format!("Fill{id}x{}_{}", m.row, m.col);
+        // Stretch full-cell artwork with its rectangle. Keep true tiles at
+        // their original pitch instead of stretching the entire pattern.
+        let sizing = if (w - width).abs() < 1. && (h - height).abs() < 1. {
+            r#"style:repeat="stretch""#.to_string()
+        } else {
+            format!(
+                r#"draw:fill-image-width="{}pt" draw:fill-image-height="{}pt" style:repeat="repeat" draw:fill-image-ref-point="top-left""#,
+                w * 0.75,
+                h * 0.75
+            )
+        };
         *styles += &format!(
-            r#"<style:style style:name="Paint{key}" style:family="graphic"><style:graphic-properties draw:fill="bitmap" draw:fill-image-name="{key}" draw:fill-image-width="{}pt" draw:fill-image-height="{}pt" style:repeat="repeat" draw:fill-image-ref-point="top-left" draw:stroke="none" style:protect="position size"/></style:style>"#,
-            w * 0.75,
-            h * 0.75
+            r#"<style:style style:name="Paint{key}" style:family="graphic"><style:graphic-properties draw:fill="bitmap" draw:fill-image-name="{key}" {sizing} draw:stroke="none"/></style:style>"#
         );
         out += &format!(
             r#"<draw:rect draw:name="Helion.cell.{key}" draw:style-name="Paint{key}" svg:x="{}pt" svg:y="{}pt" svg:width="{}pt" svg:height="{}pt"/>"#,
@@ -410,6 +419,16 @@ fn advanced_gradients_roundtrip() {
     let copy = read(&hybrid_path).unwrap();
     assert_eq!(copy.slides[0].objects.len(), 1);
     let table = &copy.slides[0].objects[0];
+    assert_eq!(table.group, 0);
+    let mut z = ZipArchive::new(Cursor::new(super::hybrid(&d).unwrap())).unwrap();
+    let content = xml(&mut z, "content.xml").unwrap();
+    let doc = Document::parse(&content).unwrap();
+    let group = doc.descendants().find(|n| n.has_tag_name("g")).unwrap();
+    assert_eq!(
+        group.children().filter(|n| n.has_tag_name("rect")).count(),
+        4
+    );
+    assert!(group.last_element_child().unwrap().has_tag_name("frame"));
     assert_eq!(table.rows(), d.slides[0].objects[0].rows());
     assert_eq!(
         table
