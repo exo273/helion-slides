@@ -431,6 +431,14 @@ pub fn direct(u: &Rc<Ui>, j: usize, a: f64, b: f64) {
     let (r, k) = (cell.r, cell.k);
     edit_at(u, j, o, (r, k))
 }
+// Change one track without redistributing its delta to the other cells.
+fn resize_track(weights: &mut Vec<f64>, total: &mut f64, count: usize, index: usize, value: f64) {
+    weights.resize(count, 1.);
+    let unit = *total / weights.iter().sum::<f64>();
+    weights[index] = value;
+    *total = unit * weights.iter().sum::<f64>();
+}
+
 fn properties(u: &Rc<Ui>, parent: &gtk::Window, editor: Rc<Editor>) {
     let (r, k) = editor.selected.get();
     let o = editor.draft.borrow().clone();
@@ -540,10 +548,14 @@ fn properties(u: &Rc<Ui>, parent: &gtk::Window, editor: Rc<Editor>) {
                 o.sheet.edges.retain(|v| v.0 != r || v.1 != k);
                 o.sheet.edges.push((r, k, updated));
             }
-            o.sheet.heights.resize(n, 1.);
-            o.sheet.widths.resize(m, 1.);
-            o.sheet.heights[r] = spins[2].value();
-            o.sheet.widths[k] = spins[3].value()
+            let o = &mut *o;
+            if spins[2].value() != o.sheet.heights.get(r).copied().unwrap_or(1.) {
+                resize_track(&mut o.sheet.heights, &mut o.h, n, r, spins[2].value());
+            }
+            if spins[3].value() != o.sheet.widths.get(k).copied().unwrap_or(1.) {
+                resize_track(&mut o.sheet.widths, &mut o.w, m, k, spins[3].value());
+                o.sheet.odp_grid_width = None;
+            }
         }
         if get(0) != colors[0].2 && !get(0).is_empty() {
             editor.keep.set_active(true);
@@ -1448,4 +1460,17 @@ impl CellFill {
             }
         }
     }
+}
+
+#[test]
+fn individual_track_resize_preserves_neighbors() {
+    let mut o = Obj::new("table", 0., 0., 300., 120.);
+    let rows = vec![vec![String::new(); 3]; 3];
+    o.cells.push((0, 0, 2, String::new()));
+    o.sheet.vertical.push((0, 0, 2));
+    resize_track(&mut o.sheet.heights, &mut o.h, 3, 1, 2.);
+    resize_track(&mut o.sheet.widths, &mut o.w, 3, 0, 0.5);
+    let cells = boxes(&o, &rows);
+    assert_eq!(cells[0].xywh, [0., 0., 150., 120.]);
+    assert_eq!(cells.last().unwrap().xywh, [150., 120., 100., 40.]);
 }
