@@ -521,6 +521,24 @@ pub(super) fn read_table(
         o.sheet.look.inks = Some(inks);
     }
     if !chart {
+        // Impress may update the tracks but retain the previous frame size.
+        // Only trust complete, explicit tracks in our hybrid groups.
+        if t.ancestors()
+            .any(|v| v.has_tag_name("g") && attr(v, "name").starts_with("Helion.table."))
+        {
+            let reconcile = |tracks: &[f64], count: usize, size: &mut f64| {
+                let total = tracks.iter().sum::<f64>();
+                if tracks.len() == count
+                    && tracks.iter().all(|v| *v > 1.)
+                    && total.is_finite()
+                    && (total - *size).abs() > 0.02 * count as f64
+                {
+                    *size = total;
+                }
+            };
+            reconcile(&o.sheet.widths, rows.first().map_or(0, Vec::len), &mut o.w);
+            reconcile(&o.sheet.heights, rows.len(), &mut o.h);
+        }
         let total = o.sheet.widths.iter().sum::<f64>();
         // Half of 0.01 mm per column, in editor pixels.
         if (total - o.w).abs() <= o.sheet.widths.len() as f64 * 0.02 && total > 0. {
@@ -769,4 +787,28 @@ fn merged_cell_paragraphs_and_inherited_size() {
     assert_eq!(rows[0][0], "A\u{2028}B");
     assert_eq!(o.size, 24.);
     assert_eq!(o.sheet.alignment, [(0, 0, false)]);
+}
+
+#[test]
+fn hybrid_tracks_override_stale_frame() {
+    let xml = r#"<g name="Helion.table.s0_0"><style name="a"><table-row-properties row-height="39mm"/><table-column-properties column-width="54mm"/></style><style name="b"><table-row-properties row-height="12mm"/><table-column-properties column-width="70mm"/></style><frame><table><table-column style-name="a"/><table-column style-name="b"/><table-row style-name="a"><table-cell/><table-cell/></table-row><table-row style-name="b"><table-cell/><table-cell/></table-row></table></frame></g>"#;
+    let doc = parse(xml).unwrap();
+    let styles = doc
+        .descendants()
+        .filter(|n| n.has_tag_name("style"))
+        .map(|n| (attr(n, "name"), n))
+        .collect();
+    let mut o = Obj::new("table", 0., 0., 500., 100.);
+    let rows = read_table(
+        find(doc.root(), "table").unwrap(),
+        &mut o,
+        &styles,
+        false,
+        None,
+    )
+    .unwrap();
+    let last = sheet::boxes(&o, &rows).pop().unwrap();
+    for (v, mm) in last.xywh.into_iter().zip(["54mm", "39mm", "70mm", "12mm"]) {
+        assert!((v - unit(mm)).abs() < 0.001 && v > 1.);
+    }
 }
