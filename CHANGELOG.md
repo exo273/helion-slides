@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-rc.48
+
+Strict ODF · Image only exports a separate static copy using the native renderer. Keep the editable source for text, formulas and accessibility. Available from the Export dialog.
+
 ## 1.0.0-rc.47
 
 Rebuilt without functional changes. All 96 general tests and the separate interoperability check passed. The OpenDocument corpus was exported and printed again.
