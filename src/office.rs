@@ -1241,6 +1241,10 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
             }
             let source = original_png(o);
             let mut insets = lists::graphic(o);
+            let icon = embedded::icon_source(o);
+            if icon.is_some() {
+                insets += r#" draw:ole-draw-aspect="4""#;
+            }
             if source.is_some() && o.opacity < 1. {
                 insets += &format!(r#" draw:image-opacity="{}%""#, o.opacity * 100.);
             }
@@ -1290,6 +1294,10 @@ fn odp(d: &Deck, z: &mut Archive) -> Res<()> {
                     "<draw:frame {pos}>{}</draw:frame>",
                     od::chart(z, &mut manifest, &id, o, d, data)?
                 )
+            } else if let Some(source) = icon
+                && let Some(object) = embedded::write(z, &mut manifest, &id, &source)?
+            {
+                slides += &format!("<draw:frame {pos}>{object}</draw:frame>");
             } else if is_image(o) {
                 let k = format!("Pictures/{id}.png");
                 let mut vector = String::new();
@@ -1858,16 +1866,19 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                     .trim_end_matches('/');
                 let mut chart = o.clone();
                 let part = xml(z, &format!("{path}/content.xml"));
-                if styles
+                let icon = styles
                     .get(attr(n, "style-name"))
                     .and_then(|s| find(*s, "graphic-properties"))
-                    .is_none_or(|g| attr(g, "ole-draw-aspect") != "4")
-                    && let Ok(xml) = &part
+                    .is_some_and(|g| attr(g, "ole-draw-aspect") == "4");
+                if let Ok(xml) = &part
                     && embedded::read(xml, &mut o).is_some()
                 {
                     o.odp_preview = embedded::preview(z, n, &o);
-                    insert(o);
-                    continue;
+                    if !icon || embedded::as_icon(&mut o) {
+                        insert(o);
+                        continue;
+                    }
+                    o = chart.clone();
                 }
                 match part.and_then(|s| od::read_chart(&s, &mut chart)) {
                     Ok(()) => {

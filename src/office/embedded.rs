@@ -177,6 +177,7 @@ fn editable_objects() {
         kind: "formula".into(),
         size: o.size,
         italic: o.italic,
+        icon: false,
         encoded: Arc::new(glib::base64_encode(b"VCLMTFsample").into()),
     });
     d.slides[0].objects = vec![o, t];
@@ -203,6 +204,8 @@ pub struct Preview {
     size: f64,
     italic: bool,
     encoded: Arc<String>,
+    #[serde(default)]
+    icon: bool,
 }
 impl Preview {
     fn current(&self, o: &Obj) -> bool {
@@ -213,7 +216,9 @@ impl Preview {
     }
 }
 fn mime(raw: &[u8]) -> Option<&'static str> {
-    if raw.starts_with(b"VCLMTF") {
+    if raw.starts_with(b"BM") {
+        Some("image/bmp")
+    } else if raw.starts_with(b"VCLMTF") {
         Some("application/x-openoffice-gdimetafile")
     } else if raw.starts_with(b"\x89PNG\r\n\x1a\n") {
         Some("image/png")
@@ -245,6 +250,33 @@ pub(super) fn preview(z: &mut Z, n: N, o: &Obj) -> Option<Preview> {
         kind: o.odp_embedded.clone()?,
         size: o.size,
         italic: o.italic,
+        icon: false,
         encoded: Arc::new(glib::base64_encode(&raw).into()),
     })
+}
+
+// Icons display the cached bitmap in the editor. Keep the sanitized
+// subdocument only while the image still represents that object.
+pub(super) fn as_icon(o: &mut Obj) -> bool {
+    let Some(p) = o.odp_preview.as_mut() else {
+        return false;
+    };
+    p.icon = true;
+    o.kind = "image".into();
+    o.data = p.encoded.clone();
+    o.text.clear();
+    true
+}
+pub(super) fn icon_source(o: &Obj) -> Option<Obj> {
+    let p = o.odp_preview.as_ref()?;
+    if !p.icon || o.kind != "image" || o.data != p.encoded || o.crop != 1. || o.oval || o.framed {
+        return None;
+    }
+    let mut source = o.clone();
+    source.kind = "text".into();
+    source.text = p.text.clone();
+    source.odp_embedded = Some(p.kind.clone());
+    source.size = p.size;
+    source.italic = p.italic;
+    Some(source)
 }
