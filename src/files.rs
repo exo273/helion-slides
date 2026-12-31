@@ -490,10 +490,11 @@ pub fn export(u: &Rc<Ui>) {
             "JPG",
             "SVG",
             "ODF estricto · Solo imagen",
+            "ODF híbrido",
         ],
         |u, n| {
             let ext = [
-                "pptx", "odp", "pdf", "pdf", "pdf", "pdf", "pdf", "png", "jpg", "svg", "odp",
+                "pptx", "odp", "pdf", "pdf", "pdf", "pdf", "pdf", "png", "jpg", "svg", "odp", "odp",
             ][n];
             let u = u.clone();
             glib::spawn_future_local(async move {
@@ -508,7 +509,7 @@ pub fn export(u: &Rc<Ui>) {
                         Ok(1)
                     );
                 let count = u.deck.borrow().slides.iter().filter(|s| s.hidden).count();
-                let exclude = if count > 0 && (all || n == 10 || (2..=6).contains(&n)) {
+                let exclude = if count > 0 && (all || n >= 10 || (2..=6).contains(&n)) {
                     match gtk::AlertDialog::builder()
                         .message(format!("{} ({count})", tr("Diapositivas ocultas")))
                         .buttons([tr("Cancelar"), tr("Excluir"), tr("Incluir")])
@@ -534,7 +535,9 @@ pub fn export(u: &Rc<Ui>) {
                 };
                 let Some(path) = destination(
                     &u,
-                    if n == 10 {
+                    if n == 11 {
+                        "Helion.hybrid"
+                    } else if n == 10 {
                         "Helion.visual"
                     } else {
                         tr("Presentación")
@@ -550,7 +553,7 @@ pub fn export(u: &Rc<Ui>) {
                 if protected(&u, &path) {
                     return;
                 }
-                if n == 10 && path.exists() {
+                if n >= 10 && path.exists() {
                     return u.error(tr("Elige un nombre nuevo"));
                 }
                 export::start(&u, d, path, n, ext, all);

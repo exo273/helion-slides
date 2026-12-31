@@ -43,6 +43,7 @@ impl Task {
             step(0)?;
             match self.format {
                 0 | 1 => office::write(&self.d, &tmp, self.format == 1),
+                11 => fs::write(&tmp, crate::office::hybrid(&self.d)?).map_err(msg),
                 10 => fs::write(&tmp, files::visual(&self.d)?).map_err(msg),
                 2..=6 => files::pdf(&self.d, &tmp, [0, 1, 2, 4, 6][self.format - 2]),
                 _ if batch => (0..self.d.slides.len()).try_for_each(|i| {
@@ -62,7 +63,7 @@ impl Task {
             if batch && dest.exists() {
                 return Err(tr("Ese nombre ya está en uso.").into());
             }
-            if self.format == 10 {
+            if self.format >= 10 {
                 fs::hard_link(&tmp, &dest).map_err(msg)?;
                 let _ = fs::remove_file(&tmp);
                 Ok(())
