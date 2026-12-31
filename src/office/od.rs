@@ -421,9 +421,15 @@ pub(super) fn read_table(
                                     .or_else(|| points(property(family, "padding")))
                             })
                     });
-                    let fill = resources.as_mut().and_then(|(lib, z)| {
-                        lib.resolve(z, |key| property("graphic-properties", key))
-                    });
+                    let fill = resources
+                        .as_mut()
+                        .and_then(|(lib, z)| {
+                            lib.resolve(z, |key| property("graphic-properties", key))
+                        })
+                        .or_else(|| {
+                            (property("table-cell-properties", "background-color") == "transparent")
+                                .then_some(sheet::CellFill::Clear)
+                        });
                     if fill.is_some() || padding.iter().chain(&widths).any(Option::is_some) {
                         o.sheet.metrics.push(sheet::CellMetrics {
                             fill,

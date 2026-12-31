@@ -129,7 +129,8 @@ pub(super) fn definitions(
 
 pub(super) fn properties(fill: &CellFill, name: &str) -> String {
     let attrs = match fill {
-        CellFill::Clear => r#"draw:fill="none""#.into(),
+        // table-cell-properties already carries fo:background-color="transparent".
+        CellFill::Clear => return String::new(),
         CellFill::Linear { .. } => {
             format!(r#"draw:fill="gradient" draw:fill-gradient-name="{name}""#)
         }
@@ -177,6 +178,7 @@ fn painted_cells_survive_odp() {
     }
     obj.sheet.odp_grid_width = Some(250.03);
     d.slides[0].objects = vec![obj];
+    assert!(properties(&CellFill::Clear, "clear").is_empty());
     let path = super::exchange::dir().join("fills.odp");
     write(&d, &path, true).unwrap();
     let copy = read(&path).unwrap();
