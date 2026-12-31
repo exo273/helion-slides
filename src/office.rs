@@ -2038,10 +2038,6 @@ pub(crate) fn hybrid(d: &Deck) -> Res<Vec<u8>> {
     for slide in &mut copy.slides {
         for o in &mut slide.objects {
             fills::flatten_gradients(d, o, &mut budget)?;
-            if o.odp_embedded.as_deref() == Some("formula") {
-                o.odp_embedded = None;
-                o.odp_preview = None;
-            }
         }
     }
     let mut z = ZipWriter::new(Cursor::new(vec![]));

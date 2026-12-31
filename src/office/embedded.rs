@@ -3,7 +3,7 @@ use super::*;
 const MATH: &str = "http://www.w3.org/1998/Math/MathML";
 const OFFICE: &str = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
 
-// Only reconstruct plain Writer paragraphs and linear MathML. Never retain scripts,
+// Only reconstruct plain Writer paragraphs and supported presentation MathML. Never retain scripts,
 // foreign XML, object paths or active links from the embedded package.
 pub(super) fn read(xml: &str, o: &mut Obj) -> Option<()> {
     let doc = Document::parse(xml).ok()?;
@@ -11,18 +11,8 @@ pub(super) fn read(xml: &str, o: &mut Obj) -> Option<()> {
 }
 pub(super) fn read_node(root: N, o: &mut Obj) -> Option<()> {
     let (text, kind) = if root.has_tag_name((MATH, "math")) {
-        let mut value = String::new();
-        for n in root.descendants().filter(Node::is_element) {
-            if n.tag_name().namespace() != Some(MATH) {
-                return None;
-            }
-            match n.tag_name().name() {
-                "math" | "semantics" | "mrow" | "annotation" => (),
-                "mi" | "mn" | "mo" => value.push_str(n.text()?),
-                _ => return None,
-            }
-        }
-        if !linear(&value) {
+        let value = notation(root, 0)?;
+        if value.is_empty() || value.len() > 16384 {
             return None;
         }
         (value, "formula")
@@ -81,6 +71,127 @@ fn linear(s: &str) -> bool {
             .all(|c| c.is_alphanumeric() || "+-=×÷".contains(c))
 }
 
+// A small editable notation. Rebuild from a closed vocabulary instead of
+// copying foreign markup, annotations, styles or references from the source.
+const STRUCTURES: [(&str, &str, usize); 5] = [
+    ("mfrac", r"\frac", 2),
+    ("msqrt", r"\sqrt", 1),
+    ("msup", r"\sup", 2),
+    ("msub", r"\sub", 2),
+    ("mroot", r"\root", 2),
+];
+fn notation(n: N, depth: usize) -> Option<String> {
+    if depth > 32 || n.tag_name().namespace() != Some(MATH) {
+        return None;
+    }
+    let tag = n.tag_name().name();
+    let children = n.children().filter(Node::is_element);
+    match tag {
+        "mi" | "mo" | "mn" if n.children().all(|v| v.is_text()) && linear(n.text()?) => {
+            Some(n.text()?.into())
+        }
+        "math" | "mrow" | "msqrt" => {
+            let mut out = String::new();
+            for child in children {
+                out += &notation(child, depth + 1)?;
+                if out.len() > 16384 {
+                    return None;
+                }
+            }
+            if tag == "msqrt" {
+                out = format!(r"\sqrt{{{out}}}")
+            }
+            (!out.is_empty()).then_some(out)
+        }
+        "semantics" => notation(children.into_iter().next()?, depth + 1),
+        _ => {
+            let (_, op, count) = STRUCTURES.iter().find(|(t, _, _)| *t == tag)?;
+            if children.clone().count() != *count {
+                return None;
+            }
+            let mut out = op.to_string();
+            for child in children {
+                out += &format!("{{{}}}", notation(child, depth + 1)?);
+            }
+            Some(out)
+        }
+    }
+}
+fn presentation(mut input: &str, italic: bool, depth: usize) -> Option<String> {
+    if input.len() > 16384 || depth > 32 || input.is_empty() {
+        return None;
+    }
+    if linear(input) {
+        return Some(tokens(input, italic, true));
+    }
+    let mut out = String::new();
+    while !input.is_empty() {
+        if input.starts_with('\\') {
+            let (tag, op, count) = STRUCTURES
+                .iter()
+                .find(|(_, op, _)| input.starts_with(*op))?;
+            input = &input[op.len()..];
+            out += &format!("<{tag}>");
+            for _ in 0..*count {
+                input = input.strip_prefix('{')?;
+                let mut level = 0;
+                let end = input.char_indices().find_map(|(i, ch)| {
+                    match ch {
+                        '{' => level += 1,
+                        '}' if level == 0 => return Some(i),
+                        '}' => level -= 1,
+                        _ => (),
+                    }
+                    None
+                })?;
+                out += &presentation(&input[..end], italic, depth + 1)?;
+                input = &input[end + 1..];
+            }
+            out += &format!("</{tag}>");
+        } else {
+            let end = input.find('\\').unwrap_or(input.len());
+            if !linear(&input[..end]) {
+                return None;
+            }
+            out += &tokens(&input[..end], italic, false);
+            input = &input[end..];
+        }
+    }
+    Some(format!("<mrow>{out}</mrow>"))
+}
+fn tokens(s: &str, italic: bool, group: bool) -> String {
+    let mut tokens = String::new();
+    let mut count = 0;
+    let mut prev = "";
+    for c in s.chars() {
+        let tag = if c.is_alphabetic() {
+            "mi"
+        } else if c.is_numeric() {
+            "mn"
+        } else {
+            "mo"
+        };
+        if tag != prev || tag == "mo" {
+            if !prev.is_empty() {
+                tokens += &format!("</{prev}>");
+            }
+            count += 1;
+            tokens += &format!("<{tag}>");
+            prev = tag;
+        }
+        tokens.push(c);
+    }
+    tokens += &format!("</{prev}>");
+    if italic {
+        tokens = tokens.replace("<mi>", r#"<mi mathvariant="italic">"#);
+    }
+    tokens = tokens.replace("<mo>", r#"<mo stretchy="false">"#);
+    if group && count > 1 {
+        tokens = format!("<mrow>{tokens}</mrow>");
+    }
+    tokens
+}
+
 pub(super) fn write(
     z: &mut Archive,
     manifest: &mut String,
@@ -104,36 +215,10 @@ pub(super) fn write(
                 ),
             )
         }
-        Some("formula") if linear(&o.text) => {
-            let mut tokens = String::new();
-            let mut count = 0;
-            let mut prev = "";
-            for c in o.text.chars() {
-                let tag = if c.is_alphabetic() {
-                    "mi"
-                } else if c.is_numeric() {
-                    "mn"
-                } else {
-                    "mo"
-                };
-                if tag != prev || tag == "mo" {
-                    if !prev.is_empty() {
-                        tokens += &format!("</{prev}>");
-                    }
-                    count += 1;
-                    tokens += &format!("<{tag}>");
-                    prev = tag;
-                }
-                tokens.push(c);
-            }
-            tokens += &format!("</{prev}>");
-            if o.italic {
-                tokens = tokens.replace("<mi>", r#"<mi mathvariant="italic">"#);
-            }
-            tokens = tokens.replace("<mo>", r#"<mo stretchy="false">"#);
-            if count > 1 {
-                tokens = format!("<mrow>{tokens}</mrow>");
-            }
+        Some("formula") => {
+            let Some(tokens) = presentation(&o.text, o.italic, 0) else {
+                return Ok(None);
+            };
             // Only regenerate unambiguous ASCII StarMath. Do not copy
             // arbitrary annotations or stale formula source from the input.
             let annotation = if o
@@ -445,4 +530,32 @@ fn inline_math_uses_presentation_not_annotation() {
     read_node(doc.root_element().first_element_child().unwrap(), &mut o).unwrap();
     assert_eq!(o.text, "test");
     assert!(o.italic);
+}
+
+#[test]
+fn hybrid_equation_roundtrip() {
+    let mut d = Deck::default();
+    let mut o = Obj::new("text", 12., 14., 230., 80.);
+    o.odp_embedded = Some("formula".into());
+    o.text = r"x=\frac{\sqrt{9}}{\sup{a}{2}}".into();
+    d.slides[0].objects = vec![o];
+    let path = std::env::temp_dir().join(format!("{}.odp", glib::uuid_string_random()));
+    for denominator in ["a", "b"] {
+        let input = format!(r"x=\frac{{\sqrt{{9}}}}{{\sup{{{denominator}}}{{2}}}}");
+        d.slides[0].objects[0].text = input.clone();
+        let bytes = super::hybrid(&d).unwrap();
+        fs::write(&path, &bytes).unwrap();
+        if let Some(dir) = std::env::var_os("HELION_INTEROP") {
+            fs::write(std::path::Path::new(&dir).join("structure.odp"), &bytes).unwrap();
+        }
+        let mut z = ZipArchive::new(Cursor::new(bytes)).unwrap();
+        let part = xml(&mut z, "Embeddeds0_0/content.xml").unwrap();
+        assert!(!part.contains("</mrow><mfrac>"));
+        assert!(part.contains("<mfrac>") && part.contains("<msqrt>") && part.contains("<msup>"));
+        d = super::read(&path).unwrap();
+        assert_eq!(d.slides[0].objects[0].text, input);
+    }
+    fs::remove_file(path).unwrap();
+    assert!(presentation(r"\frac{1}{", false, 0).is_none());
+    assert!(presentation(r"\sqrt{<bad/>}", false, 0).is_none());
 }
