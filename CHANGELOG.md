@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased · GTK ribbon and Helion CLI 1.0 RC1
+
+Pause and resume selected media from Slide Show with Ctrl+Space. Insert still adds audio and video. Native PPTX, ODP and MSLIDE templates can repeat entire slides.
+
+Edit objects and notes, reorder slides and generate a deck from a workbook. RC58 improves merged matrix spacing in Impress and keeps ordinary ODP equations in MathML.
+
+[Interface](docs/ribbon/slides.en.png) · [CLI guide](https://github.com/exo273/helion-suite/blob/main/docs/CLI.md) · [Validation](https://github.com/exo273/helion-suite/blob/main/docs/VALIDATION.md)
+
 ## 1.0.0-rc.58
 
 Ordinary ODP now stores equations as standalone MathML without generating StarMath. The SVG preview of a merged matrix uses content-sized tracks. Existing linear formula previews are retained only while current. Use the hybrid profile for validators that apply the ODF schema to every XML part.
