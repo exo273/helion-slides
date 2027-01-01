@@ -110,7 +110,21 @@ fn notation(n: N, depth: usize) -> Option<String> {
                     let h = span(cell.attribute("rowspan").unwrap_or("1"))?;
                     let w = span(cell.attribute("columnspan").unwrap_or("1"))?;
                     grid.place(h, w)?;
-                    let expr = notation(cell, depth + 1)?;
+                    // Impress expands spans into a grid of occupied and blank
+                    // positions. Preserve those positions without guessing spans.
+                    let mut contents = cell.children().filter(Node::is_element);
+                    let blank = contents.next().is_some_and(|child| {
+                        child.has_tag_name((MATH, "mrow")) && !child.has_children()
+                    }) && contents.next().is_none()
+                        && cell
+                            .children()
+                            .filter(Node::is_text)
+                            .all(|t| t.text().unwrap_or("").trim().is_empty());
+                    let expr = if blank {
+                        r"\empty".to_owned()
+                    } else {
+                        notation(cell, depth + 1)?
+                    };
                     cells.push(if (h, w) == (1, 1) {
                         expr
                     } else {
@@ -243,7 +257,11 @@ fn matrix(body: &str, italic: bool, depth: usize) -> Option<String> {
                         grid.place(1, 1)?;
                         raw
                     };
-                    let expr = presentation(expr, italic, depth + 1)?;
+                    let expr = if expr == r"\empty" {
+                        "<mrow/>".to_owned()
+                    } else {
+                        presentation(expr, italic, depth + 1)?
+                    };
                     result += &format!("<mtd{attrs}>{expr}</mtd>");
                 }
                 start = i + 1;
@@ -444,13 +462,13 @@ pub(super) fn write(
             };
             // Only regenerate unambiguous ASCII StarMath. Do not copy
             // arbitrary annotations or stale formula source from the input.
-            let annotation = if portable {
-                String::new()
-            } else if let Some(layout) = print_matrix(&tokens) {
+            let annotation = if let Some(layout) = print_matrix(&tokens) {
                 format!(
                     r#"<annotation encoding="StarMath 5.0">{}</annotation>"#,
                     esc(&layout)
                 )
+            } else if portable {
+                String::new()
             } else if o
                 .text
                 .chars()
@@ -487,7 +505,7 @@ pub(super) fn write(
             r#"<manifest:file-entry manifest:full-path="{file}" manifest:media-type="image/svg+xml"/>"#
         );
         return Ok(Some(format!(
-            r#"<draw:image xlink:href="./{file}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/><draw:object>{xml}</draw:object>"#
+            r#"<draw:object>{xml}</draw:object><draw:image xlink:href="./{file}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>"#
         )));
     }
     let object = {
@@ -541,7 +559,19 @@ fn editable_objects() {
     d.slides[0].objects = vec![o, t];
     let path = std::env::temp_dir().join(format!("{}.odp", glib::uuid_string_random()));
     for expected in ["a=3", "b=27"] {
-        super::write(&d, &path, true).unwrap();
+        let portable = super::encode(&d, true).unwrap();
+        fs::write(&path, &portable).unwrap();
+        let mut ordinary = ZipArchive::new(Cursor::new(portable)).unwrap();
+        assert!(
+            xml(&mut ordinary, "content.xml")
+                .unwrap()
+                .contains(r#"presentation:placeholder="true"><draw:object><math "#)
+        );
+        assert_eq!(
+            super::read(&path).unwrap().slides[0].objects[0].text,
+            expected
+        );
+        fs::write(&path, super::hybrid_profile(&d, false).unwrap()).unwrap();
         let mut zip = ZipArchive::new(Cursor::new(fs::read(&path).unwrap())).unwrap();
         let formula = xml(&mut zip, "Embeddeds0_0/content.xml").unwrap();
         assert!(formula.contains(&format!(">{expected}</annotation>")));
@@ -803,7 +833,8 @@ fn hybrid_equation_roundtrip() {
                 .contains("opendocument.formula")
         );
         let part = xml(&mut z, "content.xml").unwrap();
-        assert!(part.contains("/><draw:object><math "));
+        assert!(part.contains(r#"presentation:placeholder="true"><draw:object><math "#));
+        assert!(part.contains("</draw:object><draw:image "));
         assert!(!part.contains("StarMath"));
         let svg = xml(&mut z, "Pictures/Embeddeds0_0.svg").unwrap();
         assert!(svg.contains(&format!(">{denominator}</text>")));
@@ -903,4 +934,16 @@ fn merged_matrix_print_centres() {
         "matrix { {} # {} # {} # {{a} over {b}} # {} ## x # {} # {} # {} # {} ## {} # {} # c # {} # d }"
     );
     assert!(print_matrix(&presentation(r"\matrix{1,2;3,4}", false, 0).unwrap()).is_none());
+}
+
+#[test]
+fn impress_matrix_preserves_spacers_after_save() {
+    let formula = r"\matrix{\empty,\frac{a}{b},\empty;x,\empty,\empty;\empty,c,d}";
+    let tokens = presentation(formula, false, 0).unwrap();
+    let xml = format!(r#"<math xmlns="{MATH}">{tokens}</math>"#);
+    let mut obj = Obj::new("text", 0., 0., 120., 60.);
+    read(&xml, &mut obj).unwrap();
+    assert_eq!(obj.text, formula);
+    assert_eq!(presentation(&obj.text, false, 0).unwrap(), tokens);
+    assert!(read(&xml.replace("<mrow/>", "<mrow><unknown/></mrow>"), &mut obj).is_none());
 }

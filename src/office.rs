@@ -1105,7 +1105,7 @@ fn odtext(v: &str) -> String {
         .map(|s| format!("<text:p>{}</text:p>", od_inline(s)))
         .collect()
 }
-fn odp(d: &Deck, z: &mut Archive, strict: bool) -> Res<()> {
+fn odp(d: &Deck, z: &mut Archive, strict: bool, inline_math: bool) -> Res<()> {
     let mime = "application/vnd.oasis.opendocument.presentation";
     z.start_file(
         "mimetype",
@@ -1372,8 +1372,15 @@ fn odp(d: &Deck, z: &mut Archive, strict: bool) -> Res<()> {
                     o.kind,
                     odtext(&o.text)
                 );
-            } else if let Some(object) = embedded::write(z, &mut manifest, strict, &id, o)? {
-                slides += &format!("<draw:frame {pos}>{object}</draw:frame>");
+            } else if let Some(object) = embedded::write(z, &mut manifest, inline_math, &id, o)? {
+                // Impress skips href-less OLE frames unless it can instantiate
+                // a placeholder. Do not set presentation:class (would hide it).
+                let hint = if inline_math && o.odp_embedded.as_deref() == Some("formula") {
+                    r#" presentation:placeholder="true""#
+                } else {
+                    ""
+                };
+                slides += &format!("<draw:frame {pos}{hint}>{object}</draw:frame>");
             } else if o.kind == "text" {
                 if let Some((png, _, _, _)) = &o.odp_marker {
                     let k = format!("Pictures/{id}_marker.png");
@@ -2119,13 +2126,13 @@ pub(crate) fn hybrid_profile(d: &Deck, portable: bool) -> Res<Vec<u8>> {
         }
     }
     let mut z = ZipWriter::new(Cursor::new(vec![]));
-    odp(&copy, &mut z, portable)?;
+    odp(&copy, &mut z, portable, portable)?;
     Ok(z.finish().map_err(msg)?.into_inner())
 }
 pub fn encode(d: &Deck, od: bool) -> Res<Vec<u8>> {
     let mut z = ZipWriter::new(Cursor::new(vec![]));
     if od {
-        odp(d, &mut z, false)?
+        odp(d, &mut z, false, true)?
     } else {
         ppt(d, &mut z)?
     }
