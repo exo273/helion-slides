@@ -435,13 +435,14 @@ fn tokens(s: &str, italic: bool, group: bool) -> String {
 pub(super) fn write(
     z: &mut Archive,
     manifest: &mut String,
-    portable: bool,
+    mode: FormulaMode,
     id: &str,
     o: &Obj,
 ) -> Res<Option<String>> {
     if o.kind != "text" {
         return Ok(None);
     }
+    let portable = mode != FormulaMode::Native;
     let (kind, xml) = match o.odp_embedded.as_deref() {
         Some("text") => {
             let body = odtext(&o.text).replace(
@@ -462,7 +463,9 @@ pub(super) fn write(
             };
             // Only regenerate unambiguous ASCII StarMath. Do not copy
             // arbitrary annotations or stale formula source from the input.
-            let annotation = if let Some(layout) = print_matrix(&tokens) {
+            let annotation = if mode == FormulaMode::Print {
+                String::new()
+            } else if let Some(layout) = print_matrix(&tokens) {
                 format!(
                     r#"<annotation encoding="StarMath 5.0">{}</annotation>"#,
                     esc(&layout)
@@ -504,9 +507,17 @@ pub(super) fn write(
         *manifest += &format!(
             r#"<manifest:file-entry manifest:full-path="{file}" manifest:media-type="image/svg+xml"/>"#
         );
-        return Ok(Some(format!(
-            r#"<draw:object>{xml}</draw:object><draw:image xlink:href="./{file}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>"#
-        )));
+        // Impress 24.2 scales inline Math objects before their size is known.
+        // Put the vector alternative first only for the explicit print copy.
+        let image = format!(
+            r#"<draw:image xlink:href="./{file}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>"#
+        );
+        let math = format!("<draw:object>{xml}</draw:object>");
+        return Ok(Some(if mode == FormulaMode::Print {
+            image + &math
+        } else {
+            math + &image
+        }));
     }
     let object = {
         put(z, &format!("{path}/content.xml"), xml)?;
@@ -901,6 +912,15 @@ fn hybrid_merged_matrix() {
     deck.slides[0].objects = vec![obj];
     let path = std::env::temp_dir().join(format!("{}.odp", glib::uuid_string_random()));
     for _ in 0..2 {
+        let print = super::print_odp(&deck).unwrap();
+        let mut z = ZipArchive::new(Cursor::new(&print)).unwrap();
+        let content = xml(&mut z, "content.xml").unwrap();
+        assert!(content.contains("/><draw:object><math ") && !content.contains("StarMath"));
+        fs::write(&path, &print).unwrap();
+        assert_eq!(super::read(&path).unwrap().slides[0].objects[0].text, expr);
+        if let Some(dir) = std::env::var_os("HELION_PRINT") {
+            fs::write(std::path::Path::new(&dir).join("merged.odp"), print).unwrap();
+        }
         let bytes = super::hybrid(&deck).unwrap();
         if let Some(dir) = std::env::var_os("HELION_INTEROP") {
             fs::write(std::path::Path::new(&dir).join("merged.odp"), &bytes).unwrap();

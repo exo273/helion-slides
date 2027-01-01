@@ -64,8 +64,9 @@ pub(super) fn table(d: &Deck, o: &Obj, id: &str, styles: &mut String, strict: bo
             };
             let background = match special {
                 Some(
-                    sheet::CellFill::Gradient { start, .. } | sheet::CellFill::Linear { start, .. },
-                ) => esc(start),
+                    fill @ (sheet::CellFill::Gradient { start, .. }
+                    | sheet::CellFill::Linear { start, .. }),
+                ) if !strict || fills::uniform(fill) => esc(start),
                 Some(_) => "transparent".into(),
                 None => format!("#{}", hex(d, bg)),
             };

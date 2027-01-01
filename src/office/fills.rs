@@ -151,7 +151,7 @@ impl<'a> Library<'a> {
 }
 
 // A constant gradient at full intensity is already represented by fo:background-color.
-fn uniform(fill: &CellFill) -> bool {
+pub(super) fn uniform(fill: &CellFill) -> bool {
     match fill {
         CellFill::Linear { start, end, .. } => start.eq_ignore_ascii_case(end),
         CellFill::Gradient {
@@ -209,7 +209,7 @@ pub(super) fn backdrops(o: &Obj, id: &str, styles: &mut String) -> String {
     let mut out = String::new();
     let boxes = sheet::boxes(o, &o.rows());
     for m in &o.sheet.metrics {
-        let Some(CellFill::Tile { w, h, stretch, .. }) = &m.fill else {
+        let Some(fill) = &m.fill else {
             continue;
         };
         let Some(cell) = boxes.iter().find(|c| c.r == m.row && c.k == m.col) else {
@@ -217,19 +217,13 @@ pub(super) fn backdrops(o: &Obj, id: &str, styles: &mut String) -> String {
         };
         let [x, y, width, height] = cell.xywh;
         let key = format!("Fill{id}x{}_{}", m.row, m.col);
-        // Stretch full-cell artwork with its rectangle. Keep true tiles at
-        // their original pitch instead of stretching the entire pattern.
-        let sizing = if *stretch {
-            r#"style:repeat="stretch""#.to_string()
-        } else {
-            format!(
-                r#"draw:fill-image-width="{}pt" draw:fill-image-height="{}pt" style:repeat="repeat" draw:fill-image-ref-point="top-left""#,
-                w * 0.75,
-                h * 0.75
-            )
+        // A normal drawing style can carry the original gradient or tile
+        // without the non-standard graphic-properties element on the cell.
+        let Some(attrs) = paint_attributes(fill, &key) else {
+            continue;
         };
         *styles += &format!(
-            r#"<style:style style:name="Paint{key}" style:family="graphic"><style:graphic-properties draw:fill="bitmap" draw:fill-image-name="{key}" {sizing} draw:stroke="none"/></style:style>"#
+            r#"<style:style style:name="Paint{key}" style:family="graphic"><style:graphic-properties {attrs} draw:stroke="none"/></style:style>"#
         );
         out += &format!(
             r#"<draw:rect draw:name="Helion.cell.{key}" draw:style-name="Paint{key}" svg:x="{}pt" svg:y="{}pt" svg:width="{}pt" svg:height="{}pt"/>"#,
@@ -302,13 +296,13 @@ pub(super) fn definitions(
     Ok(())
 }
 
-pub(super) fn properties(fill: &CellFill, name: &str) -> String {
+fn paint_attributes(fill: &CellFill, name: &str) -> Option<String> {
     if uniform(fill) {
-        return String::new();
+        return None;
     }
     let attrs = match fill {
         // table-cell-properties already carries fo:background-color="transparent".
-        CellFill::Clear => return String::new(),
+        CellFill::Clear => return None,
         CellFill::Gradient { .. } | CellFill::Linear { .. } => {
             format!(r#"draw:fill="gradient" draw:fill-gradient-name="{name}""#)
         }
@@ -320,6 +314,12 @@ pub(super) fn properties(fill: &CellFill, name: &str) -> String {
             w * 0.75,
             h * 0.75
         ),
+    };
+    Some(attrs)
+}
+pub(super) fn properties(fill: &CellFill, name: &str) -> String {
+    let Some(attrs) = paint_attributes(fill, name) else {
+        return String::new();
     };
     format!(
         r#"<loext:graphic-properties xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0" {attrs}/>"#

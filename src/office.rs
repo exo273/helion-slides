@@ -1105,7 +1105,14 @@ fn odtext(v: &str) -> String {
         .map(|s| format!("<text:p>{}</text:p>", od_inline(s)))
         .collect()
 }
-fn odp(d: &Deck, z: &mut Archive, strict: bool, inline_math: bool) -> Res<()> {
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum FormulaMode {
+    Native,
+    Inline,
+    Print,
+}
+fn odp(d: &Deck, z: &mut Archive, mode: FormulaMode) -> Res<()> {
+    let portable = mode != FormulaMode::Native;
     let mime = "application/vnd.oasis.opendocument.presentation";
     z.start_file(
         "mimetype",
@@ -1287,7 +1294,7 @@ fn odp(d: &Deck, z: &mut Archive, strict: bool, inline_math: bool) -> Res<()> {
                     odtext(&o.text)
                 );
             } else if o.kind == "table" {
-                let paint = if strict {
+                let paint = if portable {
                     fills::backdrops(o, &id, &mut styles)
                 } else {
                     String::new()
@@ -1297,7 +1304,7 @@ fn odp(d: &Deck, z: &mut Archive, strict: bool, inline_math: bool) -> Res<()> {
                 }
                 slides += &format!(
                     "<draw:frame {pos}>{}</draw:frame>",
-                    od::table(d, o, &id, &mut styles, strict)
+                    od::table(d, o, &id, &mut styles, portable)
                 );
                 if !paint.is_empty() {
                     slides += "</draw:g>"
@@ -1310,7 +1317,8 @@ fn odp(d: &Deck, z: &mut Archive, strict: bool, inline_math: bool) -> Res<()> {
             } else if let Some(link) = embedded::write_link(z, &mut manifest, &id, o)? {
                 slides += &format!("<draw:frame {pos}>{link}</draw:frame>");
             } else if let Some(source) = icon
-                && let Some(object) = embedded::write(z, &mut manifest, strict, &id, &source)?
+                && let Some(object) =
+                    embedded::write(z, &mut manifest, FormulaMode::Native, &id, &source)?
             {
                 slides += &format!("<draw:frame {pos}>{object}</draw:frame>");
             } else if is_image(o) {
@@ -1372,10 +1380,12 @@ fn odp(d: &Deck, z: &mut Archive, strict: bool, inline_math: bool) -> Res<()> {
                     o.kind,
                     odtext(&o.text)
                 );
-            } else if let Some(object) = embedded::write(z, &mut manifest, inline_math, &id, o)? {
+            } else if let Some(object) = embedded::write(z, &mut manifest, mode, &id, o)? {
                 // Impress skips href-less OLE frames unless it can instantiate
                 // a placeholder. Do not set presentation:class (would hide it).
-                let hint = if inline_math && o.odp_embedded.as_deref() == Some("formula") {
+                let hint = if mode == FormulaMode::Inline
+                    && o.odp_embedded.as_deref() == Some("formula")
+                {
                     r#" presentation:placeholder="true""#
                 } else {
                     ""
@@ -1740,14 +1750,10 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                             continue;
                         };
                         let style = attr(rect, "style-name");
-                        if style.starts_with("PaintFill") {
-                            continue;
-                        }
                         if let Some(props) = line_styles
                             .get(style)
                             .and_then(|v| find(*v, "graphic-properties"))
-                            && let Some(tile @ sheet::CellFill::Tile { .. }) =
-                                fills.resolve(z, |key| attr(props, key))
+                            && let Some(tile) = fills.resolve(z, |key| attr(props, key))
                         {
                             recovered.insert(rect.id());
                             overlays
@@ -1982,7 +1988,12 @@ fn read_odp(z: &mut Z, report: &mut Report) -> Res<Deck> {
                                     .iter_mut()
                                     .find(|m| m.row == row && m.col == col)
                                 {
-                                    if matches!(m.fill, None | Some(sheet::CellFill::Clear)) {
+                                    if matches!(
+                                        m.fill,
+                                        None | Some(
+                                            sheet::CellFill::Clear | sheet::CellFill::Tile { .. }
+                                        )
+                                    ) {
                                         m.fill = Some(tile);
                                     }
                                 } else {
@@ -2126,13 +2137,26 @@ pub(crate) fn hybrid_profile(d: &Deck, portable: bool) -> Res<Vec<u8>> {
         }
     }
     let mut z = ZipWriter::new(Cursor::new(vec![]));
-    odp(&copy, &mut z, portable, portable)?;
+    odp(
+        &copy,
+        &mut z,
+        if portable {
+            FormulaMode::Inline
+        } else {
+            FormulaMode::Native
+        },
+    )?;
+    Ok(z.finish().map_err(msg)?.into_inner())
+}
+pub(crate) fn print_odp(d: &Deck) -> Res<Vec<u8>> {
+    let mut z = ZipWriter::new(Cursor::new(vec![]));
+    odp(d, &mut z, FormulaMode::Print)?;
     Ok(z.finish().map_err(msg)?.into_inner())
 }
 pub fn encode(d: &Deck, od: bool) -> Res<Vec<u8>> {
     let mut z = ZipWriter::new(Cursor::new(vec![]));
     if od {
-        odp(d, &mut z, false, true)?
+        odp(d, &mut z, FormulaMode::Inline)?
     } else {
         ppt(d, &mut z)?
     }
