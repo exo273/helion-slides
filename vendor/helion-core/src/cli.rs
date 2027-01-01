@@ -5,6 +5,7 @@ use std::{
     path::{Path, PathBuf},
 };
 mod print;
+pub mod plan;
 pub type Output = Result<Vec<u8>, String>;
 pub struct Job {
     opt: Options,
@@ -157,7 +158,7 @@ fn parse(args: &[std::ffi::OsString]) -> Result<Job, String> {
     Ok(job)
 }
 // Publish only complete files. An existing file (including a symlink) is never replaced.
-fn publish(path: &Path, data: &[u8]) -> Result<(), String> {
+pub fn publish(path: &Path, data: &[u8]) -> Result<(), String> {
     use std::os::unix::fs::OpenOptionsExt;
     let tmp = path.with_file_name(format!(".helion-{}", gtk::glib::uuid_string_random()));
     let mut file = fs::OpenOptions::new()
