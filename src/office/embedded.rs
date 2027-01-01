@@ -8,7 +8,30 @@ const OFFICE: &str = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
 // foreign XML, object paths or active links from the embedded package.
 pub(super) fn read(xml: &str, o: &mut Obj) -> Option<()> {
     let doc = Document::parse(xml).ok()?;
-    read_node(doc.root_element(), o)
+    let root = doc.root_element();
+    read_node(root, o)?;
+    // Accept a merge hint only if it recreates the exact current MathML.
+    // An external equation edit must always take precedence.
+    if root.has_tag_name((MATH, "math"))
+        && let Some(hint) = doc
+            .root()
+            .children()
+            .filter_map(|n| n.pi())
+            .find(|v| v.target == "helion-matrix")
+            .and_then(|v| v.value)
+        && hint.len() <= 21848
+        && hint
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"+/=".contains(&c))
+        && let Ok(source) = String::from_utf8(glib::base64_decode(hint))
+        && source.len() <= 16384
+        && let Some(tokens) = presentation(&source, o.italic, 0)
+        && let Some(expanded) = expanded_math(&tokens)
+        && expanded == xml[root.range()]
+    {
+        o.text = source;
+    }
+    Some(())
 }
 pub(super) fn read_node(root: N, o: &mut Obj) -> Option<()> {
     let (text, kind) = if root.has_tag_name((MATH, "math")) {
@@ -316,6 +339,77 @@ fn presentation(mut input: &str, italic: bool, depth: usize) -> Option<String> {
     }
     Some(format!("<mrow>{out}</mrow>"))
 }
+fn centres(
+    node: N,
+    budget: &mut usize,
+    empty: &str,
+    convert: impl Fn(N, &mut usize) -> Option<String>,
+) -> Option<Vec<Vec<String>>> {
+    let mut grid = MatrixGrid::default();
+    let mut entries = vec![];
+    for row in node.children().filter(Node::is_element) {
+        for cell in row.children().filter(Node::is_element) {
+            let h = span(cell.attribute("rowspan").unwrap_or("1"))?;
+            let w = span(cell.attribute("columnspan").unwrap_or("1"))?;
+            let col = grid.place(h, w)?;
+            let expr = convert(cell.first_element_child()?, budget)?;
+            entries.push((2 * grid.row + h - 1, 2 * col + w - 1, expr));
+        }
+        grid.next_row()?;
+    }
+    if !grid.complete() {
+        return None;
+    }
+    let height = grid.row * 2 - 1;
+    let width = grid.until.len() * 2 - 1;
+    *budget = budget.checked_sub(width * height)?;
+    let mut rows = vec![vec![empty.to_owned(); width]; height];
+    for (y, x, s) in entries {
+        rows[y][x] = s
+    }
+    Some(rows)
+}
+
+// Only transform locally generated tokens. Keep fractions, limits, nested
+// matrices and operator attributes intact, without relying on StarMath.
+fn expanded_math(tokens: &str) -> Option<String> {
+    if !tokens.contains("span=\"") {
+        return None;
+    }
+    fn expand(n: N, src: &str, budget: &mut usize) -> Option<String> {
+        if n.tag_name().name() == "mtable"
+            && n.children()
+                .flat_map(|row| row.children())
+                .any(|c| c.has_attribute("rowspan") || c.has_attribute("columnspan"))
+        {
+            let rows = centres(n, budget, "<mrow/>", |child, b| expand(child, src, b))?;
+            let mut out = String::from("<mtable>");
+            for row in rows {
+                out.push_str("<mtr><mtd>");
+                out.push_str(&row.join("</mtd><mtd>"));
+                out.push_str("</mtd></mtr>");
+            }
+            out.push_str("</mtable>");
+            return Some(out);
+        }
+        let mut start = n.range().start;
+        let mut out = String::new();
+        for child in n.children().filter(Node::is_element) {
+            out.push_str(&src[start..child.range().start]);
+            out.push_str(&expand(child, src, budget)?);
+            start = child.range().end;
+        }
+        out.push_str(&src[start..n.range().end]);
+        Some(out)
+    }
+    let doc = Document::parse(tokens).ok()?;
+    let layout = expand(doc.root_element(), tokens, &mut 4096)?;
+    let math =
+        format!(r#"<math xmlns="{MATH}" display="block"><semantics>{layout}</semantics></math>"#);
+    let check = Document::parse(&math).ok()?;
+    (notation(check.root_element(), 0)?.len() <= 16384).then_some(math)
+}
+
 // Math ignores mtd spans when printing. Give it a second layout with
 // positions at cell centres and half-track offsets for even spans.
 // Only translate our own generated MathML, never external annotations.
@@ -346,28 +440,7 @@ fn print_matrix(tokens: &str) -> Option<String> {
                 }
             }
             "mtable" => {
-                let mut grid = MatrixGrid::default();
-                let mut entries = vec![];
-                for row in children {
-                    for cell in row.children().filter(Node::is_element) {
-                        let h = span(cell.attribute("rowspan").unwrap_or("1"))?;
-                        let w = span(cell.attribute("columnspan").unwrap_or("1"))?;
-                        let col = grid.place(h, w)?;
-                        let expr = convert(cell.first_element_child()?, budget)?;
-                        entries.push((2 * grid.row + h - 1, 2 * col + w - 1, expr));
-                    }
-                    grid.next_row()?;
-                }
-                if !grid.complete() {
-                    return None;
-                }
-                let height = grid.row * 2 - 1;
-                let width = grid.until.len() * 2 - 1;
-                *budget = budget.checked_sub(width * height)?;
-                let mut rows = vec![vec!["{}"; width]; height];
-                for (y, x, s) in &entries {
-                    rows[*y][*x] = s
-                }
+                let rows = centres(node, budget, "{}", convert)?;
                 let body = rows
                     .iter()
                     .map(|r| r.join(" # "))
@@ -430,6 +503,25 @@ fn tokens(s: &str, italic: bool, group: bool) -> String {
         tokens = format!("<mrow>{tokens}</mrow>");
     }
     tokens
+}
+
+fn package_object(
+    z: &mut Archive,
+    manifest: &mut String,
+    path: &str,
+    kind: &str,
+    xml: String,
+) -> Res<String> {
+    let object = {
+        put(z, &format!("{path}/content.xml"), xml)?;
+        *manifest += &format!(
+            r#"<manifest:file-entry manifest:full-path="{path}/" manifest:media-type="application/vnd.oasis.opendocument.{kind}"/><manifest:file-entry manifest:full-path="{path}/content.xml" manifest:media-type="text/xml"/>"#
+        );
+        format!(
+            r#"<draw:object xlink:href="./{path}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>"#
+        )
+    };
+    Ok(object)
 }
 
 pub(super) fn write(
@@ -507,27 +599,29 @@ pub(super) fn write(
         *manifest += &format!(
             r#"<manifest:file-entry manifest:full-path="{file}" manifest:media-type="image/svg+xml"/>"#
         );
-        // Impress 24.2 scales inline Math objects before their size is known.
-        // Put the vector alternative first only for the explicit print copy.
+        // Impress 24.2 prints the SVG while keeping a packaged Math
+        // object editable. Image-first frames become bitmaps on save.
         let image = format!(
             r#"<draw:image xlink:href="./{file}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>"#
         );
-        let math = format!("<draw:object>{xml}</draw:object>");
-        return Ok(Some(if mode == FormulaMode::Print {
-            image + &math
+        let object = if mode == FormulaMode::Print {
+            let part = if let Some(layout) =
+                presentation(&o.text, o.italic, 0).and_then(|t| expanded_math(&t))
+            {
+                format!(
+                    "<?helion-matrix {}?>{layout}",
+                    glib::base64_encode(o.text.as_bytes())
+                )
+            } else {
+                xml
+            };
+            package_object(z, manifest, &path, kind, part)?
         } else {
-            math + &image
-        }));
+            format!("<draw:object>{xml}</draw:object>")
+        };
+        return Ok(Some(object + &image));
     }
-    let object = {
-        put(z, &format!("{path}/content.xml"), xml)?;
-        *manifest += &format!(
-            r#"<manifest:file-entry manifest:full-path="{path}/" manifest:media-type="application/vnd.oasis.opendocument.{kind}"/><manifest:file-entry manifest:full-path="{path}/content.xml" manifest:media-type="text/xml"/>"#
-        );
-        format!(
-            r#"<draw:object xlink:href="./{path}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>"#
-        )
-    };
+    let object = package_object(z, manifest, &path, kind, xml)?;
     let mut replacement = String::new();
     if let Some(p) = &o.odp_preview
         && p.current(o)
@@ -833,6 +927,13 @@ fn hybrid_equation_roundtrip() {
         d.slides[0].objects[0].text = input.clone();
         let bytes = super::hybrid(&d).unwrap();
         fs::write(&path, &bytes).unwrap();
+        if let Some(dir) = std::env::var_os("HELION_PRINT") {
+            fs::write(
+                std::path::Path::new(&dir).join("structure.odp"),
+                super::print_odp(&d).unwrap(),
+            )
+            .unwrap();
+        }
         if let Some(dir) = std::env::var_os("HELION_INTEROP") {
             fs::write(std::path::Path::new(&dir).join("structure.odp"), &bytes).unwrap();
         }
@@ -879,6 +980,13 @@ fn hybrid_matrix_and_limits() {
     let path = std::env::temp_dir().join(format!("{}.odp", glib::uuid_string_random()));
     for _ in 0..2 {
         let bytes = super::hybrid(&deck).unwrap();
+        if let Some(dir) = std::env::var_os("HELION_PRINT") {
+            fs::write(
+                std::path::Path::new(&dir).join("matrix.odp"),
+                super::print_odp(&deck).unwrap(),
+            )
+            .unwrap();
+        }
         if let Some(dir) = std::env::var_os("HELION_INTEROP") {
             fs::write(std::path::Path::new(&dir).join("matrix.odp"), &bytes).unwrap();
         }
@@ -915,7 +1023,16 @@ fn hybrid_merged_matrix() {
         let print = super::print_odp(&deck).unwrap();
         let mut z = ZipArchive::new(Cursor::new(&print)).unwrap();
         let content = xml(&mut z, "content.xml").unwrap();
-        assert!(content.contains("/><draw:object><math ") && !content.contains("StarMath"));
+        assert!(
+            content.contains(r#"<draw:object xlink:href="./Embeddeds0_0""#)
+                && content.contains("/><draw:image ")
+        );
+        let part = xml(&mut z, "Embeddeds0_0/content.xml").unwrap();
+        assert_eq!(part.matches("<mtd>").count(), 15);
+        assert!(!part.contains("StarMath"));
+        let mut changed = deck.slides[0].objects[0].clone();
+        read(&part.replace(">x<", ">z<"), &mut changed).unwrap();
+        assert!(changed.text.contains('z') && !changed.text.contains(r"\span"));
         fs::write(&path, &print).unwrap();
         assert_eq!(super::read(&path).unwrap().slides[0].objects[0].text, expr);
         if let Some(dir) = std::env::var_os("HELION_PRINT") {
