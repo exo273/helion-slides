@@ -18,6 +18,7 @@ Helion code, including the [Core source snapshot](vendor/helion-core/), uses [AG
 | [cfg-expr](https://crates.io/crates/cfg-expr/0.20.11) | 0.20.11 | MIT OR Apache-2.0 | [Text](third-party/cfg-expr-0.20.11/) |
 | [cfg-if](https://crates.io/crates/cfg-if/1.0.5) | 1.0.5 | MIT OR Apache-2.0 | [Text](third-party/cfg-if-1.0.5/) |
 | [crc32fast](https://crates.io/crates/crc32fast/1.5.6) | 1.5.6 | MIT OR Apache-2.0 | [Text](third-party/crc32fast-1.5.6/) |
+| [dyn-clone](https://crates.io/crates/dyn-clone/1.0.20) | 1.0.20 | MIT OR Apache-2.0 | [Text](third-party/dyn-clone-1.0.20/) |
 | [equivalent](https://crates.io/crates/equivalent/1.0.3) | 1.0.3 | Apache-2.0 OR MIT | [Text](third-party/equivalent-1.0.3/) |
 | [euclid](https://crates.io/crates/euclid/0.22.14) | 0.22.14 | MIT OR Apache-2.0 | [Text](third-party/euclid-0.22.14/) |
 | [field-offset](https://crates.io/crates/field-offset/0.3.7) | 0.3.7 | MIT OR Apache-2.0 | [Text](third-party/field-offset-0.3.7/) |
@@ -69,10 +70,15 @@ Helion code, including the [Core source snapshot](vendor/helion-core/), uses [AG
 | [proc-macro-crate](https://crates.io/crates/proc-macro-crate/3.5.0) | 3.5.0 | MIT OR Apache-2.0 | [Text](third-party/proc-macro-crate-3.5.0/) |
 | [proc-macro2](https://crates.io/crates/proc-macro2/1.0.112) | 1.0.112 | MIT OR Apache-2.0 | [Text](third-party/proc-macro2-1.0.112/) |
 | [quote](https://crates.io/crates/quote/1.0.47) | 1.0.47 | MIT OR Apache-2.0 | [Text](third-party/quote-1.0.47/) |
+| [ref-cast](https://crates.io/crates/ref-cast/1.0.27) | 1.0.27 | MIT OR Apache-2.0 | [Text](third-party/ref-cast-1.0.27/) |
+| [ref-cast-impl](https://crates.io/crates/ref-cast-impl/1.0.27) | 1.0.27 | MIT OR Apache-2.0 | [Text](third-party/ref-cast-impl-1.0.27/) |
 | [roxmltree](https://crates.io/crates/roxmltree/0.21.3) | 0.21.3 | MIT OR Apache-2.0 | [Text](third-party/roxmltree-0.21.3/) |
+| [schemars](https://crates.io/crates/schemars/1.2.3) | 1.2.3 | MIT | [Text](third-party/schemars-1.2.3/) |
+| [schemars_derive](https://crates.io/crates/schemars_derive/1.2.3) | 1.2.3 | MIT | [Text](third-party/schemars_derive-1.2.3/) |
 | [serde](https://crates.io/crates/serde/1.0.230) | 1.0.230 | MIT OR Apache-2.0 | [Text](third-party/serde-1.0.230/) |
 | [serde_core](https://crates.io/crates/serde_core/1.0.230) | 1.0.230 | MIT OR Apache-2.0 | [Text](third-party/serde_core-1.0.230/) |
 | [serde_derive](https://crates.io/crates/serde_derive/1.0.230) | 1.0.230 | MIT OR Apache-2.0 | [Text](third-party/serde_derive-1.0.230/) |
+| [serde_derive_internals](https://crates.io/crates/serde_derive_internals/0.30.0) | 0.30.0 | MIT OR Apache-2.0 | [Text](third-party/serde_derive_internals-0.30.0/) |
 | [serde_json](https://crates.io/crates/serde_json/1.0.157) | 1.0.157 | MIT OR Apache-2.0 | [Text](third-party/serde_json-1.0.157/) |
 | [serde_spanned](https://crates.io/crates/serde_spanned/1.1.3) | 1.1.3 | MIT OR Apache-2.0 | [Text](third-party/serde_spanned-1.1.3/) |
 | [simd-adler32](https://crates.io/crates/simd-adler32/0.3.10) | 0.3.10 | MIT | [Text](third-party/simd-adler32-0.3.10/) |
