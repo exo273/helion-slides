@@ -1193,6 +1193,12 @@ fn odp(d: &Deck, z: &mut Archive, mode: FormulaMode) -> Res<()> {
         );
         let mut active_group = 0;
         for (j, o) in objects(s, i).iter().enumerate() {
+            let fitted = if mode == FormulaMode::Print {
+                embedded::fit_print_matrix(o)
+            } else {
+                None
+            };
+            let o = fitted.as_ref().unwrap_or(o);
             // Keep neighboring group members together without changing stacking order.
             if active_group != o.group {
                 if active_group != 0 {

@@ -168,3 +168,34 @@ pub(super) fn svg(xml: &str, width: f64, height: f64) -> Option<String> {
         l.body
     ))
 }
+
+// After an edit Impress replaces the SVG and stretches the native formula
+// to its frame. Estimate the grid's natural aspect in em, including blank
+// half-tracks. Only trim unused horizontal padding around a single matrix.
+pub(super) fn matrix_aspect(xml: &str) -> Option<f64> {
+    let doc = Document::parse(xml).ok()?;
+    let row = doc
+        .root_element()
+        .first_element_child()?
+        .first_element_child()?;
+    let mut terms = row.children().filter(Node::is_element);
+    let matrix = terms.next()?;
+    if terms.next().is_some() || !matrix.has_tag_name((MATH, "mtable")) {
+        return None;
+    }
+    let mut widths = Vec::<f64>::new();
+    let mut height = 0.;
+    for row in matrix.children().filter(Node::is_element) {
+        let mut h = 1.25_f64;
+        for (i, cell) in row.children().filter(Node::is_element).enumerate() {
+            let term = layout(cell.first_element_child()?, 32.)?;
+            if widths.len() == i {
+                widths.push(1.);
+            }
+            widths[i] = widths[i].max(term.w / 32.);
+            h = h.max(term.h / 32.);
+        }
+        height += h + 0.3;
+    }
+    Some(widths.iter().map(|w| w + 0.6).sum::<f64>() / height)
+}

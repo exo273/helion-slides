@@ -505,6 +505,22 @@ fn tokens(s: &str, italic: bool, group: bool) -> String {
     tokens
 }
 
+pub(super) fn fit_print_matrix(o: &Obj) -> Option<Obj> {
+    if o.odp_embedded.as_deref() != Some("formula") || !o.text.contains(r"\span") || o.angle != 0. {
+        return None;
+    }
+    let tokens = presentation(&o.text, o.italic, 0)?;
+    let aspect = preview::matrix_aspect(&expanded_math(&tokens)?)?;
+    let width = o.h * aspect;
+    if !width.is_finite() || width <= 0. || width >= o.w {
+        return None;
+    }
+    let mut fitted = o.clone();
+    fitted.x += (o.w - width) * 0.5;
+    fitted.w = width;
+    Some(fitted)
+}
+
 fn package_object(
     z: &mut Archive,
     manifest: &mut String,
@@ -1020,6 +1036,10 @@ fn hybrid_merged_matrix() {
     deck.slides[0].objects = vec![obj];
     let path = std::env::temp_dir().join(format!("{}.odp", glib::uuid_string_random()));
     for _ in 0..2 {
+        let fitted = fit_print_matrix(&deck.slides[0].objects[0]).unwrap();
+        assert!((300.0..340.0).contains(&fitted.w));
+        assert!((fitted.x + fitted.w / 2. - 400.).abs() < 1e-6);
+        assert!(fit_print_matrix(&fitted).is_none());
         let print = super::print_odp(&deck).unwrap();
         let mut z = ZipArchive::new(Cursor::new(&print)).unwrap();
         let content = xml(&mut z, "content.xml").unwrap();
