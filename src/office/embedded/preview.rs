@@ -147,13 +147,54 @@ fn layout(n: N, size: f64) -> Option<Layout> {
     }
     Some(out)
 }
+// Native equation editors lay out rectangular matrices by the largest
+// term in each track. Empty half-tracks carry spacing, not a full glyph.
+fn editable_grid(matrix: N, size: f64) -> Option<Layout> {
+    let mut rows = Vec::new();
+    let mut widths = Vec::<f64>::new();
+    for row in matrix.children().filter(Node::is_element) {
+        let mut terms = Vec::new();
+        let mut height = size * 1.25;
+        for (col, cell) in row.children().filter(Node::is_element).enumerate() {
+            let term = layout(cell.first_element_child()?, size)?;
+            if col == widths.len() {
+                widths.push(0.);
+            }
+            widths[col] = widths[col].max(term.w);
+            height = height.max(term.h);
+            terms.push(term);
+        }
+        rows.push((terms, height));
+    }
+    let mut result = Layout::default();
+    let mut y = 0.;
+    for (terms, height) in rows {
+        let mut x = 0.;
+        for (term, width) in terms.iter().zip(&widths) {
+            result.add(term, x + (width - term.w) / 2., y + (height - term.h) / 2.);
+            x += width + 0.78 * size;
+        }
+        y += height;
+    }
+    result.h = y;
+    Some(result)
+}
+
 pub(super) fn svg(xml: &str, width: f64, height: f64) -> Option<String> {
+    render(xml, width, height, false)
+}
+
+pub(super) fn render(xml: &str, width: f64, height: f64, editable: bool) -> Option<String> {
     let doc = Document::parse(xml).ok()?;
     let root = doc
         .root_element()
         .first_element_child()?
         .first_element_child()?;
-    let l = layout(root, 32.)?;
+    let l = if editable && let Some(m) = single_matrix(root) {
+        editable_grid(m, 32.)?
+    } else {
+        layout(root, 32.)?
+    };
     // Impress stretches images to the frame bounds. Centre the ink
     // inside an SVG canvas with the same aspect ratio as the frame.
     let ratio = width / height;
@@ -178,24 +219,38 @@ pub(super) fn matrix_aspect(xml: &str) -> Option<f64> {
         .root_element()
         .first_element_child()?
         .first_element_child()?;
+    let matrix = single_matrix(row)?;
+    let grid = editable_grid(matrix, 32.)?;
+    Some((grid.w + 6.) / (grid.h + 6.))
+}
+
+fn single_matrix(row: N) -> Option<N> {
+    if !row.has_tag_name((MATH, "mrow")) {
+        return None;
+    }
     let mut terms = row.children().filter(Node::is_element);
     let matrix = terms.next()?;
     if terms.next().is_some() || !matrix.has_tag_name((MATH, "mtable")) {
         return None;
     }
-    let mut widths = Vec::<f64>::new();
-    let mut height = 0.;
-    for row in matrix.children().filter(Node::is_element) {
-        let mut h = 1.25_f64;
-        for (i, cell) in row.children().filter(Node::is_element).enumerate() {
-            let term = layout(cell.first_element_child()?, 32.)?;
-            if widths.len() == i {
-                widths.push(1.);
-            }
-            widths[i] = widths[i].max(term.w / 32.);
-            h = h.max(term.h / 32.);
-        }
-        height += h + 0.3;
-    }
-    Some(widths.iter().map(|w| w + 0.6).sum::<f64>() / height)
+    Some(matrix)
+}
+
+#[test]
+fn empty_tracks_only_add_spacing() {
+    let tokens = presentation(
+        r"\matrix{\span{2}{1}{x},\span{1}{2}{\frac{a}{b}};c,d}",
+        false,
+        0,
+    )
+    .unwrap();
+    let xml = expanded_math(&tokens).unwrap();
+    let doc = Document::parse(&xml).unwrap();
+    let table = doc
+        .descendants()
+        .find(|n| n.has_tag_name("mtable"))
+        .unwrap();
+    let grid = editable_grid(table, 32.).unwrap();
+    assert!((grid.w / 32. - 5.82).abs() < 1e-6);
+    assert!((grid.h / 32. - 5.12).abs() < 1e-6);
 }

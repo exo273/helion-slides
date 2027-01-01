@@ -609,7 +609,17 @@ pub(super) fn write(
     // ODF 1.3 permits a MathML subtree directly in draw:object. Keep
     // replacement images alongside it for readers without a math engine.
     if portable && kind == "formula" {
-        let svg = preview::svg(&xml, o.w, o.h).ok_or("Unable to render equation")?;
+        let expanded = if mode == FormulaMode::Print {
+            presentation(&o.text, o.italic, 0).and_then(|t| expanded_math(&t))
+        } else {
+            None
+        };
+        let svg = if let Some(layout) = expanded.as_deref() {
+            preview::render(layout, o.w, o.h, true)
+        } else {
+            preview::svg(&xml, o.w, o.h)
+        }
+        .ok_or("Unable to render equation")?;
         let file = format!("Pictures/{path}.svg");
         put(z, &file, svg)?;
         *manifest += &format!(
@@ -621,9 +631,7 @@ pub(super) fn write(
             r#"<draw:image xlink:href="./{file}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>"#
         );
         let object = if mode == FormulaMode::Print {
-            let part = if let Some(layout) =
-                presentation(&o.text, o.italic, 0).and_then(|t| expanded_math(&t))
-            {
+            let part = if let Some(layout) = expanded {
                 format!(
                     "<?helion-matrix {}?>{layout}",
                     glib::base64_encode(o.text.as_bytes())
@@ -1037,7 +1045,7 @@ fn hybrid_merged_matrix() {
     let path = std::env::temp_dir().join(format!("{}.odp", glib::uuid_string_random()));
     for _ in 0..2 {
         let fitted = fit_print_matrix(&deck.slides[0].objects[0]).unwrap();
-        assert!((300.0..340.0).contains(&fitted.w));
+        assert!((265.0..280.0).contains(&fitted.w));
         assert!((fitted.x + fitted.w / 2. - 400.).abs() < 1e-6);
         assert!(fit_print_matrix(&fitted).is_none());
         let print = super::print_odp(&deck).unwrap();
