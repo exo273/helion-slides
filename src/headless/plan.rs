@@ -4,9 +4,84 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::path::Path;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(tag = "op", rename_all = "kebab-case", deny_unknown_fields)]
 enum Op {
+    /// Expand {{name}} placeholders once in existing text.
+    Render {
+        variables: serde_json::Map<String, Value>,
+    },
+    /// List the current structure and one-based indexes.
+    Inspect,
+    /// Locate literal matches. Offsets count Unicode characters from zero, end exclusive.
+    Find {
+        #[schemars(length(min = 1))]
+        query: String,
+        #[serde(default)]
+        case_sensitive: bool,
+        notes: Option<bool>,
+        #[schemars(range(min = 1))]
+        slide: Option<usize>,
+    },
+    /// Replace all literal matches in scope, ignoring case by default.
+    Replace {
+        #[schemars(length(min = 1))]
+        query: String,
+        with: String,
+        #[serde(default)]
+        case_sensitive: bool,
+        notes: Option<bool>,
+        #[schemars(range(min = 1))]
+        slide: Option<usize>,
+    },
+    /// Select the copy. Default position is after the source.
+    DuplicateSlide {
+        #[schemars(range(min = 1))]
+        index: usize,
+        #[schemars(range(min = 1))]
+        to: Option<usize>,
+    },
+    /// Remove a slide and select its successor or the last remaining slide.
+    DeleteSlide {
+        #[schemars(range(min = 1))]
+        index: usize,
+    },
+    /// Move a slide to its final one-based position and select it.
+    MoveSlide {
+        #[schemars(range(min = 1))]
+        index: usize,
+        #[schemars(range(min = 1))]
+        to: usize,
+    },
+    /// Update slide properties and select that slide.
+    UpdateSlide {
+        #[schemars(range(min = 1))]
+        index: usize,
+        notes: Option<String>,
+        background: Option<String>,
+        hidden: Option<bool>,
+        #[schemars(range(max = 3))]
+        transition: Option<usize>,
+        #[schemars(range(min = 0, max = 60))]
+        duration: Option<f64>,
+    },
+    /// Update an object on the currently selected slide.
+    EditObject {
+        #[schemars(range(min = 1))]
+        index: usize,
+        text: Option<String>,
+        bounds: Option<[f64; 4]>,
+        color: Option<String>,
+        size: Option<f64>,
+        fill: Option<String>,
+        rows: Option<Vec<Vec<Value>>>,
+    },
+    /// Remove an object from the currently selected slide.
+    DeleteObject {
+        #[schemars(range(min = 1))]
+        index: usize,
+    },
+
     Deck {
         size: Option<[f64; 2]>,
         palette: Option<[String; 4]>,
@@ -14,15 +89,22 @@ enum Op {
         footer: Option<String>,
         numbers: Option<bool>,
     },
+    /// Insert at a one-based position or append. Select the new slide.
     Slide {
+        #[schemars(range(min = 1))]
+        at: Option<usize>,
         title: Option<String>,
         subtitle: Option<String>,
         background: Option<String>,
         notes: Option<String>,
+        #[schemars(range(max = 3))]
         transition: Option<usize>,
+        #[schemars(range(min = 0, max = 60))]
         duration: Option<f64>,
     },
+    /// Select a slide by one-based index.
     Select {
+        #[schemars(range(min = 1))]
         index: usize,
     },
     Text {
@@ -187,8 +269,226 @@ fn object(op: Op) -> Res<Obj> {
     Ok(o)
 }
 
-fn apply(d: &mut Deck, current: &mut Option<usize>, op: Op) -> Res<()> {
+fn position(index: usize, len: usize) -> Res<usize> {
+    if index == 0 || index > len {
+        return Err(format!("Index {index} outside 1..{len}"));
+    }
+    Ok(index - 1)
+}
+fn search_plan(
+    d: &mut Deck,
+    query: &str,
+    value: Option<&str>,
+    case: bool,
+    notes: Option<bool>,
+    slide: Option<usize>,
+) -> Res<Value> {
+    if query.is_empty()
+        || query.contains(['\t', '\n', '\r'])
+        || value.is_some_and(|s| s.contains(['\t', '\n', '\r']))
+    {
+        return Err("Expected a nonempty query and single-line text".into());
+    }
+    let scope = slide.map(|n| position(n, d.slides.len())).transpose()?;
+    let mut hits = search::find(d, query, case, notes.unwrap_or(true));
+    hits.retain(|h| scope.is_none_or(|s| h.slide == s));
+    let locations = hits
+        .iter()
+        .map(|h| json!({"slide":h.slide+1,"object":h.id.map(|id|id+1),"start":h.start,"end":h.end}))
+        .collect::<Vec<_>>();
+    if let Some(v) = value {
+        search::replace(d, &hits, v)
+    }
+    Ok(
+        json!({"op":if value.is_some(){"replace"}else{"find"},"count":hits.len(),"matches":locations}),
+    )
+}
+fn apply(d: &mut Deck, current: &mut Option<usize>, op: Op, results: &mut Vec<Value>) -> Res<()> {
     match op {
+        Op::Render { variables } => {
+            let mut budget = 32 * 1024 * 1024;
+            let mut count = 0;
+            for (i, s) in d.slides.iter_mut().enumerate() {
+                let hits = helion_core::cli::plan::slots(&s.notes, &variables, &mut budget)?;
+                count += hits.len();
+                for (r, v) in hits.into_iter().rev() {
+                    s.notes.replace_range(r, &v)
+                }
+                for (j, o) in s.objects.iter_mut().enumerate() {
+                    if !matches!(o.kind.as_str(), "text" | "table")
+                        && shapes::lookup(&o.kind).is_none()
+                    {
+                        continue;
+                    }
+                    let hits = helion_core::cli::plan::slots(&o.text, &variables, &mut budget)?;
+                    if o.locked && !hits.is_empty() {
+                        return Err(format!(
+                            "Locked placeholder on slide {}, object {}",
+                            i + 1,
+                            j + 1
+                        ));
+                    }
+                    count += hits.len();
+                    for (r, v) in hits.into_iter().rev() {
+                        let start = o.text[..r.start].chars().count();
+                        let end = start + o.text[r].chars().count();
+                        let style = o.style_at(start);
+                        o.splice(start, end, &v);
+                        if !v.is_empty() {
+                            o.format_range(start, start + v.chars().count(), |f| *f = style.clone())
+                        }
+                    }
+                }
+            }
+            results.push(json!({"op":"render","count":count}));
+        }
+        Op::Inspect => {
+            let items=d.slides.iter().enumerate().map(|(i,s)|{
+ let objects=s.objects.iter().enumerate().map(|(j,o)|json!({"index":j+1,"kind":o.kind,"text":o.text,"locked":o.locked,"bounds":[o.x,o.y,o.w,o.h]})).collect::<Vec<_>>();
+ json!({"slide":i+1,"hidden":s.hidden,"notes":s.notes,"objects":objects})
+ }).collect::<Vec<_>>();
+            results.push(json!({"op":"inspect","items":items}));
+        }
+        Op::Find {
+            query,
+            case_sensitive,
+            notes,
+            slide,
+        } => results.push(search_plan(d, &query, None, case_sensitive, notes, slide)?),
+        Op::Replace {
+            query,
+            with,
+            case_sensitive,
+            notes,
+            slide,
+        } => results.push(search_plan(
+            d,
+            &query,
+            Some(&with),
+            case_sensitive,
+            notes,
+            slide,
+        )?),
+        Op::DuplicateSlide { index, to } => {
+            let i = position(index, d.slides.len())?;
+            let target = position(to.unwrap_or(i + 2), d.slides.len() + 1)?;
+            let mut copy = d.slides[i].clone();
+            copy.page_name.clear();
+            d.slides.insert(target, copy);
+            *current = Some(target)
+        }
+        Op::MoveSlide { index, to } => {
+            let i = position(index, d.slides.len())?;
+            let target = position(to, d.slides.len())?;
+            let slide = d.slides.remove(i);
+            d.slides.insert(target, slide);
+            *current = Some(target)
+        }
+        Op::DeleteSlide { index } => {
+            let i = position(index, d.slides.len())?;
+            if d.slides.len() == 1 {
+                return Err("Cannot delete the last slide".into());
+            }
+            d.slides.remove(i);
+            *current = Some(i.min(d.slides.len() - 1))
+        }
+        Op::UpdateSlide {
+            index,
+            notes,
+            background,
+            hidden,
+            transition,
+            duration,
+        } => {
+            let i = position(index, d.slides.len())?;
+            let s = &mut d.slides[i];
+            if let Some(v) = notes {
+                s.notes = v
+            }
+            if let Some(v) = background {
+                s.bg = paint(v)?
+            }
+            if let Some(v) = hidden {
+                s.hidden = v
+            }
+            if let Some(v) = transition {
+                s.transition = v
+            }
+            if let Some(v) = duration {
+                s.duration = v
+            }
+            *current = Some(i)
+        }
+        Op::DeleteObject { index } => {
+            let s = &mut d.slides[current.ok_or("Select a slide first")?];
+            let j = position(index, s.objects.len())?;
+            if s.objects[j].locked {
+                return Err("Locked object".into());
+            }
+            let keep = (0..s.objects.len()).filter(|&i| i != j).collect::<Vec<_>>();
+            s.remap(&keep)
+        }
+        Op::EditObject {
+            index,
+            text,
+            bounds,
+            color,
+            size,
+            fill,
+            rows,
+        } => {
+            let s = &mut d.slides[current.ok_or("Select a slide first")?];
+            let j = position(index, s.objects.len())?;
+            let o = &mut s.objects[j];
+            if o.locked {
+                return Err("Locked object".into());
+            }
+            if let Some(v) = text {
+                if o.kind != "text" && shapes::lookup(&o.kind).is_none() {
+                    return Err("Expected text or shape".into());
+                }
+                let style = o.style_at(0);
+                o.splice(0, o.text.chars().count(), &v);
+                if !v.is_empty() {
+                    o.format_range(0, v.chars().count(), |f| *f = style.clone())
+                }
+            }
+            if let Some(rows) = rows {
+                if !sheet::supported(o) {
+                    return Err("Expected chart or table".into());
+                }
+                let rows = matrix(rows, 80)?
+                    .iter()
+                    .map(|s| s.split('\t').map(str::to_owned).collect())
+                    .collect();
+                sheet::set(o, rows)?;
+                if o.kind != "table" && sheet::chart(o).is_none() {
+                    return Err("Invalid chart data".into());
+                }
+            }
+            if let Some([x, y, w, h]) = bounds {
+                o.x = x;
+                o.y = y;
+                o.w = w;
+                o.h = h
+            }
+            if let Some(v) = color {
+                o.ink = paint(v)?;
+                for r in &mut o.runs {
+                    r.style.ink = None
+                }
+            }
+            if let Some(v) = size {
+                o.size = v;
+                for r in &mut o.runs {
+                    r.style.size = None
+                }
+            }
+            if let Some(v) = fill {
+                o.fill = paint(v)?
+            }
+        }
+
         Op::Deck {
             size,
             palette,
@@ -219,6 +519,7 @@ fn apply(d: &mut Deck, current: &mut Option<usize>, op: Op) -> Res<()> {
             }
         }
         Op::Slide {
+            at,
             title,
             subtitle,
             background,
@@ -246,8 +547,9 @@ fn apply(d: &mut Deck, current: &mut Option<usize>, op: Op) -> Res<()> {
                     ))
                 }
             }
-            *current = Some(d.slides.len());
-            d.slides.push(slide);
+            let i = position(at.unwrap_or(d.slides.len() + 1), d.slides.len() + 1)?;
+            *current = Some(i);
+            d.slides.insert(i, slide);
         }
         Op::Select { index } => {
             if !(1..=d.slides.len()).contains(&index) {
@@ -276,11 +578,14 @@ pub(super) fn build(input: Option<&Path>, ext: &str, data: &[u8]) -> Build {
         }
     };
     let mut current = None;
+    let mut results = vec![];
     for (i, op) in ops.into_iter().enumerate() {
-        apply(&mut d, &mut current, op).map_err(|e| format!("Operation {}: {e}", i + 1))?
+        apply(&mut d, &mut current, op, &mut results)
+            .map_err(|e| format!("Operation {}: {e}", i + 1))?
     }
     let d = d.validate()?;
     let bytes = match ext {
+        "" => vec![],
         "pptx" => office::encode(&d, false)?,
         "odp" => office::encode(&d, true)?,
         "mslide" => files::native(&d)?,
@@ -289,10 +594,13 @@ pub(super) fn build(input: Option<&Path>, ext: &str, data: &[u8]) -> Build {
     };
     Ok((
         bytes,
-        json!({"slides":d.slides.len(),"objects":d.slides.iter().map(|s|s.objects.len()).sum::<usize>(),"width":d.w,"height":d.h}),
+        json!({"results":results,"slides":d.slides.len(),"objects":d.slides.iter().map(|s|s.objects.len()).sum::<usize>(),"width":d.w,"height":d.h}),
     ))
 }
 
+pub(super) fn schema() -> Value {
+    serde_json::to_value(schemars::schema_for!(Vec<Op>)).unwrap()
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -315,7 +623,7 @@ mod tests {
             ..Default::default()
         };
         let mut i = None;
-        for op in serde_json::from_str::<Vec<Op>>(r#"[{"op":"slide"},{"op":"slide"},{"op":"select","index":1},{"op":"chart","kind":"column","bounds":[1,2,300,200],"rows":[["A",10],["B",20]]}]"#).unwrap(){apply(&mut d,&mut i,op).unwrap()}
+        for op in serde_json::from_str::<Vec<Op>>(r#"[{"op":"slide"},{"op":"slide"},{"op":"select","index":1},{"op":"chart","kind":"column","bounds":[1,2,300,200],"rows":[["A",10],["B",20]]}]"#).unwrap(){apply(&mut d,&mut i,op,&mut vec![]).unwrap()}
         assert!(d.slides[1].objects.is_empty());
         let chart = &d.slides[0].objects[0];
         assert!(sheet::chart(chart).is_some());

@@ -1,6 +1,6 @@
 mod plan;
 pub fn author() {
-    helion_core::cli::plan::dispatch("slides", plan::build);
+    helion_core::cli::plan::dispatch("slides", plan::schema, plan::build);
 }
 use super::*;
 pub fn run(j: helion_core::cli::Job) -> helion_core::cli::Output {
