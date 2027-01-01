@@ -1109,6 +1109,7 @@ fn odtext(v: &str) -> String {
 pub(super) enum FormulaMode {
     Native,
     Inline,
+    Editable,
     Print,
 }
 fn odp(d: &Deck, z: &mut Archive, mode: FormulaMode) -> Res<()> {
@@ -1193,7 +1194,7 @@ fn odp(d: &Deck, z: &mut Archive, mode: FormulaMode) -> Res<()> {
         );
         let mut active_group = 0;
         for (j, o) in objects(s, i).iter().enumerate() {
-            let fitted = if mode == FormulaMode::Print {
+            let fitted = if matches!(mode, FormulaMode::Print | FormulaMode::Editable) {
                 embedded::fit_print_matrix(o)
             } else {
                 None
@@ -2162,7 +2163,7 @@ pub(crate) fn print_odp(d: &Deck) -> Res<Vec<u8>> {
 pub fn encode(d: &Deck, od: bool) -> Res<Vec<u8>> {
     let mut z = ZipWriter::new(Cursor::new(vec![]));
     if od {
-        odp(d, &mut z, FormulaMode::Inline)?
+        odp(d, &mut z, FormulaMode::Editable)?
     } else {
         ppt(d, &mut z)?
     }

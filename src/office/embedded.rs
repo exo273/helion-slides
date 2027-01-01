@@ -551,6 +551,7 @@ pub(super) fn write(
         return Ok(None);
     }
     let portable = mode != FormulaMode::Native;
+    let packaged = matches!(mode, FormulaMode::Print | FormulaMode::Editable);
     let (kind, xml) = match o.odp_embedded.as_deref() {
         Some("text") => {
             let body = odtext(&o.text).replace(
@@ -571,7 +572,7 @@ pub(super) fn write(
             };
             // Only regenerate unambiguous ASCII StarMath. Do not copy
             // arbitrary annotations or stale formula source from the input.
-            let annotation = if mode == FormulaMode::Print {
+            let annotation = if packaged {
                 String::new()
             } else if let Some(layout) = print_matrix(&tokens) {
                 format!(
@@ -608,8 +609,11 @@ pub(super) fn write(
     let path = format!("Embedded{id}");
     // ODF 1.3 permits a MathML subtree directly in draw:object. Keep
     // replacement images alongside it for readers without a math engine.
-    if portable && kind == "formula" {
-        let expanded = if mode == FormulaMode::Print {
+    // Keep an imported replacement only for untouched linear math.
+    // If the formula changed, let the reader typeset the new MathML.
+    let linear = mode == FormulaMode::Editable && !o.text.contains('\\');
+    if portable && kind == "formula" && !linear {
+        let expanded = if packaged {
             presentation(&o.text, o.italic, 0).and_then(|t| expanded_math(&t))
         } else {
             None
@@ -630,7 +634,7 @@ pub(super) fn write(
         let image = format!(
             r#"<draw:image xlink:href="./{file}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>"#
         );
-        let object = if mode == FormulaMode::Print {
+        let object = if packaged {
             let part = if let Some(layout) = expanded {
                 format!(
                     "<?helion-matrix {}?>{layout}",
@@ -691,15 +695,26 @@ fn editable_objects() {
         let portable = super::encode(&d, true).unwrap();
         fs::write(&path, &portable).unwrap();
         let mut ordinary = ZipArchive::new(Cursor::new(portable)).unwrap();
+        let content = xml(&mut ordinary, "content.xml").unwrap();
+        assert!(content.contains(r#"<draw:object xlink:href="./Embeddeds0_0""#));
+        assert!(!content.contains("presentation:placeholder"));
+        let part = xml(&mut ordinary, "Embeddeds0_0/content.xml").unwrap();
+        assert!(part.contains("<math ") && !part.contains("StarMath"));
         assert!(
-            xml(&mut ordinary, "content.xml")
-                .unwrap()
-                .contains(r#"presentation:placeholder="true"><draw:object><math "#)
+            ordinary
+                .index_for_name("Pictures/Embeddeds0_0.svg")
+                .is_none()
         );
         assert_eq!(
-            super::read(&path).unwrap().slides[0].objects[0].text,
-            expected
+            ordinary
+                .index_for_name("ObjectReplacements/Embeddeds0_0")
+                .is_some(),
+            expected == "a=3"
         );
+        let reopened = super::read(&path).unwrap();
+        let equation = &reopened.slides[0].objects[0];
+        assert_eq!(equation.text, expected);
+        assert_eq!(equation.odp_preview.is_some(), expected == "a=3");
         fs::write(&path, super::hybrid_profile(&d, false).unwrap()).unwrap();
         let mut zip = ZipArchive::new(Cursor::new(fs::read(&path).unwrap())).unwrap();
         let formula = xml(&mut zip, "Embeddeds0_0/content.xml").unwrap();
@@ -1048,6 +1063,12 @@ fn hybrid_merged_matrix() {
         assert!((265.0..280.0).contains(&fitted.w));
         assert!((fitted.x + fitted.w / 2. - 400.).abs() < 1e-6);
         assert!(fit_print_matrix(&fitted).is_none());
+        let ordinary = super::encode(&deck, true).unwrap();
+        if let Some(dir) = std::env::var_os("HELION_ORDINARY") {
+            fs::write(std::path::Path::new(&dir).join("merged.odp"), &ordinary).unwrap();
+        }
+        fs::write(&path, ordinary).unwrap();
+        assert_eq!(super::read(&path).unwrap().slides[0].objects[0].text, expr);
         let print = super::print_odp(&deck).unwrap();
         let mut z = ZipArchive::new(Cursor::new(&print)).unwrap();
         let content = xml(&mut z, "content.xml").unwrap();
