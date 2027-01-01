@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-rc.55
+
+Ordinary and hybrid ODP files now expose inline MathML to Impress as editable objects. Sparse matrices survive reimport. Impress may expand spans and version 24.2 can crop inline matrices on print. Use LibreOffice ODP for printing there.
+
 ## 1.0.0-rc.54
 
 Portable hybrid ODP stores supported equations as inline MathML with an SVG alternative generated from the current expression. Merged matrix spans, fractions and limits print without StarMath. Choose LibreOffice ODP when resaving in Impress to retain editable formula objects.
