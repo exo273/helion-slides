@@ -4,9 +4,12 @@ use std::{
     io::Write,
     path::{Path, PathBuf},
 };
+mod print;
 pub type Output = Result<Vec<u8>, String>;
 pub struct Job {
     opt: Options,
+    pub csv: std::collections::BTreeMap<String, String>,
+    print: print::Settings,
     pub action: String,
     pub input: Option<PathBuf>,
     pub output: Option<PathBuf>,
@@ -14,6 +17,9 @@ pub struct Job {
 }
 impl Job {
     pub fn extension(&self) -> String {
+        if self.action == "print" {
+            return "pdf".into();
+        }
         self.output
             .as_ref()
             .and_then(|p| p.extension())
@@ -33,6 +39,8 @@ struct Options {
     version: Option<String>,
 }
 fn parse(args: &[std::ffi::OsString]) -> Result<Job, String> {
+    let mut print = print::Settings::default();
+    let mut csv = std::collections::BTreeMap::new();
     let mut opt = Options::default();
     let mut index = None;
     let mut paths = vec![];
@@ -47,10 +55,21 @@ fn parse(args: &[std::ffi::OsString]) -> Result<Job, String> {
         if !seen.insert(key) {
             return Err(format!("Repeated option {key}"));
         }
+        match key {
+            "--dry-run" => {
+                print.dry_run = true;
+                continue;
+            }
+            "--quote-all" | "--bom" | "--as-text" => {
+                csv.insert(key.to_string(), String::new());
+                continue;
+            }
+            _ => (),
+        }
         let value = iter
             .next()
             .and_then(|v| v.to_str())
-            .filter(|s| !s.is_empty())
+            .filter(|s| !s.is_empty() && !s.starts_with("--"))
             .ok_or_else(|| format!("Expected a value for {key}"))?;
         let number = |limit| {
             value
@@ -60,6 +79,34 @@ fn parse(args: &[std::ffi::OsString]) -> Result<Job, String> {
                 .ok_or_else(|| format!("{key} requires 1..{limit}"))
         };
         match key {
+            "--printer" => print.printer = Some(value.into()),
+            "--copies" => print.copies = Some(number(999)?),
+            "--duplex" => {
+                print.sides = Some(
+                    match value {
+                        "off" | "one-sided" => "one-sided",
+                        "long" | "two-sided-long-edge" => "two-sided-long-edge",
+                        "short" | "two-sided-short-edge" => "two-sided-short-edge",
+                        _ => return Err("Use --duplex off|long|short".into()),
+                    }
+                    .into(),
+                )
+            }
+            "--color" if matches!(value, "color" | "monochrome") => {
+                print.color = Some(value.into())
+            }
+            "--paper"
+                if value
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b"-._".contains(&c)) =>
+            {
+                print.paper = Some(value.into())
+            }
+            "--input-encoding" | "--output-encoding" | "--input-delimiter"
+            | "--output-delimiter" | "--input-quote" | "--output-quote" | "--encoding"
+            | "--delimiter" | "--quote" | "--skip-rows" | "--line-ending" => {
+                csv.insert(key.to_string(), value.into());
+            }
             "--index" => index = Some((number(u32::MAX)? - 1) as usize),
             "--pages" => opt.pages = Some(value.into()),
             "--width" => opt.width = Some(number(16384)?),
@@ -75,7 +122,7 @@ fn parse(args: &[std::ffi::OsString]) -> Result<Job, String> {
     let (input, output) = match (action, paths.as_slice()) {
         ("new", [_, p]) if index.is_none() => (None, Some(p.clone())),
         ("info", [_, p]) if index.is_none() => (Some(p.clone()), None),
-        ("text", [_, p]) => (Some(p.clone()), None),
+        ("text" | "print", [_, p]) => (Some(p.clone()), None),
         ("convert", [_, p, q]) => (Some(p.clone()), Some(q.clone())),
         _ => return Err("Invalid arguments. Try --headless --help".into()),
     };
@@ -85,7 +132,12 @@ fn parse(args: &[std::ffi::OsString]) -> Result<Job, String> {
         output,
         index,
         opt,
+        csv,
+        print,
     };
+    if action != "print" && job.print.configured() {
+        return Err("Printing options require print".into());
+    }
     let o = &job.opt;
     let ext = job.extension();
     if o.pages.is_some() && !job.visual() {
@@ -128,7 +180,7 @@ pub fn dispatch(app: &str, formats: &str, run: impl FnOnce(Job) -> Output) {
     }
     if argv.len() == 1 || argv[1] == "--help" {
         println!(
-            "helion {app} new OUTPUT | info INPUT | text INPUT | convert INPUT OUTPUT\n{formats}\nPDF, PNG, JPEG, SVG: --pages 1,3-5. Images: --width PX or --dpi N, JPEG --quality 1..100. PDF: --title TEXT --watermark TEXT --pdf-version 1.4|1.5.\nOutputs must not exist."
+            "helion {app} print INPUT [--printer NAME --copies N --duplex off|long|short --paper A4 --color color|monochrome --dry-run]\nhelion {app} new OUTPUT | info INPUT | text INPUT | convert INPUT OUTPUT\n{formats}\nPDF, PNG, JPEG, SVG: --pages 1,3-5. Images: --width PX or --dpi N, JPEG --quality 1..100. PDF: --title TEXT --watermark TEXT --pdf-version 1.4|1.5.\nOutputs must not exist."
         );
         std::process::exit(0)
     }
@@ -136,10 +188,23 @@ pub fn dispatch(app: &str, formats: &str, run: impl FnOnce(Job) -> Output) {
         eprintln!("{e}");
         std::process::exit(2)
     });
+    if app != "sheets" && !job.csv.is_empty() {
+        eprintln!("CSV options require Sheets");
+        std::process::exit(2)
+    }
+    let print = if job.action == "print" {
+        Some(job.print.prepare(&job).unwrap_or_else(|e| {
+            eprintln!("{e}");
+            std::process::exit(1)
+        }))
+    } else {
+        None
+    };
     let dest = job.output.clone().filter(|_| !job.images());
-    let result = run(job).and_then(|b| match dest {
-        Some(p) => publish(&p, &b),
-        None => std::io::stdout()
+    let result = run(job).and_then(|b| match (print, dest) {
+        (Some(request), _) => request.send(b),
+        (_, Some(p)) => publish(&p, &b),
+        (_, None) => std::io::stdout()
             .lock()
             .write_all(&b)
             .map_err(|e| e.to_string()),
