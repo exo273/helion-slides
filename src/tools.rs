@@ -66,7 +66,7 @@ pub fn export_choices(
         rows[match i {
             0 | 1 | 12 => 0,
             2..=4 => 1,
-            5 | 6 => 2,
+            5 | 6 | 13 => 2,
             _ => 3,
         }]
         .append(&b)

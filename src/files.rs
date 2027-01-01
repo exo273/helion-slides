@@ -492,11 +492,12 @@ pub fn export(u: &Rc<Ui>) {
             "ODF estricto · Solo imagen",
             "ODF híbrido",
             "LibreOffice · ODP",
+            "ODP · Impresión",
         ],
         |u, n| {
             let ext = [
                 "pptx", "odp", "pdf", "pdf", "pdf", "pdf", "pdf", "png", "jpg", "svg", "odp",
-                "odp", "odp",
+                "odp", "odp", "odp",
             ][n];
             let u = u.clone();
             glib::spawn_future_local(async move {
@@ -537,7 +538,9 @@ pub fn export(u: &Rc<Ui>) {
                 };
                 let Some(path) = destination(
                     &u,
-                    if n == 12 {
+                    if n == 13 {
+                        "Helion.print"
+                    } else if n == 12 {
                         "Helion.impress"
                     } else if n == 11 {
                         "Helion.hybrid"
