@@ -408,7 +408,16 @@ pub fn pdf(d: &Deck, path: &Path, n: usize) -> Res<()> {
         (595., 842.)
     };
     let surface = cairo::PdfSurface::new(w, h, path).map_err(msg)?;
-    let c = cairo::Context::new(&surface).map_err(msg)?;
+    draw_pdf(d,n,w,h,&surface)
+}
+pub fn pdf_bytes(d:&Deck)->Res<Vec<u8>>{
+ let (w,h)=(d.w*0.75,d.h*0.75);
+ let surface=cairo::PdfSurface::for_stream(w,h,Vec::<u8>::new()).map_err(msg)?;
+ draw_pdf(d,0,w,h,&surface)?;
+ surface.finish_output_stream().map_err(msg)?.downcast::<Vec<u8>>().map(|b|*b).map_err(|_|"PDF stream".into())
+}
+fn draw_pdf(d:&Deck,n:usize,w:f64,h:f64,surface:&cairo::PdfSurface)->Res<()>{
+    let c=cairo::Context::new(surface).map_err(msg)?;
     let count = n.max(1);
     for first in (0..d.slides.len()).step_by(count) {
         export::step(first)?;

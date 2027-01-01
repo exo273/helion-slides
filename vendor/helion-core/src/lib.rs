@@ -4,6 +4,7 @@ use std::{
     rc::Rc,
 };
 pub mod appearance;
+pub mod cli;
 pub mod cloud;
 pub mod mcp;
 pub mod panel;
