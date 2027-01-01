@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-rc.54
+
+Portable hybrid ODP stores supported equations as inline MathML with an SVG alternative generated from the current expression. Merged matrix spans, fractions and limits print without StarMath. Choose LibreOffice ODP when resaving in Impress to retain editable formula objects.
+
 ## 1.0.0-rc.53
 
 Choose **LibreOffice · ODP** to attach stretched gradients and tiled fills directly to editable table cells in Impress. Supported merged matrices retain MathML spans and gain a StarMath print layout. Impress automation may also need to update the outer frame when resizing a row. Portable hybrid ODP keeps grouped backgrounds.
