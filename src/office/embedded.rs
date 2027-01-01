@@ -1,3 +1,4 @@
+mod preview;
 use super::*;
 
 const MATH: &str = "http://www.w3.org/1998/Math/MathML";
@@ -416,6 +417,7 @@ fn tokens(s: &str, italic: bool, group: bool) -> String {
 pub(super) fn write(
     z: &mut Archive,
     manifest: &mut String,
+    portable: bool,
     id: &str,
     o: &Obj,
 ) -> Res<Option<String>> {
@@ -442,7 +444,9 @@ pub(super) fn write(
             };
             // Only regenerate unambiguous ASCII StarMath. Do not copy
             // arbitrary annotations or stale formula source from the input.
-            let annotation = if let Some(layout) = print_matrix(&tokens) {
+            let annotation = if portable {
+                String::new()
+            } else if let Some(layout) = print_matrix(&tokens) {
                 format!(
                     r#"<annotation encoding="StarMath 5.0">{}</annotation>"#,
                     esc(&layout)
@@ -473,10 +477,28 @@ pub(super) fn write(
         _ => return Ok(None),
     };
     let path = format!("Embedded{id}");
-    put(z, &format!("{path}/content.xml"), xml)?;
-    *manifest += &format!(
-        r#"<manifest:file-entry manifest:full-path="{path}/" manifest:media-type="application/vnd.oasis.opendocument.{kind}"/><manifest:file-entry manifest:full-path="{path}/content.xml" manifest:media-type="text/xml"/>"#
-    );
+    // ODF 1.3 permits a MathML subtree directly in draw:object. Keep
+    // replacement images alongside it for readers without a math engine.
+    if portable && kind == "formula" {
+        let svg = preview::svg(&xml, o.w, o.h).ok_or("Unable to render equation")?;
+        let file = format!("Pictures/{path}.svg");
+        put(z, &file, svg)?;
+        *manifest += &format!(
+            r#"<manifest:file-entry manifest:full-path="{file}" manifest:media-type="image/svg+xml"/>"#
+        );
+        return Ok(Some(format!(
+            r#"<draw:image xlink:href="./{file}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/><draw:object>{xml}</draw:object>"#
+        )));
+    }
+    let object = {
+        put(z, &format!("{path}/content.xml"), xml)?;
+        *manifest += &format!(
+            r#"<manifest:file-entry manifest:full-path="{path}/" manifest:media-type="application/vnd.oasis.opendocument.{kind}"/><manifest:file-entry manifest:full-path="{path}/content.xml" manifest:media-type="text/xml"/>"#
+        );
+        format!(
+            r#"<draw:object xlink:href="./{path}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>"#
+        )
+    };
     let mut replacement = String::new();
     if let Some(p) = &o.odp_preview
         && p.current(o)
@@ -494,9 +516,7 @@ pub(super) fn write(
             );
         }
     }
-    Ok(Some(format!(
-        r#"<draw:object xlink:href="./{path}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>{replacement}"#
-    )))
+    Ok(Some(format!("{object}{replacement}")))
 }
 
 #[test]
@@ -776,7 +796,18 @@ fn hybrid_equation_roundtrip() {
             fs::write(std::path::Path::new(&dir).join("structure.odp"), &bytes).unwrap();
         }
         let mut z = ZipArchive::new(Cursor::new(bytes)).unwrap();
-        let part = xml(&mut z, "Embeddeds0_0/content.xml").unwrap();
+        assert!(z.index_for_name("Embeddeds0_0/content.xml").is_none());
+        assert!(
+            !xml(&mut z, "META-INF/manifest.xml")
+                .unwrap()
+                .contains("opendocument.formula")
+        );
+        let part = xml(&mut z, "content.xml").unwrap();
+        assert!(part.contains("/><draw:object><math "));
+        assert!(!part.contains("StarMath"));
+        let svg = xml(&mut z, "Pictures/Embeddeds0_0.svg").unwrap();
+        assert!(svg.contains(&format!(">{denominator}</text>")));
+        assert!(Document::parse(&svg).is_ok());
         assert!(!part.contains("</mrow><mfrac>"));
         assert!(part.contains("<mfrac>") && part.contains("<msqrt>") && part.contains("<msup>"));
         d = super::read(&path).unwrap();

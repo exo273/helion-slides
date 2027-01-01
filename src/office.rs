@@ -1310,7 +1310,7 @@ fn odp(d: &Deck, z: &mut Archive, strict: bool) -> Res<()> {
             } else if let Some(link) = embedded::write_link(z, &mut manifest, &id, o)? {
                 slides += &format!("<draw:frame {pos}>{link}</draw:frame>");
             } else if let Some(source) = icon
-                && let Some(object) = embedded::write(z, &mut manifest, &id, &source)?
+                && let Some(object) = embedded::write(z, &mut manifest, strict, &id, &source)?
             {
                 slides += &format!("<draw:frame {pos}>{object}</draw:frame>");
             } else if is_image(o) {
@@ -1372,7 +1372,7 @@ fn odp(d: &Deck, z: &mut Archive, strict: bool) -> Res<()> {
                     o.kind,
                     odtext(&o.text)
                 );
-            } else if let Some(object) = embedded::write(z, &mut manifest, &id, o)? {
+            } else if let Some(object) = embedded::write(z, &mut manifest, strict, &id, o)? {
                 slides += &format!("<draw:frame {pos}>{object}</draw:frame>");
             } else if o.kind == "text" {
                 if let Some((png, _, _, _)) = &o.odp_marker {
