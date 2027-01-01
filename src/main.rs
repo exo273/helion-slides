@@ -819,6 +819,7 @@ mod collections;
 use welcome::welcome;
 mod headless;
 fn main() {
+    headless::author();
     helion_core::cli::dispatch("slides", "MSLIDE, PPTX, ODP, PDF, TXT", headless::run);
     if std::env::args_os().nth(1).is_some_and(|a| a == "--mcp") {
         helion_core::mcp::desktop(

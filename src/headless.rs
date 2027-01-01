@@ -1,3 +1,7 @@
+mod plan;
+pub fn author() {
+    helion_core::cli::plan::dispatch("slides", plan::build);
+}
 use super::*;
 pub fn run(j: helion_core::cli::Job) -> helion_core::cli::Output {
     if j.index.is_some() {
