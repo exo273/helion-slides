@@ -306,40 +306,7 @@ fn search_plan(
 fn apply(d: &mut Deck, current: &mut Option<usize>, op: Op, results: &mut Vec<Value>) -> Res<()> {
     match op {
         Op::Render { variables } => {
-            let mut budget = 32 * 1024 * 1024;
-            let mut count = 0;
-            for (i, s) in d.slides.iter_mut().enumerate() {
-                let hits = helion_core::cli::plan::slots(&s.notes, &variables, &mut budget)?;
-                count += hits.len();
-                for (r, v) in hits.into_iter().rev() {
-                    s.notes.replace_range(r, &v)
-                }
-                for (j, o) in s.objects.iter_mut().enumerate() {
-                    if !matches!(o.kind.as_str(), "text" | "table")
-                        && shapes::lookup(&o.kind).is_none()
-                    {
-                        continue;
-                    }
-                    let hits = helion_core::cli::plan::slots(&o.text, &variables, &mut budget)?;
-                    if o.locked && !hits.is_empty() {
-                        return Err(format!(
-                            "Locked placeholder on slide {}, object {}",
-                            i + 1,
-                            j + 1
-                        ));
-                    }
-                    count += hits.len();
-                    for (r, v) in hits.into_iter().rev() {
-                        let start = o.text[..r.start].chars().count();
-                        let end = start + o.text[r].chars().count();
-                        let style = o.style_at(start);
-                        o.splice(start, end, &v);
-                        if !v.is_empty() {
-                            o.format_range(start, start + v.chars().count(), |f| *f = style.clone())
-                        }
-                    }
-                }
-            }
+            let count = render(d, current, &variables)?;
             results.push(json!({"op":"render","count":count}));
         }
         Op::Inspect => {
@@ -564,6 +531,130 @@ fn apply(d: &mut Deck, current: &mut Option<usize>, op: Op, results: &mut Vec<Va
     }
     Ok(())
 }
+fn render(
+    d: &mut Deck,
+    current: &mut Option<usize>,
+    vars: &serde_json::Map<String, Value>,
+) -> Res<usize> {
+    use helion_core::cli::plan::native;
+    let mut budget = native::Budget::default();
+    let mut slides = vec![];
+    let mut seen = std::collections::HashSet::new();
+    let mut selected = None;
+    let mut markers = vec![];
+    for s in &d.slides {
+        let mut texts = s.objects.iter().filter(|o| !o.text.trim().is_empty());
+        let tag = match texts.next() {
+            Some(o) if texts.next().is_none() && native::marker(&o.text) => {
+                if o.locked {
+                    return Err("Locked slide directive".into());
+                }
+                o.text.as_str()
+            }
+            _ => "",
+        };
+        markers.push(tag);
+    }
+    native::blocks(
+        &markers,
+        &native::scope(vars),
+        &mut budget,
+        |i, scope, b| {
+            if slides.len() >= 3000 {
+                return Err("Too many slides".into());
+            }
+            let src = &d.slides[i];
+            b.charge(1 + src.objects.len() * 256)?;
+            let mut s = src.clone();
+            if !seen.insert(i) {
+                s.page_name.clear()
+            }
+            if *current == Some(i) {
+                selected = Some(slides.len())
+            }
+            s.notes.clear();
+            native::inline(&src.notes, scope, b, |r, v| {
+                s.notes.push_str(v.unwrap_or(&src.notes[r]));
+                Ok(())
+            })?;
+            for (j, o) in s.objects.iter_mut().enumerate() {
+                if !matches!(o.kind.as_str(), "text" | "table") && shapes::lookup(&o.kind).is_none()
+                {
+                    continue;
+                }
+                if !o.text.contains("{{") {
+                    b.charge(o.text.len())?;
+                    continue;
+                }
+                if o.locked {
+                    return Err(format!(
+                        "Locked placeholder on slide {}, object {}",
+                        i + 1,
+                        j + 1
+                    ));
+                }
+                let original = &src.objects[j];
+                let text = &original.text;
+                o.text.clear();
+                o.runs.clear();
+                let offsets = text
+                    .char_indices()
+                    .map(|(i, _)| i)
+                    .chain([text.len()])
+                    .collect::<Vec<_>>();
+                let mut dest = 0;
+                native::inline(text, scope, b, |r, v| {
+                    let a = offsets.partition_point(|&p| p < r.start);
+                    let z = offsets.partition_point(|&p| p < r.end);
+                    let chunk = v.unwrap_or(&text[r]);
+                    let len = chunk.chars().count();
+                    if v.is_some() {
+                        let style = original.style_at(a);
+                        if len > 0 && style != Default::default() {
+                            o.runs.push(crate::rich::Run {
+                                start: dest,
+                                end: dest + len,
+                                style,
+                            })
+                        }
+                    } else {
+                        for run in &original.runs {
+                            let lo = a.max(run.start);
+                            let hi = z.min(run.end);
+                            if hi > lo {
+                                o.runs.push(crate::rich::Run {
+                                    start: dest + (lo - a),
+                                    end: dest + (hi - a),
+                                    style: run.style.clone(),
+                                })
+                            }
+                        }
+                    }
+                    dest += len;
+                    o.text.push_str(chunk);
+                    Ok(())
+                })?;
+                if o.kind == "table"
+                    && o.text.matches(['\t', '\n']).collect::<Vec<_>>()
+                        != text.matches(['\t', '\n']).collect::<Vec<_>>()
+                {
+                    return Err("Block crosses table cells".into());
+                }
+            }
+            slides.push(s);
+            Ok(())
+        },
+    )?;
+    if slides.is_empty() {
+        return Err("Template removed every slide".into());
+    }
+    if current.is_some() {
+        *current = selected.or(Some(slides.len() - 1))
+    }
+    d.slides = slides;
+    Ok(budget.count)
+}
+
 pub(super) fn build(input: Option<&Path>, ext: &str, data: &[u8]) -> Build {
     let ops: Vec<Op> = serde_json::from_slice(data).map_err(|e| e.to_string())?;
     if ops.is_empty() {
