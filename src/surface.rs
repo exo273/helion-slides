@@ -2,7 +2,7 @@ use super::*;
 use cairo::Context as C;
 use std::f64::consts::TAU;
 
-#[derive(Clone, Copy, Default, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Default, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 pub enum Material {
     #[default]
     Flat,
@@ -14,7 +14,7 @@ pub enum Material {
     Gloss,
 }
 use Material::*;
-#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct Finish {
     pub material: Material,

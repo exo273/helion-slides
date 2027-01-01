@@ -1,12 +1,12 @@
 use super::*;
 #[derive(Clone, Copy)]
-struct Hit {
-    slide: usize,
-    id: Option<usize>,
-    start: usize,
-    end: usize,
+pub(crate) struct Hit {
+    pub(crate) slide: usize,
+    pub(crate) id: Option<usize>,
+    pub(crate) start: usize,
+    pub(crate) end: usize,
 }
-fn find(d: &Deck, q: &str, case: bool, notes: bool) -> Vec<Hit> {
+pub(crate) fn find(d: &Deck, q: &str, case: bool, notes: bool) -> Vec<Hit> {
     let mut hits = vec![];
     if q.is_empty() {
         return hits;
@@ -51,7 +51,7 @@ fn find(d: &Deck, q: &str, case: bool, notes: bool) -> Vec<Hit> {
     }
     hits
 }
-fn replace(d: &mut Deck, hits: &[Hit], value: &str) {
+pub(crate) fn replace(d: &mut Deck, hits: &[Hit], value: &str) {
     for &Hit {
         slide,
         id,
