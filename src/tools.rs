@@ -935,7 +935,7 @@ fn action(u: &Rc<Ui>, key: &'static str) -> Button {
         return button;
     }
     let b = btn(u, key, f);
-    if matches!(key, "Aumentar fuente" | "Reducir fuente") {
+    if matches!(key, "Aumentar fuente" | "Reducir fuente" | "Tachado") {
         b.set_focus_on_click(false);
         b.update_property(&[gtk::accessible::Property::Label(tr(key))]);
         format_bar::decorate(&b, key);
@@ -1031,6 +1031,7 @@ fn arrange_ribbon(
         if let Some(l) = button.child().and_downcast::<Label>() {
             l.set_xalign(0.)
         }
+        helion_core::styles::menu_icon(&button, key);
         list.append(&button);
     }
     let scroll = gtk::ScrolledWindow::builder()
@@ -1046,7 +1047,7 @@ fn arrange_ribbon(
 pub fn ribbon(u: &Rc<Ui>, root: &Row) {
     let tabs = Row::new(Horizontal, 3);
     helion_core::styles::init();
-        tabs.add_css_class("tabs");
+    tabs.add_css_class("tabs");
     let tab_scroll = gtk::ScrolledWindow::builder()
         .vscrollbar_policy(gtk::PolicyType::Never)
         .hscrollbar_policy(gtk::PolicyType::External)
@@ -1054,36 +1055,7 @@ pub fn ribbon(u: &Rc<Ui>, root: &Row) {
         .propagate_natural_height(true)
         .child(&tabs)
         .build();
-    let strip = Row::new(Horizontal, 0);
-    let adj = tab_scroll.hadjustment();
-    let mut arrows = vec![];
-    for (sym, dir) in [("go-previous-symbolic", -1.), ("go-next-symbolic", 1.)] {
-        let b = icon(u, sym, if dir < 0. { "Anterior" } else { "Siguiente" }, {
-            let a = adj.clone();
-            move |_| a.set_value(a.value() + dir * a.page_size() * 0.7)
-        });
-        b.set_visible(false);
-        arrows.push(b)
-    }
-    strip.append(&arrows[0]);
-    strip.append(&tab_scroll);
-    strip.append(&arrows[1]);
-    root.append(&strip);
-    let weak = strip.downgrade();
-    let prev = arrows[0].downgrade();
-    let next = arrows[1].downgrade();
-    let update = Rc::new(move |a: &gtk::Adjustment| {
-        if let (Some(strip), Some(l), Some(r)) = (weak.upgrade(), prev.upgrade(), next.upgrade()) {
-            let overflow = a.upper() > strip.width() as f64 + 1.;
-            l.set_visible(overflow);
-            r.set_visible(overflow);
-            l.set_sensitive(a.value() > 0.5);
-            r.set_sensitive(a.value() + a.page_size() < a.upper() - 0.5);
-        }
-    });
-    let f = update.clone();
-    adj.connect_changed(move |a| f(a));
-    adj.connect_value_changed(move |a| update(a));
+    root.append(&helion_core::styles::arrows(&tab_scroll));
     let tools = Row::new(Horizontal, 2);
     tools.add_css_class("ribbon");
     let wrap = u.ribbon.clone();
@@ -1166,7 +1138,9 @@ pub fn ribbon(u: &Rc<Ui>, root: &Row) {
                         row.append(&format_bar::split(&u, key))
                     } else {
                         let b = action(&u, key);
-                        helion_core::styles::command(&b, key);
+                        helion_core::styles::named(&b, key, tr(key));
+                        let on_style = reflow.clone();
+                        b.connect_notify_local(Some("child"), move |_, _| on_style());
                         row.append(&b)
                     }
                 }

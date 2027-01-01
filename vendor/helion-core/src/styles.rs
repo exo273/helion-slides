@@ -6,37 +6,65 @@ use gtk::{
     Orientation::{Horizontal, Vertical},
 };
 use std::cell::{Cell, RefCell};
+mod icons;
+struct Command {
+    button: glib::WeakRef<gtk::Button>,
+    caption: String,
+    symbol: &'static str,
+    original: Option<String>,
+    label: Option<String>,
+    inspector: bool,
+}
 thread_local! {
  static ACTIVE:Cell<Option<bool>>=const{Cell::new(None)};
  static PROVIDER:gtk::CssProvider=gtk::CssProvider::new();
- static COMMANDS:RefCell<Vec<(glib::WeakRef<gtk::Button>,String,String,Option<String>)>>=const{RefCell::new(Vec::new())};
+ static COMMANDS:RefCell<Vec<Command>>=const{RefCell::new(Vec::new())};
 }
 const RIBBON: &str = r#"
-.tabs {padding: 4px 10px 0;}
-.tabs button, .tabs button:checked {border-radius: 4px 4px 0 0; padding: 5px 10px; box-shadow:none;}
-.tabs button:checked, .tabs button.selected-tab {background:alpha(@accent_color,0.08);box-shadow:inset 0 -3px @accent_color;font-weight:bold;}
-.ribbon {padding:5px 10px; background:alpha(@window_fg_color,0.038);border-bottom:1px solid alpha(@window_fg_color,0.14);}
-.ribbon button {border-radius:4px;}
-.ribbon button.helion-command {padding:5px 8px;font-size:0.92em;}
-.ribbon button.helion-command image {-gtk-icon-size:22px;color:@accent_color;}
-.ribbon separator {margin:2px 6px;background:alpha(@window_fg_color,0.20);}
-.helion-notes-tabs button {padding:5px 4px;}
-.helion-notes-tabs button.helion-command image {color:@accent_color;}
+.tabs {padding: 3px 10px 0;}
+.tabs button {border-radius: 8px 8px 0 0; padding: 4px 10px; box-shadow:none;font-weight:500;}
+.tabs button:hover {background:alpha(@window_fg_color,.05);}
+.tabs button:checked, .tabs button.selected-tab {background:alpha(@accent_color,.085);box-shadow:inset 0 -2px @accent_color;font-weight:600;}
+.ribbon {padding:4px 10px; background:alpha(@window_fg_color,.024);border-bottom:1px solid alpha(@window_fg_color,.12);min-height:54px;}
+.ribbon button {border-radius:7px;box-shadow:none; padding:4px 6px;min-height:24px;}
+.ribbon button:hover {background:alpha(@accent_color,.11);}
+.ribbon button.chosen, .ribbon button:active {background:alpha(@accent_color,.15);color:mix(@accent_color,@window_fg_color,.28);}
+.ribbon button.helion-command {padding:3px 7px;min-width:35px;}
+.helion-command .helion-caption {font-size:.86em;font-weight:500;padding:0;}
+.helion-command .helion-symbol, .helion-menu-symbol {color:mix(@accent_color,@window_fg_color,.12);-gtk-icon-size:21px;min-height:24px;padding:0;}
+.helion-command .ribbon-type {font-weight:700;font-size:1.18em;}
+.helion-command .ribbon-small-type {font-weight:700;font-size:.91em;}
+.ribbon button.helion-field {background:alpha(@window_fg_color,.045);border:1px solid alpha(@window_fg_color,.105);font-weight:500;padding:2px 7px;}
+.ribbon button.helion-field:hover {background:alpha(@accent_color,.12);border-color:alpha(@accent_color,.4);}
+.ribbon separator {margin:5px 5px;background:alpha(@window_fg_color,.15);}
+.helion-notes-tabs button {padding:4px 3px;}
+.helion-notes-tabs .helion-caption {font-size:.84em;}
 "#;
-fn render(b: &gtk::Button, title: &str, symbol: &str, original: Option<&str>, ribbon: bool) {
-    if ribbon {
-        let col = Row::new(Vertical, 3);
-        col.set_valign(gtk::Align::Center);
-        col.append(&gtk::Image::from_icon_name(symbol));
-        col.append(&gtk::Label::new(Some(title)));
-        b.add_css_class("helion-command");
-        b.set_child(Some(&col));
-    } else {
-        b.remove_css_class("helion-command");
-        if let Some(name) = original {
-            b.set_icon_name(name)
+impl Command {
+    fn render(&self, b: &gtk::Button, ribbon: bool) {
+        if ribbon {
+            let col = Row::new(Vertical, 2);
+            col.set_valign(gtk::Align::Center);
+            let icon = icons::widget(self.symbol, b);
+            icon.add_css_class("helion-symbol");
+            icon.set_halign(gtk::Align::Center);
+            col.append(&icon);
+            let label = gtk::Label::new(Some(&self.caption));
+            label.add_css_class("helion-caption");
+            if self.inspector {
+                label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+                label.set_max_width_chars(10);
+            }
+            col.append(&label);
+            b.add_css_class("helion-command");
+            b.set_child(Some(&col));
         } else {
-            b.set_label(title)
+            b.remove_css_class("helion-command");
+            if let Some(name) = &self.original {
+                b.set_icon_name(name)
+            } else if let Some(label) = &self.label {
+                b.set_label(label)
+            }
         }
     }
 }
@@ -58,9 +86,9 @@ fn activate(enabled: bool) {
         }
     });
     COMMANDS.with_borrow_mut(|all| {
-        all.retain(|(weak, t, i, old)| {
-            if let Some(b) = weak.upgrade() {
-                render(&b, t, i, old.as_deref(), enabled);
+        all.retain(|cmd| {
+            if let Some(b) = cmd.button.upgrade() {
+                cmd.render(&b, enabled);
                 true
             } else {
                 false
@@ -75,59 +103,87 @@ pub fn init() {
     activate(selected());
 }
 pub fn command(b: &gtk::Button, key: &str) {
-    let original = b.icon_name().map(|s| s.to_string());
-    let symbol = match key {
-        "Pegar" => "edit-paste-symbolic",
-        "Copiar" => "edit-copy-symbolic",
-        "Cortar" => "edit-cut-symbolic",
-        "Abrir" => "document-open-symbolic",
-        "Guardar" => "document-save-symbolic",
-        "Guardar como" => "document-save-as-symbolic",
-        "Imprimir" => "document-print-symbolic",
-        "Imagen" => "image-x-generic-symbolic",
-        "Tabla" => "view-grid-symbolic",
-        "Gráfico" => "office-chart-bar-symbolic",
-        "Texto" => "insert-text-symbolic",
-        "Enlace" => "insert-link-symbolic",
-        "Buscar" => "edit-find-symbolic",
-        "Reemplazar" => "edit-find-replace-symbolic",
-        "Ortografía" => "tools-check-spelling-symbolic",
-        "Formato" => "format-text-bold-symbolic",
-        "Estilo" | "Estilos" => "applications-graphics-symbolic",
-        "Info" => "dialog-information-symbolic",
-        "Insertar" | "Nueva diapositiva" => "list-add-symbolic",
-        "Editar" => "document-edit-symbolic",
-        "Ordenar" => "view-sort-ascending-symbolic",
-        "Filtro" => "view-filter-symbolic",
-        "Eliminar" => "user-trash-symbolic",
-        "Deshacer" => "edit-undo-symbolic",
-        "Rehacer" => "edit-redo-symbolic",
-        "Duplicar" => "edit-copy-symbolic",
-        _ => return,
-    };
-    if original.is_none() && b.label().is_none() {
+    named(b, key, tr(key))
+}
+pub fn named(b: &gtk::Button, key: &str, caption: &str) {
+    if matches!(key, "Tamaño" | "Fuente" | "Papel") {
+        b.add_css_class("helion-field");
+    }
+    if matches!(
+        key,
+        "Tamaño"
+            | "Fuente"
+            | "Papel"
+            | "Negrita"
+            | "Cursiva"
+            | "Subrayado"
+            | "Tachado"
+            | "Izquierda"
+            | "Centro"
+            | "Centrar"
+            | "Derecha"
+            | "Justificar"
+            | "Viñetas"
+            | "Lista numerada"
+            | "Enlace"
+            | "Aumentar fuente"
+            | "Reducir fuente"
+            | "Limpiar formato"
+            | "Color de texto"
+            | "Relleno"
+    ) || key == "Numeración" && b.icon_name().is_some()
+    {
+        b.set_valign(gtk::Align::Center);
         return;
     }
-    let title = b
-        .label()
-        .map(|s| s.to_string())
-        .unwrap_or_else(|| tr(key).to_owned());
-    let icon = original.as_deref().unwrap_or(symbol);
-    let icon = if gtk::IconTheme::for_display(&b.display()).has_icon(icon) {
-        icon
-    } else {
-        "view-grid-symbolic"
+    let Some(symbol) = icons::symbol(key) else {
+        return;
+    };
+    let original = b.icon_name().map(|n| n.to_string());
+    let label = b.label().map(|v| v.to_string());
+    if original.is_none() && label.is_none() {
+        return;
     }
-    .to_owned();
+    if b.tooltip_text().is_none() {
+        b.set_tooltip_text(Some(caption))
+    }
+    b.update_property(&[gtk::accessible::Property::Label(caption)]);
+    let cmd = Command {
+        inspector: matches!(key, "Insertar" | "Formato" | "Estilo" | "Info"),
+        button: b.downgrade(),
+        caption: caption.to_owned(),
+        symbol,
+        original,
+        label,
+    };
     if ACTIVE.get() == Some(true) {
-        render(b, &title, &icon, original.as_deref(), true)
+        cmd.render(b, true)
     }
     COMMANDS.with_borrow_mut(|all| {
         if all.len() >= 128 {
-            all.retain(|(weak, ..)| weak.upgrade().is_some())
+            all.retain(|cmd| cmd.button.upgrade().is_some())
         }
-        all.push((b.downgrade(), title, icon, original));
+        all.push(cmd)
     });
+}
+pub fn menu_icon(b: &gtk::Button, key: &str) {
+    if ACTIVE.get() != Some(true) {
+        return;
+    }
+    let Some(symbol) = icons::symbol(key) else {
+        return;
+    };
+    let Some(label) = b.child().and_downcast::<gtk::Label>() else {
+        return;
+    };
+    let row = Row::new(Horizontal, 9);
+    let icon = icons::widget(symbol, b);
+    icon.add_css_class("helion-menu-symbol");
+    icon.set_size_request(26, 24);
+    row.append(&icon);
+    b.set_child(None::<&gtk::Widget>);
+    row.append(&label);
+    b.set_child(Some(&row));
 }
 pub struct Picker(gtk::ToggleButton);
 impl Picker {
@@ -220,12 +276,36 @@ fn style_switch_preserves_actions() {
     let picker = Picker::append(&stack);
     let button = gtk::Button::from_icon_name("edit-copy-symbolic");
     command(&button, "Copiar");
+    let formula = gtk::Button::with_label("ƒx");
+    named(&formula, "Funciones", "Functions");
+    let chart = gtk::Button::with_label("Chart");
+    named(&chart, "Gráfico", "Chart");
+    let font = gtk::Button::with_label("Liberation Sans");
+    named(&font, "Fuente", "Font");
     let calls = Rc::new(Cell::new(0));
     let n = calls.clone();
     button.connect_clicked(move |_| n.set(n.get() + 1));
     picker.0.set_active(true);
     picker.apply().unwrap();
     assert!(selected() && button.has_css_class("helion-command"));
+    assert_ne!(icons::symbol("Gráfico"), icons::symbol("Tabla"));
+    assert!(
+        chart
+            .child()
+            .unwrap()
+            .first_child()
+            .unwrap()
+            .is::<gtk::DrawingArea>()
+    );
+    let title = formula
+        .child()
+        .unwrap()
+        .last_child()
+        .unwrap()
+        .downcast::<gtk::Label>()
+        .unwrap();
+    assert_eq!(title.text(), "Functions");
+    assert_eq!(font.label().as_deref(), Some("Liberation Sans"));
     button.emit_clicked();
     picker.0.set_active(false);
     picker.apply().unwrap();
@@ -233,4 +313,50 @@ fn style_switch_preserves_actions() {
     assert_eq!(button.icon_name().as_deref(), Some("edit-copy-symbolic"));
     button.emit_clicked();
     assert_eq!(calls.get(), 2);
+    assert_eq!(formula.label().as_deref(), Some("ƒx"));
+    assert_eq!(chart.label().as_deref(), Some("Chart"));
+}
+
+pub fn arrows(scroll: &gtk::ScrolledWindow) -> Row {
+    let row = Row::new(Horizontal, 0);
+    let adj = scroll.hadjustment();
+    let buttons = [("go-previous-symbolic", -1.), ("go-next-symbolic", 1.)].map(|(icon, dir)| {
+        let b = gtk::Button::from_icon_name(icon);
+        b.set_tooltip_text(Some(tr(if dir < 0. { "Anterior" } else { "Siguiente" })));
+        b.set_visible(false);
+        b.add_css_class("flat");
+        b.set_focus_on_click(false);
+        let a = adj.downgrade();
+        b.set_valign(gtk::Align::Center);
+        b.connect_clicked(move |_| {
+            if let Some(a) = a.upgrade() {
+                a.set_value(a.value() + dir * a.page_size() * 0.65)
+            }
+        });
+        b
+    });
+    row.append(&buttons[0]);
+    row.append(scroll);
+    row.append(&buttons[1]);
+    let weak = row.downgrade();
+    let refresh = move |a: &gtk::Adjustment| {
+        if let Some(r) = weak.upgrade() {
+            let show = r.width() > 0 && a.upper() > r.width() as f64 + 1.;
+            // Adjustment changes can arrive during size allocation.
+            if buttons[0].is_visible() != show {
+                let pair = buttons.clone();
+                glib::idle_add_local_once(move || {
+                    for b in pair {
+                        b.set_visible(show);
+                    }
+                });
+            }
+            buttons[0].set_sensitive(a.value() > 0.5);
+            buttons[1].set_sensitive(a.value() + a.page_size() < a.upper() - 0.5);
+        }
+    };
+    let update = refresh.clone();
+    adj.connect_changed(refresh);
+    adj.connect_value_changed(update);
+    row
 }
