@@ -753,7 +753,6 @@ const TABS: &[(&str, &[&str])] = &[
             "TeX",
             "|",
             "Audio y vídeo",
-            "Pausar / reanudar",
             "Número",
         ],
     ),
@@ -860,7 +859,10 @@ const TABS: &[(&str, &[&str])] = &[
             "Desde aquí",
             "Vista del presentador",
             "Pantallas",
+            "|",
+            "Pausar / reanudar",
             "Ensayar tiempos",
+            "|",
             "Ocultar",
             "Sección",
             "Duplicar diapositiva",
@@ -1013,7 +1015,7 @@ fn arrange_ribbon(
     pop.set_halign(gtk::Align::End);
     let list = Row::new(Vertical, 2);
     let mut first = true;
-    for &key in &items[n..] {
+    for (&key, source) in items[n..].iter().zip(&buttons[n..]) {
         if key == "|" {
             if !first {
                 list.append(&gtk::Separator::new(Horizontal))
@@ -1031,6 +1033,10 @@ fn arrange_ribbon(
         if let Some(l) = button.child().and_downcast::<Label>() {
             l.set_xalign(0.)
         }
+        source
+            .bind_property("sensitive", &button, "sensitive")
+            .sync_create()
+            .build();
         helion_core::styles::menu_icon(&button, key);
         list.append(&button);
     }

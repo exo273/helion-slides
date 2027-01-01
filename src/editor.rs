@@ -242,6 +242,7 @@ pub fn sync(u: &Ui) {
             .last()
             .and_then(|j| d.slides[u.index.get()].objects.get(*j))
     });
+    let media_selected = current.is_some_and(|o| o.kind == "media");
     let current = current.filter(|o| o.kind == "text");
     let b = e.view.buffer();
     let slide_transition = d.slides[u.index.get()].transition;
@@ -249,6 +250,9 @@ pub fn sync(u: &Ui) {
     let d = scoped.as_ref().unwrap_or(&d);
     let (a, end) = selection(&b);
     for (key, btn) in e.buttons.borrow().iter() {
+        if *key == "Pausar / reanudar" {
+            btn.set_sensitive(media_selected);
+        }
         let on = current.is_some_and(|o| {
             let st = if ss.is_some() {
                 ss.as_ref()
