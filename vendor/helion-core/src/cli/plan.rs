@@ -37,6 +37,7 @@ pub fn matrix(rows: Vec<Vec<Value>>, max_rows: usize) -> Result<Vec<String>, Str
         .collect()
 }
 
+mod merge;
 const MAX: u64 = 32 * 1024 * 1024;
 fn read(path: &Path) -> Result<Vec<u8>, String> {
     let reader: Box<dyn Read> = if path == Path::new("-") {
@@ -56,16 +57,26 @@ fn read(path: &Path) -> Result<Vec<u8>, String> {
 }
 
 // Resolve placeholders once, after parsing. Values cannot inject new operations.
+type Env<'a> = std::collections::HashMap<&'a str, &'a Value>;
+fn lookup<'a>(vars: &Env<'a>, key: &str) -> Result<&'a Value, String> {
+    if let Some(v) = vars.get(key) {
+        return Ok(*v);
+    }
+    let mut path = key.split('.');
+    let first = path.next().unwrap_or_default();
+    path.try_fold(
+        vars.get(first)
+            .copied()
+            .ok_or_else(|| format!("Missing variable: {key}"))?,
+        |v, k| v.get(k).ok_or_else(|| format!("Missing variable: {key}")),
+    )
+}
 fn expand(plan: &[u8], vars: &[u8]) -> Result<Vec<u8>, String> {
-    let mut ops: Vec<Value> = serde_json::from_slice(plan).map_err(|e| e.to_string())?;
+    let ops: Vec<Value> = serde_json::from_slice(plan).map_err(|e| e.to_string())?;
     let vars: serde_json::Map<String, Value> =
         serde_json::from_slice(vars).map_err(|e| e.to_string())?;
     let mut remaining = MAX as usize;
-    fn sub(
-        v: &mut Value,
-        vars: &serde_json::Map<String, Value>,
-        remaining: &mut usize,
-    ) -> Result<(), String> {
+    fn sub(v: &mut Value, vars: &Env, remaining: &mut usize) -> Result<(), String> {
         match v {
             Value::Array(items) => {
                 for item in items {
@@ -85,9 +96,7 @@ fn expand(plan: &[u8], vars: &[u8]) -> Result<Vec<u8>, String> {
                 while let Some((before, tail)) = rest.split_once("{{") {
                     let (key, after) = tail.split_once("}}").ok_or("Unclosed variable")?;
                     let key = key.trim();
-                    let value = vars
-                        .get(key)
-                        .ok_or_else(|| format!("Missing variable: {key}"))?;
+                    let value = lookup(vars, key)?;
                     let n = value
                         .as_str()
                         .map_or_else(|| value.to_string().len(), str::len);
@@ -113,13 +122,113 @@ fn expand(plan: &[u8], vars: &[u8]) -> Result<Vec<u8>, String> {
         }
         Ok(())
     }
-    for op in &mut ops {
-        if !op.is_object() {
-            return Err("Expected operation objects".into());
+    fn walk<'a>(
+        ops: &'a [Value],
+        env: &mut Env<'a>,
+        out: &mut Vec<Value>,
+        budget: &mut usize,
+        steps: &mut usize,
+        depth: usize,
+    ) -> Result<(), String> {
+        if depth > 32 {
+            return Err("Template nesting exceeds 32".into());
         }
-        sub(op, &vars, &mut remaining)?
+        for op in ops {
+            *steps = steps
+                .checked_sub(1)
+                .ok_or("Template exceeds 100000 steps")?;
+            let name = op["op"].as_str().ok_or("Expected an operation name")?;
+            if !matches!(name, "if" | "each") {
+                let mut item = op.clone();
+                let mut remaining = *budget;
+                sub(&mut item, env, &mut remaining)?;
+                *budget = budget
+                    .checked_sub(item.to_string().len() + 1)
+                    .ok_or("Expanded plan exceeds 32 MiB")?;
+                out.push(item);
+                continue;
+            }
+            let fields: &[&str] = if name == "if" {
+                &["op", "var", "equals", "then", "else"]
+            } else {
+                &["op", "var", "as", "do"]
+            };
+            if op
+                .as_object()
+                .unwrap()
+                .keys()
+                .any(|k| !fields.contains(&k.as_str()))
+            {
+                return Err(format!("Unknown field in {name}"));
+            }
+            let key = op["var"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .ok_or("Expected var")?;
+            let value = lookup(env, key)?;
+            if name == "if" {
+                let yes = op["then"].as_array().ok_or("Expected then array")?;
+                let no = op
+                    .get("else")
+                    .map(|v| v.as_array().ok_or("Expected else array"))
+                    .transpose()?;
+                let ok = if let Some(eq) = op.get("equals") {
+                    value == eq
+                } else {
+                    match value {
+                        Value::Bool(b) => *b,
+                        Value::Null => false,
+                        Value::Number(n) => n.as_f64() != Some(0.),
+                        Value::String(s) => !matches!(
+                            s.trim().to_lowercase().as_str(),
+                            "" | "0" | "false" | "no" | "falso"
+                        ),
+                        Value::Array(v) => !v.is_empty(),
+                        Value::Object(v) => !v.is_empty(),
+                    }
+                };
+                if let Some(body) = if ok { Some(yes) } else { no } {
+                    walk(body, env, out, budget, steps, depth + 1)?
+                }
+            } else {
+                let body = op["do"]
+                    .as_array()
+                    .filter(|a| !a.is_empty())
+                    .ok_or("Expected nonempty do array")?;
+                let alias = match op.get("as") {
+                    None => "item",
+                    Some(v) => v
+                        .as_str()
+                        .filter(|s| !s.is_empty() && !s.contains('.'))
+                        .ok_or("Invalid loop alias")?,
+                };
+                for item in value
+                    .as_array()
+                    .ok_or_else(|| format!("Expected array: {key}"))?
+                {
+                    let prior = env.insert(alias, item);
+                    walk(body, env, out, budget, steps, depth + 1)?;
+                    if let Some(x) = prior {
+                        env.insert(alias, x);
+                    } else {
+                        env.remove(alias);
+                    }
+                }
+            }
+        }
+        Ok(())
     }
-    let bytes = serde_json::to_vec(&ops).map_err(|e| e.to_string())?;
+    let mut env = vars.iter().map(|(k, v)| (k.as_str(), v)).collect();
+    let mut expanded = vec![];
+    walk(
+        &ops,
+        &mut env,
+        &mut expanded,
+        &mut remaining,
+        &mut 100000,
+        0,
+    )?;
+    let bytes = serde_json::to_vec(&expanded).map_err(|e| e.to_string())?;
     if bytes.len() as u64 > MAX {
         return Err("Expanded plan exceeds 32 MiB".into());
     }
@@ -191,19 +300,32 @@ mod tests {
 pub fn dispatch(
     app: &str,
     schema: impl FnOnce() -> Value,
-    build: impl FnOnce(Option<&Path>, &str, &[u8]) -> Build,
+    build: impl Fn(Option<&Path>, &str, &[u8]) -> Build,
 ) {
     let args = std::env::args_os().skip(1).collect::<Vec<_>>();
     if args.first().is_none_or(|v| v != "--headless") {
         return;
     }
     let help = format!(
-        "helion {app} render TEMPLATE VARS.json|- [-o COPY] [--dry-run] [--json]\nhelion {app} replace FILE QUERY TEXT [-o COPY] [--json] [--dry-run]\nhelion {app} schema | inspect FILE | find FILE QUERY\nhelion {app} create OUTPUT PLAN.json|- [--vars FILE] [--json] [--dry-run]\nhelion {app} batch INPUT PLAN.json|- [-o COPY] [--vars FILE] [--json] [--dry-run]"
+        "helion {app} merge TEMPLATE DATA (--outdir DIR | --combined OUTPUT) [--name PATTERN] [--format EXT] [--sheet NAME | --index N] [--dry-run] [--json]\nhelion {app} render TEMPLATE VARS.json|- [-o COPY] [--dry-run] [--json]\nhelion {app} replace FILE QUERY TEXT [-o COPY] [--json] [--dry-run]\nhelion {app} schema | inspect FILE | find FILE QUERY\nhelion {app} create OUTPUT PLAN.json|- [--vars FILE] [--json] [--dry-run]\nhelion {app} batch INPUT PLAN.json|- [-o COPY] [--vars FILE] [--json] [--dry-run]"
     );
     let action = args.get(1).and_then(|x| x.to_str());
+    if action == Some("merge") {
+        if args.len() == 3 && args[2] == "--help" {
+            println!("{help}");
+            std::process::exit(0)
+        }
+        merge::dispatch(app, &args[2..], build)
+    }
     if action == Some("schema") && args.len() == 2 {
         let mut schema = schema();
         schema["minItems"] = json!(1);
+        let ops = schema["$defs"]["Op"]["oneOf"].as_array_mut().unwrap();
+        let body = json!({"type":"array","items":{"$ref":"#/$defs/Op"}});
+        ops.push(json!({"type":"object","additionalProperties":false,"required":["op","var","then"],"properties":{"op":{"const":"if"},"var":{"type":"string","minLength":1},"equals":{},"then":body,"else":body}}));
+        let mut nonempty = body;
+        nonempty["minItems"] = json!(1);
+        ops.push(json!({"type":"object","additionalProperties":false,"required":["op","var","do"],"properties":{"op":{"const":"each"},"var":{"type":"string","minLength":1},"as":{"type":"string","minLength":1},"do":nonempty}}));
         schema["title"] = json!(format!("Helion {app} plan"));
         println!("{}", serde_json::to_string_pretty(&schema).unwrap());
         std::process::exit(0)
@@ -355,4 +477,33 @@ pub fn dispatch(
         }
     }
     std::process::exit(0)
+}
+
+#[cfg(test)]
+mod control_tests {
+    use super::*;
+    #[test]
+    fn nested_scope_and_inactive_branches() {
+        let plan = json!([{"op":"each","var":"groups","as":"g","do":[
+          {"op":"if","var":"g.active","then":[
+           {"op":"each","var":"g.members","as":"person","do":[{"op":"text","text":"{{g.name}} {{person}}"}]}
+          ],"else":[{"op":"paragraph","text":"{{person}}"}]}
+        ]}]);
+        let vars = json!({"person":"outside","groups":[{"name":"A","active":true,"members":["one","two"]},{"active":"false"}]});
+        let data = expand(plan.to_string().as_bytes(), vars.to_string().as_bytes()).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<Value>(&data).unwrap(),
+            json!([{"op":"text","text":"A one"},{"op":"text","text":"A two"},{"op":"paragraph","text":"outside"}])
+        );
+    }
+    #[test]
+    fn invalid_loop_is_an_error() {
+        for plan in [
+            json!([{"op":"each","var":"a","do":[]}]),
+            json!([{"op":"each","var":"b","do":[{"op":"inspect"}]}]),
+            json!([{"op":"if","var":"b","then":[],"typo":true}]),
+        ] {
+            assert!(expand(plan.to_string().as_bytes(), br#"{"a":[],"b":"str"}"#).is_err())
+        }
+    }
 }
