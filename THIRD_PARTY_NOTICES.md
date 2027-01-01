@@ -436,3 +436,7 @@ Helion code, including the [Core source snapshot](vendor/helion-core/), uses [AG
 ## Linux
 
 Flatpak uses the GNOME 51 runtime. The AppImage includes additional system libraries. See the package inventory and license files under `usr/share/licenses` in the AppImage. The [AppImage runtime](https://github.com/AppImage/type2-runtime) retains its own terms.
+
+## Spanish spelling dictionary
+
+Santiago Bosio, GPL-3.0-or-later. See [source and license](vendor/helion-core/dictionaries/README.md).

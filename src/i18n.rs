@@ -109,6 +109,10 @@ pub fn configure() {
         current: || Preferences::load().language,
         write: |code| {
             let mut prefs = Preferences::load();
+            if prefs.dictionary.split('_').next()==Some(prefs.language.as_str())
+                && let Some(next)=helion_core::dictionaries::resolve(&crate::spell::dictionaries(),code){
+                prefs.dictionary=next.to_owned();
+            }
             prefs.language = code.to_owned();
             prefs.save().map_err(|e| e.to_string())
         },
