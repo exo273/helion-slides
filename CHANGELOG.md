@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-rc.57
+
+ODP · Print now pairs a packaged MathML equation with an SVG preview. Merged matrices use explicit cell positions and a centered frame. Editing in Impress 24.2 can change spacing. Helion restores merged cells only when the saved math still matches.
+
 ## 1.0.0-rc.56
 
 Use ODP · Print for an SVG-first copy of equations in Impress 24.2. Keep an editable original as Impress may save only the image. Ordinary ODP uses grouped vector gradients and bitmap fills behind editable table cells.
