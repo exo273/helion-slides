@@ -6,7 +6,7 @@ edition="2024"
 publish=false
 
 [dependencies]
-cairo-rs={version="0.21",features=["png"]}
+cairo-rs={version="0.21",features=["png","pdf","svg","v1_16"]}
 zip={version="4",default-features=false,features=["deflate"]}
 gtk={package="gtk4",version="0.10",features=["v4_12"]}
 soup3="0.8"
