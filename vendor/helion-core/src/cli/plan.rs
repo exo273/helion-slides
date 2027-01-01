@@ -71,6 +71,20 @@ fn lookup<'a>(vars: &Env<'a>, key: &str) -> Result<&'a Value, String> {
         |v, k| v.get(k).ok_or_else(|| format!("Missing variable: {key}")),
     )
 }
+pub mod native;
+fn truthy(value: &Value) -> bool {
+    match value {
+        Value::Bool(b) => *b,
+        Value::Null => false,
+        Value::Number(n) => n.as_f64() != Some(0.),
+        Value::String(s) => !matches!(
+            s.trim().to_lowercase().as_str(),
+            "" | "0" | "false" | "no" | "falso"
+        ),
+        Value::Array(v) => !v.is_empty(),
+        Value::Object(v) => !v.is_empty(),
+    }
+}
 fn expand(plan: &[u8], vars: &[u8]) -> Result<Vec<u8>, String> {
     let ops: Vec<Value> = serde_json::from_slice(plan).map_err(|e| e.to_string())?;
     let vars: serde_json::Map<String, Value> =
@@ -175,17 +189,7 @@ fn expand(plan: &[u8], vars: &[u8]) -> Result<Vec<u8>, String> {
                 let ok = if let Some(eq) = op.get("equals") {
                     value == eq
                 } else {
-                    match value {
-                        Value::Bool(b) => *b,
-                        Value::Null => false,
-                        Value::Number(n) => n.as_f64() != Some(0.),
-                        Value::String(s) => !matches!(
-                            s.trim().to_lowercase().as_str(),
-                            "" | "0" | "false" | "no" | "falso"
-                        ),
-                        Value::Array(v) => !v.is_empty(),
-                        Value::Object(v) => !v.is_empty(),
-                    }
+                    truthy(value)
                 };
                 if let Some(body) = if ok { Some(yes) } else { no } {
                     walk(body, env, out, budget, steps, depth + 1)?
@@ -241,6 +245,7 @@ pub fn slots(
     vars: &serde_json::Map<String, Value>,
     budget: &mut usize,
 ) -> Result<Vec<(std::ops::Range<usize>, String)>, String> {
+    let env = native::scope(vars);
     let mut hits = vec![];
     let mut cursor = 0;
     while let Some(open) = text[cursor..].find("{{") {
@@ -252,9 +257,9 @@ pub fn slots(
             return Err("Placeholder crosses a boundary".into());
         }
         let key = key.trim();
-        let value = match vars.get(key) {
-            Some(Value::String(s)) => s.clone(),
-            Some(v @ (Value::Bool(_) | Value::Number(_))) => v.to_string(),
+        let value = match lookup(&env, key)? {
+            Value::String(s) => s.clone(),
+            v @ (Value::Bool(_) | Value::Number(_)) => v.to_string(),
             _ => return Err(format!("Expected scalar variable: {key}")),
         };
         if value.chars().any(char::is_control) || value.contains(['\u{fffc}', '\u{2029}']) {

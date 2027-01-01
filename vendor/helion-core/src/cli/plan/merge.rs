@@ -110,9 +110,9 @@ fn run(
     };
     let plan = ext(template) == "json";
     if dir.is_some() == combined.is_some()
-        || combined.is_some() && (!plan || format.is_some() || pattern.is_some())
+        || combined.is_some() && (format.is_some() || pattern.is_some())
     {
-        return Err("Choose --outdir DIR or --combined FILE (JSON plan only)".into());
+        return Err("Choose --outdir DIR or --combined FILE".into());
     }
     let dry = seen.contains("--dry-run");
     let rows = records(data, selector)?;
