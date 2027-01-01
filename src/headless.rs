@@ -30,6 +30,16 @@ pub fn run(j: helion_core::cli::Job) -> helion_core::cli::Output {
             .join("\n\n")
             .into_bytes());
     }
+    if j.visual() && !j.default_pdf() {
+        return j.render(
+            d.slides.len(),
+            |_| (d.w * 0.75, d.h * 0.75),
+            |c, n| {
+                c.scale(0.75, 0.75);
+                render::scene(c, &d, n, None)
+            },
+        );
+    }
     match j.extension().as_str() {
         "pptx" => office::encode(&d, false),
         "odp" => office::encode(&d, true),
