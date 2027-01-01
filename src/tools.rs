@@ -1045,7 +1045,8 @@ fn arrange_ribbon(
 }
 pub fn ribbon(u: &Rc<Ui>, root: &Row) {
     let tabs = Row::new(Horizontal, 3);
-    tabs.add_css_class("tabs");
+    helion_core::styles::init();
+        tabs.add_css_class("tabs");
     let tab_scroll = gtk::ScrolledWindow::builder()
         .vscrollbar_policy(gtk::PolicyType::Never)
         .hscrollbar_policy(gtk::PolicyType::External)
@@ -1164,7 +1165,9 @@ pub fn ribbon(u: &Rc<Ui>, root: &Row) {
                     } else if matches!(key, "Color" | "Resaltado" | "Relleno") {
                         row.append(&format_bar::split(&u, key))
                     } else {
-                        row.append(&action(&u, key))
+                        let b = action(&u, key);
+                        helion_core::styles::command(&b, key);
+                        row.append(&b)
                     }
                 }
                 editor::sync(&u);

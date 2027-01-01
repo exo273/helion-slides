@@ -5,6 +5,7 @@ use std::{
 };
 pub mod appearance;
 pub mod cli;
+pub mod styles;
 pub mod cloud;
 pub mod mcp;
 pub mod panel;

@@ -139,6 +139,7 @@ fn settings(win: &gtk::ApplicationWindow) -> Row {
     let general = Row::new(Vertical, 12);
     let cloud_page = Row::new(Vertical, 12);
     sections.add_titled(&general, Some("general"), tr("General"));
+    let styles = styles::Picker::append(&sections);
     sections.add_titled(&cloud_page, Some("cloud"), "Nextcloud");
     sections.add_titled(&panel::documents(true), Some("mcp"), "MCP");
     general.append(&start);
@@ -300,6 +301,7 @@ fn settings(win: &gtk::ApplicationWindow) -> Row {
         let reset = reset.clone();
         choice.connect_selected_notify(move |_| reset());
     }
+    styles.changed(reset.clone());
     if let Some(picker) = &icon {
         picker.changed(reset.clone());
     }
@@ -328,6 +330,11 @@ fn settings(win: &gtk::ApplicationWindow) -> Row {
             return;
         }
         before.replace(prefs);
+        if let Err(e) = styles.apply() {
+            status.set_css_classes(&["error"]);
+            status.set_text(&e);
+            return;
+        }
         if let Some(picker) = &icon
             && let Err(e) = picker.apply()
         {
