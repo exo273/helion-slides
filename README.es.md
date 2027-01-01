@@ -4,9 +4,15 @@
   <p><strong>Presentaciones · Linux x86_64</strong><br>1.0.0-rc.53 · Rust · GTK 4 · libadwaita</p>
 </div>
 
-**[Descargar · 1.0.0-rc.53](https://github.com/exo273/helion-slides/releases/tag/v1.0.0-rc.53)** · [Changelog](CHANGELOG.md) · [Issues](https://github.com/exo273/helion-slides/issues) · MSLIDE · PPTX · ODP
+**[Descargar · 1.0.0-rc.53](https://github.com/exo273/helion-slides/releases/tag/v1.0.0-rc.53)** · [Changelog](CHANGELOG.md) · [Novedades](https://github.com/exo273/helion-suite/blob/main/docs/WHATS_NEW.es.md) · [Issues](https://github.com/exo273/helion-slides/issues) · MSLIDE · PPTX · ODP
 
 <p align="center"><strong>Español</strong> · <a href="README.md">English</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.it.md">Italiano</a> · <a href="README.pt.md">Português</a> · <a href="README.nl.md">Nederlands</a> · <a href="README.pl.md">Polski</a> · <a href="README.sv.md">Svenska</a> · <a href="README.cs.md">Čeština</a> · <a href="README.ro.md">Română</a> · <a href="README.el.md">Ελληνικά</a> · <a href="README.uk.md">Українська</a> · <a href="README.ru.md">Русский</a></p>
+
+**En main · compila desde el código fuente**
+
+Pausa y reanuda el medio seleccionado desde Presentación con Ctrl+Espacio. Insertar permite agregar audio y vídeo. Las plantillas PPTX, ODP y MSLIDE pueden repetir diapositivas completas.
+
+![Helion Slides · Controles de presentación y resultados trimestrales](docs/ribbon/slides.es.png)
 
 Presenta tus resultados con gráficos 3D, transiciones y notas del orador. Ajusta colores, iluminación y materiales en la vista previa. Puedes crear y guardar archivos sin conexión. La sincronización y los servicios externos necesitan acceso a la red.
 
