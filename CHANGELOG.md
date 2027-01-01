@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-rc.58
+
+Ordinary ODP now stores equations as standalone MathML without generating StarMath. The SVG preview of a merged matrix uses content-sized tracks. Existing linear formula previews are retained only while current. Use the hybrid profile for validators that apply the ODF schema to every XML part.
+
 ## 1.0.0-rc.57
 
 ODP · Print now pairs a packaged MathML equation with an SVG preview. Merged matrices use explicit cell positions and a centered frame. Editing in Impress 24.2 can change spacing. Helion restores merged cells only when the saved math still matches.
